@@ -218,6 +218,23 @@ def load_apps(ko_root):
     return roots, [r.find("pluginApp") for r in roots]
 
 
+TITLE_LINE_IMG = 65200   # 원작 공유 프레임워크의 제목 아래 가로선(1260 x 3, 청록)
+
+
+def _drop_title_line(host):
+    """12/27 (사용자: 상단 선 없애기): 화면마다 맨 위(y 2)에 깔리던 원작 가로선 그림(imageId 65200)과 그 모델을 뺀다."""
+    models = host.find("models")
+    ids = {m.get("id") for m in models if m.tag == "imageIdModel" and m.get("imageId") == str(TITLE_LINE_IMG)}
+    for m in [m for m in models if m.get("id") in ids]:
+        models.remove(m)
+    n = 0
+    for parent in host.iter():
+        for child in [c for c in parent if c.tag == "image" and c.get("model") in ids]:
+            parent.remove(child)
+            n += 1
+    return n
+
+
 def merge(ko_root, text="MINI APPS"):
     roots, apps = load_apps(ko_root)
     idmap, strip = build_idmap(apps)
@@ -234,6 +251,7 @@ def merge(ko_root, text="MINI APPS"):
         for child in app.find("hmiStates"): hS.append(copy.deepcopy(child))
     fit_decks(host, idmap)
     add_strip(host, idmap, strip)
+    _drop_title_line(host)
     big = sorted(i for i in struct_ids(host) if i > 65535)
     if big:
         raise SystemExit("MINIApps: 65535 넘는 번호 %d개(예 %d) — 실차에서 앱이 안 뜸" % (len(big), big[0]))

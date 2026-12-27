@@ -204,7 +204,7 @@ function act(a){a=+a;if(a in TAB){deck=TAB[a];return}
   else if(o==25){{const n=performance.now();if(!(st.ecAt&&n-st.ecAt<2500)){st.ecAt=n;toast('한 번 더 누르면 저장된 코드를 지웁니다');return}st.ecAt=0;e.state='busy';e.msg='지우는 중…';setTimeout(()=>{e.state='done';e.codes=[];e.page=0;e.msg='DME · 고장 코드 없음'},900)}}}}
 // ---------- 그리기
 function draw(){g.fillStyle=theme==='teal'?'#33899c':'#26262a';g.fillRect(0,0,1280,480);
- g.fillStyle='#e6e6e8';g.font='28px "Noto Sans KR",sans-serif';g.textBaseline='top';g.fillText('MINI APPS',57,8);g.fillText('18:49',1100,8);g.fillStyle='#5ad1d1';g.fillRect(0,46,1260,2);
+ g.fillStyle='#e6e6e8';g.font='28px "Noto Sans KR",sans-serif';g.textBaseline='top';g.fillText('MINI APPS',57,8);g.fillText('18:49',1100,8);  // 12/27: no line under the title (the release has none either)
  for(const k of D.states[deck]){const y=k.y+OY;
   if(k.t==='l'){const t=val[k.m];if(t){g.fillStyle='#fff';g.font='26px "Noto Sans KR",sans-serif';g.textBaseline='middle';g.fillText(t,k.x,y+k.h/2);g.textBaseline='top'}continue}
   if(!k.m)continue;const id=val[k.m]!==undefined?val[k.m]:D.models[k.m];const im=IMG[id];if(!im||!im.complete||!k.w)continue;
