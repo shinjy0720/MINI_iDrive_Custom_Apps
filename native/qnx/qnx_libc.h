@@ -45,6 +45,7 @@ size_t fwrite(const void *, size_t, size_t, FILE *); char *fgets(char *, int, FI
 int ferror(FILE *); int fflush(FILE *); int fscanf(FILE *, const char *, ...); int sscanf(const char *, const char *, ...);
 int snprintf(char *, size_t, const char *, ...); int vsnprintf(char *, size_t, const char *, va_list); int rename(const char *, const char *);
 int fprintf(FILE *, const char *, ...); int fputs(const char *, FILE *);
+FILE *popen(const char *, const char *); int pclose(FILE *); int fseek(FILE *, long, int); long ftell(FILE *);   /* 12/30: mini-apps-screen */
 /* stdlib */
 double strtod(const char *, char **); long strtol(const char *, char **, int); unsigned long strtoul(const char *, char **, int);
 unsigned long long strtoull(const char *, char **, int); long long strtoll(const char *, char **, int); int atoi(const char *);

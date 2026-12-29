@@ -82,4 +82,19 @@ ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x
   -o out/ambient-bdc-qnx out/crt_start.o out/ambient_bdc.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
 ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
   -o out/mini-most-collector-qnx out/crt_start.o out/mmc_collector.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
-ls -l out/ambient-bdc-qnx out/mini-most-collector-qnx
+# 12/30: mini-apps-screen-qnx — MINI APPS 풀스크린 그림 프로그램(화면 창 하나, 플러그인이 UDP 로 값을 넘김). 같은 _start·스텁, 화면·압축 라이브러리는
+# 실행 때 dlopen 으로 연다. 그림 묶음 fs_pack.bin 은 tools/fullscreen/pack.py 가 만든다(릴리스 워크플로).
+"${CC[@]}" -Isrc/fullscreen -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/miniapps_screen.c -o out/mas_screen.o
+U3=$($NM -u out/mas_screen.o out/crt_start.o out/rt.o out/rt_s.o)
+printf '.text\n' > out/stubs/c3.s
+for s in $(echo "$U3" | awk 'NF==2{print $2}' | sort -u); do
+  case $s in __aeabi_*|__udivmoddi4|__divmoddi4|main) continue;; esac
+  printf '.globl %s\n.type %s,%%function\n%s: bx lr\n' $s $s $s >> out/stubs/c3.s
+done
+clang "${T[@]}" -c out/stubs/c3.s -o out/stubs/c3.o
+mkdir -p out/stubs/exe3
+"${LD[@]}" -soname libc.so.3 -o out/stubs/exe3/libc.so.3 out/stubs/c3.o
+"${LD[@]}" -soname libsocket.so.3 -o out/stubs/exe3/libsocket.so.3 out/stubs/e.o
+ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+  -o out/mini-apps-screen-qnx out/crt_start.o out/mas_screen.o out/rt.o out/rt_s.o -Lout/stubs/exe3 -l:libsocket.so.3 -l:libc.so.3
+ls -l out/ambient-bdc-qnx out/mini-most-collector-qnx out/mini-apps-screen-qnx
