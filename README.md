@@ -50,7 +50,7 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 **기록** (헤드유닛 RAM — 시동을 끄면 지워짐. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
 - `/dev/shmem/mini-apps-screen.log` 창 · `/dev/shmem/mini-most-vehicle.log` 타이어 · 주행 거리 · `/dev/shmem/mini-car-info.log` 정비 주기 · D/S/M
 
-**구성**
+**구성** (코드는 `fullscreen-gp` 브랜치 — PR #37, 실차 확인 뒤 main 에 합침)
 - `native/src/plugins/mini_apps.cpp`(+ `fs_link.h`) — 앱. 값과 조작을 맡고 그림 프로그램에 넘김(UDP 127.0.0.1:42951, `native/src/fullscreen/fs_state.h`)
 - `native/src/tools/miniapps_screen.c` → `mini-apps-screen-qnx` — QNX Screen 창 하나에 그림만 그림(`fs_scenes.c`, `fs_draw.h`)
 - `native/src/tools/most_vehicle.c` → `mini-most-vehicle-qnx`(타이어 · 주행 거리), `car_info.c` → `mini-car-info-qnx`(정비 주기 · D/S/M)

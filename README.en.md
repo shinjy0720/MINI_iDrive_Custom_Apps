@@ -24,7 +24,7 @@ and in `docs/fullscreen/`.
   interval layout.
 - Logs (in the head unit's RAM, gone when it powers down; the installer's "full-screen logs" button collects them):
   `/dev/shmem/mini-apps-screen.log`, `mini-most-vehicle.log`, `mini-car-info.log`.
-- Code: `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
+- Code (on the `fullscreen-gp` branch, PR #37, until it has been verified on a car): `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
   `tools/fullscreen/`, `tools/gauge/fs_xml.py`. No code or art from other projects' restricted-licence apps was used — facts about the head unit only.
 
 ## Apps up to 0.8 (4 gauges + ambient, iDrive widgets)
