@@ -71,10 +71,13 @@ function cell(x,y,w,h,c,o){o=o||{};poly([[x,y],[x+w,y],[x+w,y+h-c],[x+w-c,y+h],[
 function segbar(x,y,w,h,n,on,col,cols){const gg=w/n;for(let i=0;i<n;i++){const x0=x+i*gg,k=Math.min(h*.35,gg*.3),c=i<on?(cols?cols[i]:col):OFF;
  const d=()=>poly([[x0+k,y],[x0+gg-2,y],[x0+gg-2-k,y+h],[x0,y+h]],c);i<on?glow(c,5,d):d()}}
 function octo(cx,cy,w,h,c){const x=cx-w/2,y=cy-h/2;return[[x+c,y],[x+w-c,y],[x+w,y+c],[x+w,y+h-c],[x+w-c,y+h],[x+c,y+h],[x,y+h-c],[x,y+c]]}
+function clipHalf(q,px,py,mx,my,gp){const o=[];for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length],dp=(p[0]-px)*mx+(p[1]-py)*my-gp,dq=(r[0]-px)*mx+(r[1]-py)*my-gp;
+  if(dp>=0)o.push(p);if((dp<0)!==(dq<0)){const t=dp/(dp-dq);o.push([p[0]+(r[0]-p[0])*t,p[1]+(r[1]-p[1])*t])}}return o}
 function edgeSegs(a,b,cx,cy,cols,ins,dep,ca=true,cb=true){const L=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;let nx=-uy,ny=ux;if((cx-a[0])*nx+(cy-a[1])*ny<0){nx=-nx;ny=-ny}
- const k=(ins+dep)*.4142,ma=ca?k+5:0,mb=cb?k+1:0,U=L-ma-mb;   // a corner end stops short, so two sides never run into each other
- const n=cols.length;cols.forEach((c,i)=>{const s0=ma+U*i/n+3,s1=ma+U*(i+1)/n-3,P=(s,d)=>[a[0]+ux*s+nx*d,a[1]+uy*s+ny*d];
-  const d=()=>poly([P(s0,ins),P(s1,ins),P(s1-4,ins+dep),P(s0-4,ins+dep)],c);c[0]==='#'&&c!=='#26292f'?glow(c,5,d):d()})}
+ const S5=.92388,C5=.38268;   // a corner end runs into the corner and is cut along the corner's bisector, 3 px back: no overlap, no empty corner
+ const n=cols.length;cols.forEach((c,i)=>{const s0=L*i/n+3,s1=L*(i+1)/n-3,P=(s,d)=>[a[0]+ux*s+nx*d,a[1]+uy*s+ny*d];
+  let q=[P(s0,ins),P(s1,ins),P(s1-4,ins+dep),P(s0-4,ins+dep)];if(ca)q=clipHalf(q,a[0],a[1],ux*S5-nx*C5,uy*S5-ny*C5,3);if(cb)q=clipHalf(q,b[0],b[1],-ux*S5-nx*C5,-uy*S5-ny*C5,3);
+  if(q.length<3)return;const d=()=>poly(q,c);c[0]==='#'&&c!=='#26292f'?glow(c,5,d):d()})}
 function button(x,y,w,h,t,on,f){cell(x,y,w,h,10,{fill:on?'#340a10':'#1b1d21',line:on?RED:LINE,lw:on?2:1,tab:false});text(x+w/2,y+h/2,t,f||ko(15,on),on?INK:SUB,'center','middle')}
 function rpmCols(n,sf){const o=[];for(let i=0;i<n;i++){const f=i/(n-1);o.push(f<.42?SKY:f<.7?BLUE:f<sf?AMB:RED)}return o}
 function bg(){g.fillStyle='#07080a';g.fillRect(0,0,1280,480);const r=g.createRadialGradient(640,240,40,640,240,760);r.addColorStop(0,'#17181c');r.addColorStop(1,'#07080a');g.fillStyle=r;g.fillRect(0,0,1280,480);

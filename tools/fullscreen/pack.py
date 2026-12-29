@@ -81,20 +81,35 @@ def ring(name, segs):
     return first
 
 
+def _clip(poly, px, py, mx, my, g):
+    """Keep the part of a convex polygon where (p - (px,py)) . (mx,my) >= g."""
+    out = []; n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        dp = (p[0] - px) * mx + (p[1] - py) * my - g; dq = (q[0] - px) * mx + (q[1] - py) * my - g
+        if dp >= 0: out.append(p)
+        if (dp < 0) != (dq < 0):
+            t = dp / (dp - dq); out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+    return out
+
+
 def edge(a, b, cx, cy, n, inset=6, depth=10, ca=True, cb=True):
     """n slanted segments along one side of an octagon, set inside it. ca / cb: that end is a corner of the octagon — the
-    segments then stop short of it by what the inner edge loses at a 45-degree corner, so two sides never run into each
-    other (the user, 12/30). An end that only meets the next piece in a straight line keeps the plain gap."""
+    segments run right into the corner and the last one is cut along the corner's bisector (a mitre), 3 px back from it, so
+    two sides meet with the same gap as two neighbours and never overlap; no empty corner (the user, 12/30). An end that
+    only meets the next piece in a straight line keeps the plain gap."""
     (ax, ay), (bx, by) = a, b; L = math.hypot(bx - ax, by - ay); ux, uy = (bx - ax) / L, (by - ay) / L; nx, ny = -uy, ux
     if (cx - ax) * nx + (cy - ay) * ny < 0: nx, ny = -nx, -ny
-    k = (inset + depth) * 0.4142                       # tan(22.5 deg): the inner edge of a 135-degree corner
-    ma = k + 5 if ca else 0; mb = k + 1 if cb else 0    # + the 4 px slant at the start, + a small gap
-    U = L - ma - mb; out = []
+    S5, C5 = 0.92388, 0.38268                          # sin / cos 67.5 deg: half of the octagon's 135-degree corner
+    out = []
     for i in range(n):
-        s0 = ma + U * i / n + 3; s1 = ma + U * (i + 1) / n - 3
-        out.append([(ax + ux * s0 + nx * inset, ay + uy * s0 + ny * inset), (ax + ux * s1 + nx * inset, ay + uy * s1 + ny * inset),
-                    (ax + ux * (s1 - 4) + nx * (inset + depth), ay + uy * (s1 - 4) + ny * (inset + depth)),
-                    (ax + ux * (s0 - 4) + nx * (inset + depth), ay + uy * (s0 - 4) + ny * (inset + depth))])
+        s0 = L * i / n + 3; s1 = L * (i + 1) / n - 3
+        q = [(ax + ux * s0 + nx * inset, ay + uy * s0 + ny * inset), (ax + ux * s1 + nx * inset, ay + uy * s1 + ny * inset),
+             (ax + ux * (s1 - 4) + nx * (inset + depth), ay + uy * (s1 - 4) + ny * (inset + depth)),
+             (ax + ux * (s0 - 4) + nx * (inset + depth), ay + uy * (s0 - 4) + ny * (inset + depth))]
+        if ca: q = _clip(q, ax, ay, ux * S5 - nx * C5, uy * S5 - ny * C5, 3)
+        if cb: q = _clip(q, bx, by, -ux * S5 - nx * C5, -uy * S5 - ny * C5, 3)
+        if len(q) >= 3: out.append(q)
     return out
 
 
