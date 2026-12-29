@@ -53,7 +53,13 @@ static void scene_boost(void) {
     if (c->unit[0]) fs_text(1, 15, x + 172, y + 136, c->unit, DIM, 2, 2);
     bar(S_SEG_BOOST_ON, x + 14, y + 150, 158, 10, ok ? (c->frac + 5) / 10 : 0, RED, 0);
   }
-  fs_text(1, 14, cx, cy + 142, alert ? "● 경고" : "● 모든 값 정상", alert ? RED : OKC, 1, 1);
+  { /* the status line as the page itself decides it: warnings off / which warning / all normal */
+    const unsigned m = b->pad[1];
+    if (m) fs_text(1, 14, cx, cy + 142, (m & 1) ? "● 냉각수 온도 높음" : (m & 2) ? "● 엔진 오일 온도 높음" : "● 유압 낮음", RED, 1, 1);
+    else if (b->pad[0]) fs_text(1, 14, cx, cy + 142, "● 경고 꺼짐", DIM, 1, 1);
+    else fs_text(1, 14, cx, cy + 142, "● 모든 값 정상", OKC, 1, 1);
+    (void)alert;
+  }
 }
 
 static void scene_shift(void) {
@@ -275,5 +281,20 @@ static void fs_render(int tab, int sel) {
   if (tab < FS_TABS && sel != tab) {
     if (sel >= 0 && sel < FS_TABS) fs_put(S_TAB_FOCUS, 14, 16 + sel * 64, 0, 255);
     else if (sel == 6) fs_put(S_HOME_FOCUS, 14, 420, 0, 255);
+    else if (sel >= 10 && sel < 15) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
+      static const short kInner[FS_TABS][5][4] = {
+        {{0}},
+        {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
+        {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
+        {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
+        {{0}},
+        {{462, 396, 180, 40}},
+      };
+      const short *r = kInner[tab][sel - 10];
+      if (r[2]) {
+        const int x = r[0] - 3, y = r[1] - 3, w = r[2] + 6, h = r[3] + 6;
+        fs_fill(x, y, w, 2, INK, 255); fs_fill(x, y + h - 2, w, 2, INK, 255); fs_fill(x, y, 2, h, INK, 255); fs_fill(x + w - 2, y, 2, h, INK, 255);
+      }
+    }
   }
 }

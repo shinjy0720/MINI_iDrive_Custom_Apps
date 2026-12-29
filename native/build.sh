@@ -80,7 +80,10 @@ echo "정의 안 된 이름 점검 OK"
 clang "${T[@]}" -c crt_start.S -o out/crt_start.o
 # 12/24: mini-most-collector-qnx — MINI 실시간 게이지용 빠른 MOST 수집기(묶음 요청, 읽기만). 같은 _start·src/most·스텁.
 "${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/most_collector.c -o out/mmc_collector.o
-U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/crt_start.o out/rt.o out/rt_s.o)
+# 12/30: 풀스크린 시험판의 읽기 전용 도구 둘 — mini-car-info-qnx(정비 주기 22 10 01, D/S/M 구분), mini-most-vehicle-qnx(타이어 공기압·온도, MOST 05/00 Get)
+"${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/car_info.c -o out/mci_car_info.o
+"${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/most_vehicle.c -o out/mmv_vehicle.o
+U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/crt_start.o out/rt.o out/rt_s.o)
 printf '.text\n' > out/stubs/c2.s
 for s in $(echo "$U2" | awk 'NF==2{print $2}' | sort -u); do
   case $s in __aeabi_*|__udivmoddi4|__divmoddi4|main) continue;; esac
@@ -94,6 +97,11 @@ ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x
   -o out/ambient-bdc-qnx out/crt_start.o out/ambient_bdc.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
 ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
   -o out/mini-most-collector-qnx out/crt_start.o out/mmc_collector.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
+for t in mci_car_info:mini-car-info-qnx mmv_vehicle:mini-most-vehicle-qnx; do
+  ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+    -o out/${t##*:} out/crt_start.o out/${t%%:*}.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
+done
+ls -l out/mini-car-info-qnx out/mini-most-vehicle-qnx
 # 12/30: mini-apps-screen-qnx — MINI APPS 풀스크린 그림 프로그램(화면 창 하나, 플러그인이 UDP 로 값을 넘김). 같은 _start·스텁, 화면·압축 라이브러리는
 # 실행 때 dlopen 으로 연다. 그림 묶음 fs_pack.bin 은 tools/fullscreen/pack.py 가 만든다(릴리스 워크플로).
 "${CC[@]}" -Isrc/fullscreen -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/miniapps_screen.c -o out/mas_screen.o

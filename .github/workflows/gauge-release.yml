@@ -67,6 +67,8 @@ jobs:
           # 빠른 MOST 수집기 호스트 시험(묶음 요청·답 풀기·프레임)
           (cd native && gcc -w -DGAUGE_TAG='"t"' -Isrc/most -Isrc/common tests/test_most_collector.c src/common/gauge_core.c -lm -o /tmp/tmc && /tmp/tmc)
           (cd native && gcc -std=c99 -Wall -Werror tests/test_gear_estimate.c -lm -o /tmp/tge && /tmp/tge)
+          # 풀스크린 시험판의 읽기 도구: 정비 주기 목록 풀기, D/S/M 판단
+          (cd native && gcc -std=gnu99 -w -Isrc/most tests/test_car_info.c -o /tmp/tci && /tmp/tci)
 
       - name: Build gauge packages
         run: |

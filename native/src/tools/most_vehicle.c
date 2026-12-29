@@ -1,0 +1,125 @@
+/* mini-most-vehicle-qnx — tyre pressures and temperatures for the full-screen MINI APPS (2026-12-30), read only.
+ *
+ * The head unit's own vehicle function block on MOST (FBlock 0x05, instance 0x00) carries what the car's tyre-pressure
+ * monitor reports. This program registers as one more reader of that block and asks (operation Get, 0x1) once a second:
+ *     0xC02  pressures      0xC09  temperatures      0xC01  status
+ * The answers (operation Status, 0xC) are taken as four 16-bit values, front left, front right, rear left, rear right:
+ * pressure in 0.1 bar, temperature in degrees + 40; FFFF = no new value, FFFE = not valid. They go to the picture as one
+ * struct fs_tyres (UDP, fs_state.h) — the same raw numbers.
+ *
+ * NOT yet seen on a car by us: the function numbers and the layout are facts collected from others' notes on this head
+ * unit. Every answer's raw bytes are written to the log, so the first test shows what the car really sends:
+ *     /dev/shmem/mini-most-vehicle.log
+ * Only cars whose monitor measures each wheel (sensors in the wheels) have these values.
+ *
+ * Ends when the plugin (its parent) is gone or on SIGTERM. Nothing is ever set on the car: only Get.
+ */
+#include <pthread.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include "dsi_abi.h"
+#include "dsi_client.h"
+#include "../fullscreen/fs_state.h"
+
+#ifndef GAUGE_TAG
+#define GAUGE_TAG "gauge-dev"
+#endif
+#define LOG_FILE "/dev/shmem/mini-most-vehicle.log"
+enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
+
+static volatile sig_atomic_t g_running = 1, g_up = 0;
+static struct fs_tyres g_t;
+static int g_sock = -1, g_lines;
+static struct sockaddr_in g_to;
+
+static void on_term(int s) { (void)s; g_running = 0; dsi_client_stop(); }
+static void sleep_ms(unsigned ms) { struct timespec t = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L }; nanosleep(&t, 0); }
+static void logf_(const char *fmt, ...) {
+  char b[400]; va_list ap; FILE *f;
+  if (g_lines > 300) return;
+  va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
+  f = fopen(LOG_FILE, g_lines++ ? "a" : "w");
+  if (f) { fprintf(f, "%s\n", b); fclose(f); }
+}
+
+/* four 16-bit values out of a Status answer; some senders put two address bytes first (as the diagnostic tunnel does) */
+int four_values(const uint8_t *p, size_t n, uint16_t out[4]) {
+  const uint8_t *d; int k;
+  if (n == 8) d = p; else if (n == 10) d = p + 2; else return 0;
+  for (k = 0; k < 4; k++) out[k] = (uint16_t)((d[2 * k] << 8) | d[2 * k + 1]);
+  return 1;
+}
+static void publish(void) {
+  g_t.magic = FS_MAGIC; g_t.type = FS_TYRES;
+  if (g_sock >= 0) sendto(g_sock, &g_t, sizeof g_t, 0, (const struct sockaddr *)&g_to, sizeof g_to);
+}
+static void h_none(void *u) { (void)u; }
+static void h_down(void *u) { (void)u; g_up = 0; }
+static void h_client(void *u, uint32_t c, uint16_t d) { (void)u; (void)c; (void)d; logf_("MOST client up"); dsi_register_target(); }
+static void h_registry(void *u, const uint16_t *pairs, int n) {
+  int i, have = 0; (void)u;
+  for (i = 0; i < n; i++) have |= pairs[2 * i + 1] == ((VEH_FBLOCK << 8) | VEH_INST);
+  logf_("registry: %d entries, vehicle block %s", n, have ? "there" : "NOT there");
+}
+static void h_up(void *u, uint16_t device) { (void)u; logf_("vehicle block up at %04x", (unsigned)device); g_up = 1; }
+static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n) {
+  char hex[200]; size_t i, o = 0; uint16_t v[4]; int k; (void)u;
+  if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP) return;
+  hex[0] = 0;
+  for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
+  logf_("fkt %03x op %x: %u bytes: %s", (unsigned)fkt, (unsigned)op, (unsigned)n, hex);
+  if (op != OP_STATUS) return;
+  if (fkt == F_PRESS && four_values(p, n, v)) {
+    int ok = 1;
+    for (k = 0; k < 4; k++) ok &= v[k] < 0xFFFEu && v[k] <= 60;         /* up to 6.0 bar: anything else is not a tyre pressure */
+    if (ok) { memcpy(g_t.press, v, sizeof v); g_t.have |= 1; } else g_t.have &= (uint8_t)~1u;
+  } else if (fkt == F_TEMP && four_values(p, n, v)) {
+    int ok = 1;
+    for (k = 0; k < 4; k++) ok &= v[k] < 0xFFFEu && v[k] <= 190;        /* -40 .. 150 degrees */
+    if (ok) { memcpy(g_t.temp, v, sizeof v); g_t.have |= 2; } else g_t.have &= (uint8_t)~2u;
+  }
+  publish();
+}
+static void *asker(void *arg) {
+  const pid_t parent = getppid(); (void)arg;
+  while (g_running && getppid() == parent) {
+    if (g_up) { dsi_send_fn(VEH_FBLOCK, VEH_INST, F_PRESS, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_TEMP, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_STATUS, OP_GET, 0, 0); }
+    publish();                                                           /* "no values" too, so the picture never keeps old ones */
+    sleep_ms(1000);
+  }
+  g_running = 0;
+  alarm(5);                                                              /* the unregisters have no timeout of their own */
+  if (g_up) dsi_unregister_target();
+  dsi_unregister_client(); dsi_client_stop();
+  return 0;
+}
+
+#ifndef MOST_VEHICLE_TEST
+int main(void) {
+  const dsi_handlers_t h = {h_none, h_down, h_client, h_registry, h_up, h_down, h_report};
+  pthread_t th;
+  signal(SIGTERM, on_term); signal(SIGINT, on_term);
+  logf_("mini-most-vehicle " GAUGE_TAG);
+  if (most_dsi_bind() != 0) { logf_("no MOST library"); return 1; }
+  g_sock = socket(AF_INET, SOCK_DGRAM, 0);
+  memset(&g_to, 0, sizeof g_to);
+#ifdef __QNX__
+  g_to.sin_len = sizeof g_to;
+#endif
+  g_to.sin_family = AF_INET; g_to.sin_port = htons(FS_PORT); g_to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  dsi_client_set_name("minivehicle");
+  dsi_client_set_target((uint16_t)((VEH_FBLOCK << 8) | VEH_INST), VEH_FBLOCK, VEH_INST);
+  if (pthread_create(&th, 0, asker, 0) != 0) return 1;
+  dsi_client_run("MOSTSubSystem", &h, 0);                                /* until stopped */
+  g_running = 0;
+  memset(&g_t, 0, sizeof g_t); publish();
+  return 0;
+}
+#endif

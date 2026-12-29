@@ -31,7 +31,7 @@ input[type=range]{flex:1;accent-color:#e81228}
 <body>
 <div id="wrap">
 <h1>MINI APPS 풀스크린 시뮬레이터</h1>
-<p class="sub">시작 화면에서 칸을 눌러 들어가고, 안에서는 왼쪽 탭으로 바꿉니다. '◀ 홈'이나 Esc로 시작 화면에 돌아옵니다(숫자 키 1~6, 방향키도 됩니다). 값은 전부 시험용 예시입니다.</p>
+<p class="sub">시작 화면에서 칸을 눌러 들어갑니다. 방향키 = 컨트롤러 돌리기(흰 테두리가 커서), Enter = 누르기, O = 옵션 버튼, Esc = 뒤로. 마우스로 눌러도 됩니다. 값은 전부 시험용 예시입니다.</p>
 <canvas id="c" width="2560" height="960"></canvas>
 <div class="panel">
  <div class="card"><h2>차 모양 (타이어 화면)</h2>
@@ -60,7 +60,7 @@ const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
 const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
 const TABS=['실시간','변속','런치','고장 코드','타이어','정비'];
 const $=id=>document.getElementById(id);
-const st={tab:-1,sel:0,svcT:'18:49',t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
+const st={tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
 const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
 function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
 function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
@@ -140,7 +140,7 @@ function shift(){const d=demo(),lim=st.lim,n=15,x0=150,gg=1116/n,on=Math.max(0,M
 function launch(){const L=st.launch,run=L&&!L.done,el=L?(L.done?L.time:st.t-L.t0):0,spd=L?Math.min(100,100*(1-Math.exp(-el/2.1))*1.07):0;
  if(run&&spd>=100){L.done=true;L.time=el;st.recs=[el,st.recs[0],st.recs[1]];L.best=el<st.best;if(L.best)st.best=el}
  const col=!L?OKC:L.done?(L.best?'#ffc83c':RED):AMB,msg=!L?'● 준비됨 — 정지 상태에서 출발하세요':L.done?(L.best?'★ 신기록!':'● 완료'):'● 측정 중';
- button(150,40,150,44,'0 – 100 km/h',true);button(310,40,150,44,'100 – 200 km/h');button(1116,40,150,44,'기록 초기화');glow(col,5,()=>text(708,62,msg,ko(18,true),col,'center','middle'));
+ button(150,40,150,44,'0 – 100 km/h',st.lmode===0);button(310,40,150,44,'100 – 200 km/h',st.lmode===1);button(1116,40,150,44,'기록 초기화');glow(col,5,()=>text(708,62,msg,ko(18,true),col,'center','middle'));
  const cx=708,cy=250,O=octo(cx,cy,470,292,60);poly(O,'#0d0e11',LINE);const onN=Math.round(14*spd/100);
  [[0,i=>i<onN],[4,i=>i>=14-onN]].forEach(([e,f])=>{const cs=[];for(let i=0;i<14;i++)cs.push(f(i)?col:'#26292f');edgeSegs(O[e],O[(e+1)%8],cx,cy,cs,7,12)});
  text(cx-20,cy-8,el.toFixed(2),num(150),L&&L.done?col:INK,'center','middle');text(cx+196,cy+34,'초',ko(30,true),SUB,'center','middle');
@@ -194,19 +194,50 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
  [['가장 낮음',mn.toFixed(1),mn<2?RED:INK],['앞뒤 차이',fr.toFixed(1),fr>.3?AMB:INK],['좌우 차이',lr.toFixed(1),lr>.3?AMB:INK],['평균 온도','31°C',INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
  text(sx+16,402,'기준 2.2–2.8 bar',ko(13),SUB);text(150,452,'OPTION  단위 · 기준 공기압 · 차 모양',ko(13),DIM)}
 const SCR=[boost,shift,launch,codes,tyres,service];
-function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();requestAnimationFrame(frame)}
+// ---- the controller's cursor inside a screen: the open tab first, then the other tabs, home, then the screen's own buttons (as the car's screen definition orders them)
+const INNER=[[],[0,1,2,3,4].map(i=>[930+i*66,366,60,34]),[[150,40,150,44],[310,40,150,44],[1116,40,150,44]],[[398,378,210,52],[618,378,150,52],[1086,378,180,52]],[],[[462,396,180,40]]];
+function order(){const t=st.tab,o=[t];for(let i=0;i<6;i++)if(i!==t)o.push(i);o.push(6);INNER[t].forEach((_,k)=>o.push(10+k));return o}
+function cursor(){const f=st.focus;if(st.tab<0||f===st.tab)return;let r=f<6?[14,16+f*64,112,54]:f===6?[14,420,112,40]:INNER[st.tab][f-10];if(!r)return;
+ if(f>=10)r=[r[0]-3,r[1]-3,r[2]+6,r[3]+6];g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(r[0]+1,r[1]+1,r[2]-2,r[3]-2)}
+function press(){const f=st.focus,t=st.tab;if(f<6){st.tab=f;st.focus=f;return}if(f===6){st.sel=t;st.tab=-1;return}const k=f-10;
+ if(t===1){st.lim=5000+k*500;$('lim').value=st.lim}
+ if(t===2){if(k===2){st.recs=[0,0,0];st.best=9.99;st.launch=null}else{st.lmode=k;st.launch=null}}
+ if(t===3){if(k===0)st.codes=3;if(k===2)st.sub={title:'엔진 고장 코드 지우기',rows:['지우기','취소'],i:1,act:i=>{if(i===0)st.codes=0}}}
+ if(t===5)readSvc()}
+function readSvc(){const d=new Date();st.svcT=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+// ---- the OPTION button: iDrive's own option list for the open screen, as the installed app has it now
+const OPTS=[[['게이지 구성',()=>st.sub={title:'게이지 구성',rows:[1,2,3,4,5,6,7,8,9].map(n=>'게이지 '+n),i:0}],['설정',()=>st.sub={title:'설정',rows:['압력 단위','속도 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'],i:0}]],
+ [['속도 단위',()=>st.sub={title:'속도 단위',rows:['km/h','mph'],i:st.kmh?0:1,act:i=>st.kmh=i===0}]],
+ [['0–100 km/h',()=>{st.lmode=0;st.launch=null}],['100–200 km/h',()=>{st.lmode=1;st.launch=null}]],
+ [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:['지우기','취소'],i:1,act:i=>{if(i===0)st.codes=0}}]],[],[]];
+function optPanel(){const o=OPTS[st.tab]||[],x=880;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,1280,480);g.fillStyle='#1b1d22';g.fillRect(x,0,400,480);g.fillStyle='#3a3e46';g.fillRect(x,0,1,480);
+ text(x+28,30,'옵션',ko(22,true),INK,'left','middle');text(x+372,30,TABS[st.tab],ko(14),DIM,'right','middle');g.fillStyle='#3a3e46';g.fillRect(x+20,56,360,1);
+ if(!o.length){text(x+28,96,'이 화면에는 옵션이 없습니다',ko(16),DIM,'left','middle')}
+ o.forEach((r,i)=>{const y=70+i*52,on=i===st.opt;if(on){g.fillStyle='#3a0c12';g.fillRect(x+12,y,376,46);g.fillStyle=RED;g.fillRect(x+12,y,4,46)}text(x+32,y+23,r[0],ko(18,on),on?INK:SUB,'left','middle')});
+ text(x+28,452,'iDrive 기본 옵션 목록 (차에서는 iDrive가 그립니다)',ko(12),DIM,'left','middle')}
+function subPage(){const u=st.sub;g.fillStyle='#0c0d10';g.fillRect(0,0,1280,480);text(60,40,u.title,ko(24,true),INK,'left','middle');g.fillStyle='#3a3e46';g.fillRect(60,66,1160,1);
+ u.rows.forEach((r,i)=>{const y=78+i*42,on=i===u.i;if(on){g.fillStyle='#3a0c12';g.fillRect(60,y,1160,38);g.fillStyle=RED;g.fillRect(60,y,4,38)}text(84,y+19,r,ko(17,on),on?INK:SUB,'left','middle')});
+ text(60,462,'이 화면은 iDrive 기본 화면으로 뜹니다(풀스크린 그림은 잠시 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
+function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(st.opt!==null&&st.tab>=0)optPanel();if(st.sub)subPage();requestAnimationFrame(frame)}
 // ---- controls
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
- if(st.tab<0){const c=Math.floor((x-40)/408),r=Math.floor((y-88)/184);if(c>=0&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel}return}
- if(x<130){if(y>420){st.sel=st.tab;st.tab=-1;return}const i=Math.floor((y-16)/64);if(i>=0&&i<6)st.tab=i;return}
- if(st.tab===5&&y>396&&x>462&&x<642){const d=new Date();st.svcT=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+ if(st.sub){const i=Math.floor((y-78)/42);if(i>=0&&i<st.sub.rows.length){if(st.sub.act)st.sub.act(i)}st.sub=null;return}
+ if(st.opt!==null){const o=OPTS[st.tab]||[],i=Math.floor((y-70)/52);if(x>880&&i>=0&&i<o.length){st.opt=null;o[i][1]()}else st.opt=null;return}
+ if(st.tab<0){const c=Math.floor((x-40)/408),r=Math.floor((y-88)/184);if(c>=0&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel;st.focus=st.tab}return}
+ if(x<130){if(y>420){st.sel=st.tab;st.tab=-1;return}const i=Math.floor((y-16)/64);if(i>=0&&i<6){st.tab=i;st.focus=i}return}
+ if(y>440&&x>140&&x<560){st.opt=0;return}
+ if(st.tab===5&&y>396&&x>462&&x<642)readSvc()
  if(st.tab===1&&y>366&&y<400&&x>930){const i=Math.floor((x-930)/66);if(i>=0&&i<5){st.lim=5000+i*500;$('lim').value=st.lim}}
  if(st.tab===2){if(y<90&&x>1116){st.recs=[0,0,0];st.best=9.99;st.launch=null}else st.launch={t0:st.t}}
  if(st.tab===3&&y>378){if(x>1086)st.codes=0;else if(x<608)st.codes=3}});
-addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='6'){st.tab=+e.key-1;return}
- if(e.key==='Escape'||e.key==='Backspace'||e.key==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}
- if(st.tab<0){if(e.key==='ArrowRight'||e.key==='ArrowDown')st.sel=(st.sel+1)%6;if(e.key==='ArrowLeft'||e.key==='ArrowUp')st.sel=(st.sel+5)%6;if(e.key==='Enter')st.tab=st.sel;return}
- if(e.key==='ArrowDown')st.tab=(st.tab+1)%6;if(e.key==='ArrowUp')st.tab=(st.tab+5)%6;if(e.key==='ArrowLeft'){st.sel=st.tab;st.tab=-1}});
+addEventListener('keydown',e=>{const k=e.key,dn=k==='ArrowDown'||k==='ArrowRight',up=k==='ArrowUp'||k==='ArrowLeft',back=k==='Escape'||k==='Backspace';
+ if(st.sub){const u=st.sub;if(dn)u.i=(u.i+1)%u.rows.length;if(up)u.i=(u.i+u.rows.length-1)%u.rows.length;if(k==='Enter'){if(u.act)u.act(u.i);st.sub=null}if(back)st.sub=null;return}
+ if(st.opt!==null){const o=OPTS[st.tab]||[];if(dn&&o.length)st.opt=(st.opt+1)%o.length;if(up&&o.length)st.opt=(st.opt+o.length-1)%o.length;if(k==='Enter'&&o.length){const f=o[st.opt][1];st.opt=null;f()}if(back||k==='o'||k==='O')st.opt=null;return}
+ if(k>='1'&&k<='6'){st.tab=+k-1;st.focus=st.tab;return}
+ if(back||k==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}
+ if(st.tab<0){if(dn)st.sel=(st.sel+1)%6;if(up)st.sel=(st.sel+5)%6;if(k==='Enter'){st.tab=st.sel;st.focus=st.tab}return}
+ if(k==='o'||k==='O'){st.opt=0;return}
+ const o=order(),i=Math.max(0,o.indexOf(st.focus));if(dn)st.focus=o[(i+1)%o.length];if(up)st.focus=o[(i+o.length-1)%o.length];if(k==='Enter')press()});
 for(const k of['model','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
 [0,1,2,3].forEach(i=>$('p'+i).oninput=e=>{st.p[i]=+e.target.value;st.tab=4});
 $('go').onclick=()=>{st.tab=2;st.launch={t0:st.t}};$('lim').onchange=e=>{st.lim=+e.target.value;st.tab=1};$('rd').onclick=()=>{st.tab=3;st.codes=3};

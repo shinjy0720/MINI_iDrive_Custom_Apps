@@ -37,12 +37,14 @@ const unsigned kFsTickMs = 100u, kFsGraceMs = 250u;          // a tab change is 
 const char kFsProgram[] = DECK_DIR("MINIApps") "mini-apps-screen-qnx";
 const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
 const char kFsCar[] = DECK_DIR("MINIApps") "fs_car.cfg";
+const char kFsVehicle[] = DECK_DIR("MINIApps") "mini-most-vehicle-qnx";   // tyres (MOST 05/00, read only)
+const char kFsCarInfo[] = DECK_DIR("MINIApps") "mini-car-info-qnx";       // service intervals, D/S/M (UDS 22, read only)
 struct FsLink {
     bmw::PluginApp* host; int fd; struct sockaddr_in to; int tab; bool visible, ticking; pid_t child; unsigned seq; uint64_t hidden_at;
     int home_sel, focus;                                     // the cursor: the start screen's tile / the side tab (6 = home, 255 = not known)
 } g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
-const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u;
+const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
 uint64_t fsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec / 1000000); }
 void fsRaw(const void* p, unsigned n) {
     if (g_fs.fd < 0) {
@@ -78,6 +80,23 @@ void fsPostTick() {
     data.writeUInt32(kFsKey);
     g_fs.host->post(bmw::Message(0x40000003u, data), kFsTickMs);
     g_fs.ticking = true;
+}
+// the readers behind the tyre and service screens: one copy each, started when its screen opens
+pid_t g_fs_tyres = -1, g_fs_service = -1;
+bool fsAlive(pid_t& child) {
+    if (child <= 0) return false;
+    const pid_t ended = waitpid(child, 0, WNOHANG);
+    if (ended == child || (ended < 0 && errno == ECHILD && kill(child, 0) != 0 && errno == ESRCH)) child = -1;
+    return child > 0;
+}
+void fsTyres(bool on) {
+    if (on) { if (!fsAlive(g_fs_tyres)) { const char* const args[] = {kFsVehicle, 0}; g_fs_tyres = launch(args, -1); } }
+    else if (fsAlive(g_fs_tyres)) kill(g_fs_tyres, SIGTERM);
+}
+void fsService() {                                           // one read; it ends by itself and sends the list to the picture
+    if (fsAlive(g_fs_service)) return;
+    const char* const args[] = {kFsCarInfo, "--service", 0};
+    g_fs_service = launch(args, -1);
 }
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::g_gear != 2u; }
@@ -115,7 +134,15 @@ class MiniApps : public bmw::PluginApp {
     miniapps::SubApp*        deck_[4];
 #ifdef MINIAPPS_FS
     // the three screens that exist only in the full-screen picture, and where the controller's cursor stands
-    template <int Tab> bool pageVisible(const bmw::Parcel& event) { bool show; if (event.readBool(show)) fsl_visible(Tab, show ? 1 : 0); return true; }
+    template <int Tab> bool pageVisible(const bmw::Parcel& event) {
+        bool show;
+        if (!event.readBool(show)) return true;
+        fsl_visible(Tab, show ? 1 : 0);
+        if (Tab == FS_TAB_TYRES) fsTyres(show);
+        if (Tab == FS_TAB_SERVICE && show) fsService();      // read when the screen opens, and again by its button
+        return true;
+    }
+    bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     template <int K> bool homeFocus(const bmw::Parcel&) { g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) { g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
@@ -130,6 +157,10 @@ class MiniApps : public bmw::PluginApp {
 #define TF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<k> >; addHandler(kFsTabFocus + k, a)
         TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6);
 #undef TF
+#define IF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<10 + k> >; addHandler(kFsInnerFocus + k, a)   /* a button inside the screen */
+        IF(0); IF(1); IF(2); IF(3); IF(4);
+#undef IF
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::serviceRead>; addHandler(64040u, a);
     }
 #endif
 
@@ -163,6 +194,8 @@ public:
 #ifdef MINIAPPS_FS
         g_fs.visible = false; g_fs.hidden_at = 0; fsShow(false); g_fs.host = 0;
         if (g_fs.child > 0) kill(g_fs.child, SIGTERM);
+        fsTyres(false);
+        if (fsAlive(g_fs_service)) kill(g_fs_service, SIGTERM);
 #endif
         return true;   // 단독 덱들과 같게(기본 onFinalize 는 부르지 않음)
     }

@@ -724,6 +724,7 @@ void BoostDeck::refresh() {
                 const int fill=bd_bar(signal,value);
                 c.frac=static_cast<uint8_t>(fill<0 ? 0 : fill>1000 ? 100 : fill/10);
                 c.flags=1;
+                for (unsigned a=0;a<3;++a) if (signal==kAlertSignals[a] && (alert_mask_ & (1u<<a))) c.flags|=2;   // this page's own warning
             }
         }
 #endif
@@ -774,6 +775,8 @@ void BoostDeck::refresh() {
         }
     }
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    fsb.pad[0]=(alert_mask_ & 0x10u) ? 1 : 0;                  // all three warnings switched off
+    fsb.pad[1]=static_cast<uint8_t>(alert_mask_ & 7u);        // which warnings are on now: 1 coolant, 2 oil temperature, 4 oil pressure
     fsl_send(&fsb,sizeof fsb);
 #endif
 }

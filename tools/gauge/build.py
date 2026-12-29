@@ -246,13 +246,16 @@ def main():
             # 12/30 풀스크린 시험판(테스트카 전용, 따로 올림): 같은 패키지에서 프로그램만 시험판(-DMINIAPPS_FS)으로 바꾸고,
             # 화면 프로그램과 그림 묶음을 MINIApps 폴더에 더한다. 화면 XML·이미지 묶음·작업 프로그램은 일반판과 같다.
             fs_src = Path(args.fullscreen)
-            for need in (NATIVE_OUT / "fs" / "libMINIApps.so", NATIVE_OUT / "mini-apps-screen-qnx", fs_src / "fs_pack.bin"):
+            for need in (NATIVE_OUT / "fs" / "libMINIApps.so", NATIVE_OUT / "mini-apps-screen-qnx", NATIVE_OUT / "mini-car-info-qnx", NATIVE_OUT / "mini-most-vehicle-qnx", fs_src / "fs_pack.bin"):
                 if not need.is_file():
                     raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(need))
             shutil.copyfile(NATIVE_OUT / "fs" / "libMINIApps.so", ko / "MINIApps" / "libMINIApps.so")
             shutil.copyfile(NATIVE_OUT / "mini-apps-screen-qnx", ko / "MINIApps" / "mini-apps-screen-qnx")
             (ko / "MINIApps" / "mini-apps-screen-qnx").chmod(0o755)
             shutil.copyfile(fs_src / "fs_pack.bin", ko / "MINIApps" / "fs_pack.bin")
+            for tool in ("mini-car-info-qnx", "mini-most-vehicle-qnx"):   # 읽기 전용 도구: 정비 주기·D/S/M, 타이어
+                shutil.copyfile(NATIVE_OUT / tool, ko / "MINIApps" / tool)
+                (ko / "MINIApps" / tool).chmod(0o755)
             # 화면 정의에 시작 화면·타이어·정비 화면, 탭 7칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)
             import fs_xml
             import xml.etree.ElementTree as _ET

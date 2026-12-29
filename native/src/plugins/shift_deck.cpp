@@ -74,11 +74,45 @@ class ShiftDeck : public DECK_BASE {
     }
     // 그림 번호: 0 '-', 1 N, 2 R, 3 P, 4~13 1~10단, 14~23 S1~10, 24~33 M1~10 (gp2.py S2_GEAR)
     // 값 고르는 순서: HUD 파일(S/M 까지, 2초 안) → iDrive 차량 정보(CDS driving.gear, 같은 수) → RPM·속도 추정(숫자만)
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    // 풀스크린 시험판(12/30): HUD 가 없는 차에서도 D / S / M — mini-car-info-qnx --gear 가 쓰는 파일 "mg1 <seq> <0 D|1 S|2 M> <lever>"
+    pid_t mode_child_;
+    unsigned mode_seq_, mode_sm_;
+    uint64_t mode_seen_ms_, mode_read_ms_;
+    void readMode(uint64_t now) {
+        if (mode_read_ms_ && now - mode_read_ms_ < 250) return;
+        mode_read_ms_ = now;
+        char b[48];
+        int fd = open("/dev/shmem/miniapps-gear", O_RDONLY);
+        if (fd < 0) return;
+        ssize_t n = read(fd, b, sizeof b - 1);
+        close(fd);
+        unsigned seq = 0, sm = 0;
+        if (n <= 4) return;
+        b[n] = 0;
+        if (sscanf(b, "mg1 %u %u", &seq, &sm) != 2 || sm > 2) return;
+        if (seq != mode_seq_) { mode_seq_ = seq; mode_seen_ms_ = now; }
+        mode_sm_ = sm;
+    }
+    bool modeKnown(uint64_t now) const { return mode_seen_ms_ && now - mode_seen_ms_ <= 3000; }
+    void modeReader(bool on) {
+        if (mode_child_ > 0) {
+            const pid_t ended = waitpid(mode_child_, 0, WNOHANG);
+            if (ended == mode_child_ || (ended < 0 && errno == ECHILD && kill(mode_child_, 0) != 0 && errno == ESRCH)) mode_child_ = -1;
+        }
+        if (on && mode_child_ <= 0) { const char* const args[] = {DECK_DIR("ShiftDeck") "mini-car-info-qnx", "--gear", 0}; mode_child_ = launch(args, -1); }
+        if (!on && mode_child_ > 0) kill(mode_child_, SIGTERM);
+    }
+#endif
     static bool known(unsigned g) { return (g >= 1 && g <= 3) || (g >= 5 && g <= 14); }   // 05/00 228 수 중 그릴 수 있는 것
     unsigned gearImage(uint64_t now) const {
         unsigned g = 0, sm = 0;
         if (gear_seen_ms_ && now - gear_seen_ms_ <= 2000 && known(gear_raw_)) { g = gear_raw_; sm = gear_sm_; }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        else if (known(cdsgear::g_gear)) { g = cdsgear::g_gear; if (modeKnown(now)) sm = mode_sm_; }   // iDrive's gear number + our own D/S/M reader
+#else
         else if (known(cdsgear::g_gear)) g = cdsgear::g_gear;
+#endif
         else return est_gear_ >= 1 && est_gear_ <= 10 ? kGearImage + 3 + est_gear_ : kGearImage;
         if (g <= 3) return kGearImage + g;
         return kGearImage + 4 + (g - 5) + (sm == 1 ? 10u : sm == 2 ? 20u : 0u);
@@ -122,6 +156,9 @@ class ShiftDeck : public DECK_BASE {
         visible_=false;
         ++generation_;
         stopChild();
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        modeReader(false);
+#endif
         if (socket_>=0) { close(socket_); socket_=-1; }
     }
     void postPoll() {
@@ -186,13 +223,16 @@ class ShiftDeck : public DECK_BASE {
             shift_=shift;
         }
         readGear(now);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        readMode(now);
+#endif
         const unsigned gi=gearImage(now);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
         {   // the same values for the full-screen picture; the gear exactly as this page's own gear picture decides it
             struct fs_shift f; memset(&f,0,sizeof f); f.type=FS_SHIFT; f.kmh=metric_ ? 1 : 0;
             f.rpm=displayed_rpm; f.speed=kph<0 ? -1 : metric_ ? kph : (kph*621371+500000)/1000000; f.limit=target;
             const unsigned k=gi-kGearImage;                      // 0 '-', 1 N, 2 R, 3 P, 4~13 1~10, 14~23 S1~10, 24~33 M1~10
-            const bool fromCar=(gear_seen_ms_ && now-gear_seen_ms_<=2000 && known(gear_raw_));   // only that source knows D from S/M
+            const bool fromCar=(gear_seen_ms_ && now-gear_seen_ms_<=2000 && known(gear_raw_)) || modeKnown(now);   // the sources that know D from S/M
             if (k>=1 && k<=3) snprintf(f.gear,sizeof f.gear,"%s",k==1 ? "N" : k==2 ? "R" : "P");
             else if (k>=4 && k<=13) snprintf(f.gear,sizeof f.gear,fromCar ? "D%u" : "%u",k-3);
             else if (k>=14 && k<=23) snprintf(f.gear,sizeof f.gear,"S%u",k-13);
@@ -210,6 +250,9 @@ class ShiftDeck : public DECK_BASE {
         if (!event.readBool(show) || show==visible_) return true;
         visible_=show;
         fsl_visible(FS_TAB_SHIFT,show);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        modeReader(show);
+#endif
         frame_.sampled_ms=0;
         rpm_started_=0;
         if (show) retry_at_=0;
@@ -250,6 +293,9 @@ public:
           gear_shown_(0xffffffffu),gear_read_ms_(0),gear_raw_(0),gear_sm_(0),gear_seen_ms_(0),gear_seq_(0),
           est_gear_(0),est_saved_ms_(0),rpm_(-2),kph_(-2),shift_(false),metric_(false) {
         memset(&frame_,0,sizeof frame_);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        mode_child_=-1; mode_seq_=0; mode_sm_=0; mode_seen_ms_=0; mode_read_ms_=0;
+#endif
         ge_init(&est_);
         loadLearned();
         forgetDigits();

@@ -13,11 +13,20 @@ GO = 64010            # +0..5: 실시간·변속·런치·고장 코드·타이�
 HOME_FOCUS = 64020    # +0..5: 시작 화면의 칸에 커서
 TAB_FOCUS = 64030     # +0..5: 왼쪽 탭에 커서, +6: '홈'에 커서
 SVC_READ = 64040      # 정비 '다시 읽기'
+INNER_FOCUS = 64070   # +0..4: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸)에 커서
 BTN = 64050           # 버튼 부품 번호: 화면마다 같은 번호를 다시 씀(부품 번호는 화면 안에서만 안 겹치면 됨)
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
 TAB_RECT = lambda i: (14, 16 + i * 64, 112, 54)
 HOME_RECT = (14, 420, 112, 40)
 TILE_RECT = lambda i: (40 + (i % 3) * 408, 88 + (i // 3) * 184, 384, 164)
+# 화면 안쪽 버튼이 우리 그림에서 놓이는 자리(덱 순서: 실시간·변속·런치·고장 코드). native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
+INNER_RECTS = [
+    [],
+    [(930 + i * 66, 366, 60, 34) for i in range(5)],                       # 변속 알림 5,000 ~ 7,000
+    [(150, 40, 150, 44), (310, 40, 150, 44), (1116, 40, 150, 44)],        # 0–100 · 100–200 · 기록 초기화
+    [(398, 378, 210, 52), (618, 378, 150, 52), (1086, 378, 180, 52)],     # 엔진 코드 읽기 · 다음 쪽 · 코드 지우기
+]
+SVC_RECT = (462, 396, 180, 40)
 NAMES = ["실시간 게이지", "변속 게이지", "런치/가속 타이머", "엔진 고장 코드", "타이어", "정비"]
 
 
@@ -75,6 +84,8 @@ def add_fullscreen(root):
     for k in range(7):
         ET.SubElement(actions, "raAction", id=str(TAB_FOCUS + k))
     ET.SubElement(actions, "raAction", id=str(SVC_READ))
+    for k in range(5):
+        ET.SubElement(actions, "raAction", id=str(INNER_FOCUS + k))
 
     def strip(st, d):
         comps = st.find("components")
@@ -86,6 +97,18 @@ def add_fullscreen(root):
             if i != d:
                 _button(comps, BTN + i, TAB_RECT(i), off_model, action=GO + i, select=TAB_FOCUS + i)
         _button(comps, BTN + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6)
+        # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
+        if d < len(INNER_RECTS):
+            inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]
+            if len(inner) != len(INNER_RECTS[d]):
+                raise SystemExit("fs_xml: 화면 %s 의 안쪽 버튼이 %d개(기대 %d개) — 화면 정의가 바뀌었으면 INNER_RECTS 를 맞출 것" % (st.get("id"), len(inner), len(INNER_RECTS[d])))
+            for k, (b, rect) in enumerate(zip(inner, INNER_RECTS[d])):
+                comps.remove(b); comps.append(b)
+                b.set("selectAction", str(INNER_FOCUS + k))
+                for pr in b.find("properties"):
+                    v = dict(zip(("20", "21", "9", "10"), rect)).get(pr.get("id"))
+                    if v is not None:
+                        pr.set("value", str(v))
 
     for d, st in enumerate(decks):
         strip(st, d)
@@ -95,7 +118,7 @@ def add_fullscreen(root):
         ET.SubElement(st, "components")
         strip(st, d)
         if sid == SERVICE:
-            _button(st.find("components"), BTN + 7, (462, 396, 180, 40), other_model, action=SVC_READ)   # not a tab: another (unseen) picture
+            _button(st.find("components"), BTN + 7, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     for k in range(6):
