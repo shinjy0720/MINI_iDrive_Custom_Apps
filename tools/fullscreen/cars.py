@@ -130,7 +130,7 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
                 ys_,xs_=np.nonzero(lab==i+1)
                 if np.ptp(xs_)>8*max(1,np.ptp(ys_)): special[i]=PILLAR
     cabin=sorted(green)
-    HULL=hull
+    hl,hn=ndi.label(hull); HULL=hl==(1+int(np.argmax(ndi.sum(hull,hl,np.arange(1,hn+1))))) if hn else hull   # the cabin itself, not the handles
     tc=[i for i in range(n) if not outside[i+1] and cx[i]>0.895 and 0.23<abs(cy[i]-0.5)<0.40 and area[i]<0.006*H*W]
     tmaxx=max([cx[i] for i in tc if area[i]>=300]) if tc else 0
     tails={i for i in tc if cx[i]>=tmaxx-0.036}           # the rear-most pieces: the lamp itself, not the trim by the rear window
@@ -198,7 +198,16 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
     if CABIN:
         keep=HULL&~LAST['tail']&~LAST['tailring']
         v=np.clip((235.0-g.astype(np.float32))/170.0,0,1)[...,None]          # the drawing's own line, with its soft edge
-        if CABIN=='dark': cab=np.array((13,16,22),np.float32)*(1-v)+np.array((176,188,206),np.float32)*v
+        if CABIN=='dark':                                 # glass: a blue tint that deepens to the rear, the cabin's lines seen through it, light sliding across
+            yy_,xx_=np.mgrid[0:H,0:W].astype(np.float32)
+            depth=np.clip((xx_/W-0.25)/0.7,0,1)[...,None]
+            tintc=np.array((34,52,74),np.float32)*(1-depth)+np.array((14,22,34),np.float32)*depth
+            cab=tintc*(1-v*0.62)+np.array((150,172,200),np.float32)*v*0.62
+            d=(xx_*0.55+yy_)/float(H)
+            refl=np.clip(1-np.abs(((d+0.18)%0.62)/0.62-0.5)*7.0,0,1)**1.5*0.20+np.clip(1-np.abs(((d+0.31)%0.62)/0.62-0.5)*22.0,0,1)*0.12
+            rim=np.clip(1-ndi.distance_transform_edt(HULL)/(0.03*H),0,1)**2*0.16       # the glass catches light along its edge
+            a_=np.clip(refl+rim,0,0.4)[...,None]
+            cab=cab*(1-a_)+np.array((225,236,250),np.float32)*a_
         else: cab=np.repeat(g.astype(np.float32)[...,None],3,2)
         out=np.where(keep[...,None],cab,out)
     rgba=np.dstack([out,np.where(sil,255,0)]).astype(np.uint8)
