@@ -1,0 +1,204 @@
+/* The five screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어), drawn from what the plugin last sent.
+ * The same numbers as tools/fullscreen/pack.py (which draws the fixed parts) and the simulator (tools/fullscreen/sim). */
+#include <stdio.h>
+#include "fs_draw.h"
+#include "fs_assets.h"
+#include "fs_state.h"
+#include "../common/ko_names.h"
+
+#define RED 0xE81228u
+#define INK 0xFFFFFFu
+#define SUB 0xB0B5BDu
+#define DIM 0x70757Eu
+#define OFFC 0x32353Cu
+#define DARK 0x26292Fu
+#define OKC 0x40D680u
+#define AMB 0xFFA824u
+#define BLUE 0x60B0FFu
+#define SKY 0x6EC8FFu
+#define GOLD 0xFFC83Cu
+
+struct fs_car { int model; uint32_t body, roof, stripe, under; int has_stripe, has_under, roof_auto; };
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_car car; } A;
+
+static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
+  for (int i = 0; i < n; i++) {
+    const int x0 = x + w * i / n;
+    if (i < on) fs_put(seg, x0, y, cols ? cols[i] : col, 255); else fs_put(seg + 1, x0, y, OFFC, 255);
+  }
+}
+static void ring(unsigned base, int i, int lit, uint32_t col) { if (lit) fs_put(base + 2 * i, 0, 0, col, 255); else fs_put(base + 2 * i + 1, 0, 0, DARK, 255); }
+static uint32_t rpm_col(int i, int n, int shift_at) { const int f = i * 100 / (n - 1); return f < 42 ? SKY : f < 70 ? BLUE : f < shift_at ? AMB : RED; }
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void scene_boost(void) {
+  const struct fs_boost *b = &A.boost;
+  const int cx = 708, cy = 238;
+  static const int xs[4] = {150, 344, 885, 1079}, ys[2] = {44, 240};
+  fs_bg(S_BG_BOOST);
+  const struct fs_cellv *hero = &b->c[8];
+  const int lit = (hero->flags & 1) ? N_RING_BOOST * hero->frac / 100 : 0;
+  for (int i = 0; i < N_RING_BOOST; i++) ring(S_RING_BOOST, i, i < lit, rpm_col(i, N_RING_BOOST, 86));
+  fs_text(1, 14, cx, cy - 112, kKoGaugeNames[hero->signal < 32 ? hero->signal : 11][0], DIM, 1, 1);
+  fs_text(0, 84, cx, cy - 52, (hero->flags & 1) ? hero->val : "--", INK, 1, 1);
+  fs_text(0, 46, cx - 70, cy + 70, A.shift.gear[0] ? A.shift.gear : "--", RED, 1, 1);
+  { char t[12]; if (A.shift.magic) snprintf(t, sizeof t, "%d", (int)A.shift.speed); fs_text(0, 46, cx + 62, cy + 66, A.shift.magic ? t : "--", INK, 1, 1); }
+  int alert = 0;
+  for (int i = 0; i < 8; i++) {
+    const struct fs_cellv *c = &b->c[i];
+    const int x = xs[(i % 2) + (i < 4 ? 0 : 2)], y = ys[(i / 2) % 2], ok = c->flags & 1;
+    alert |= c->flags & 2;
+    fs_text(1, 15, x + 14, y + 16, kKoGaugeNames[c->signal < 32 ? c->signal : 0][0], SUB, 0, 0);
+    fs_text(0, 54, x + 14, y + 62, ok ? c->val : "--", (c->flags & 2) ? RED : INK, 0, 0);
+    if (c->unit[0]) fs_text(1, 15, x + 172, y + 136, c->unit, DIM, 2, 2);
+    bar(S_SEG_BOOST_ON, x + 14, y + 150, 158, 10, ok ? (c->frac + 5) / 10 : 0, RED, 0);
+  }
+  fs_text(1, 14, cx, cy + 142, alert ? "● 경고" : "● 모든 값 정상", alert ? RED : OKC, 1, 1);
+}
+
+static void scene_shift(void) {
+  const struct fs_shift *s = &A.shift;
+  const int lim = s->limit > 0 ? s->limit : 6500, over = s->rpm >= lim, n = 15, N = 42;
+  char t[96];
+  uint32_t cols[42];
+  fs_bg(S_BG_SHIFT);
+  const int on = clampi(n - (lim - s->rpm) * 12 / 2000, 0, n);
+  for (int i = 0; i < n; i++) { const int f = i * 100 / (n - 1); ring(S_LIGHTS, i, i < on, over ? RED : f < 40 ? 0xF0F0F0u : f < 74 ? AMB : RED); }
+  for (int i = 0; i < N; i++) cols[i] = rpm_col(i, N, lim / 70);
+  bar(S_SEG_TACH_ON, 168, 96, 1080, N, clampi(N * s->rpm / 7000, 0, N), RED, cols);
+  for (int k = 0; k < 8; k++) { t[0] = (char)('0' + k), t[1] = 0; fs_text(0, 15, 168 + 1080 * k / 7, 158, t, k * 1000 < lim ? DIM : RED, 1, 1); }
+  fs_put(S_TACH_MARK, 168 + 1080 * lim / 7000, 96, INK, 255);
+  fs_put(over ? S_GEAR_BOX_OVER : S_GEAR_BOX, 0, 0, 0, 255);
+  fs_text(0, 150, 708, 322, s->gear[0] ? s->gear : "-", INK, 1, 1);
+  snprintf(t, sizeof t, "%d", (int)s->speed);
+  { const int e = fs_text(0, 118, 168, 250, t, INK, 0, 0); fs_text(1, 20, e + 12, 358, s->kmh ? "km/h" : "mph", DIM, 0, 2); }
+  bar(S_SEG_SPEED_ON, 168, 398, 394, 16, clampi(16 * s->speed / 250, 0, 16), RED, 0);
+  snprintf(t, sizeof t, "%d", (int)s->rpm);
+  fs_text(0, 104, 854, 250, t, over ? RED : INK, 0, 0);
+  for (int i = 0; i < 5; i++) {
+    const int v = 5000 + i * 500;
+    fs_put(v == lim ? S_BTN60_ON : S_BTN60, 930 + i * 66, 366, 0, 255);
+    snprintf(t, sizeof t, "%d", v); fs_text(0, 15, 960 + i * 66, 383, t, v == lim ? INK : SUB, 1, 1);
+  }
+  if (over) fs_text(1, 13, 1248, 418, "변속!", RED, 2, 2);
+  else { snprintf(t, sizeof t, "%d rpm 남음", lim - (int)s->rpm); fs_text(1, 13, 1248, 418, t, AMB, 2, 2); }
+}
+
+static void scene_launch(void) {
+  const struct fs_launch *l = &A.launch;
+  const int cx = 708, cy = 250, hi = l->mode ? 200 : 100, lo = l->mode ? 100 : 0;
+  const uint32_t col = l->state == 0 ? OKC : l->state == 1 ? AMB : l->state == 3 ? GOLD : RED;
+  static const char *const msg[4] = {"● 준비됨 — 정지 상태에서 출발하세요", "● 측정 중", "● 완료", "★ 신기록!"};
+  char t[96];
+  fs_bg(S_BG_LAUNCH);
+  if (l->mode) { fs_put(S_BTN_MODE1_OFF, 150, 40, 0, 255); fs_put(S_BTN_MODE2_ON, 310, 40, 0, 255); }
+  fs_text(1, 18, cx, 62, msg[l->state & 3], col, 1, 1);
+  const int frac = clampi((l->speed10 / 10 - lo) * 100 / (hi - lo), 0, 100), onN = 14 * frac / 100;
+  for (int i = 0; i < 14; i++) { ring(S_RING_LAUNCH, i, l->state && i < onN, col); ring(S_RING_LAUNCH, 14 + i, l->state && i < onN, col); }
+  snprintf(t, sizeof t, "%d.%02d", (int)(l->ms / 1000), (int)(l->ms % 1000 / 10));
+  fs_text(0, 150, cx - 20, cy - 8, t, l->state >= 2 ? col : INK, 1, 1);
+  if (l->best_ms > 0 && l->state) {
+    const int d = l->ms - l->best_ms, ad = d < 0 ? -d : d;
+    if (l->state == 1) snprintf(t, sizeof t, "최고 기록까지  %s%d.%02d 초", d < 0 ? "−" : "+", ad / 1000, ad % 1000 / 10);
+    else snprintf(t, sizeof t, "최고 기록 %d.%02d 초", (int)(l->best_ms / 1000), (int)(l->best_ms % 1000 / 10));
+    fs_text(1, 15, cx, cy + 92, t, d <= 0 ? OKC : AMB, 1, 1);
+  }
+  snprintf(t, sizeof t, "%d", (int)(l->speed10 / 10));
+  { const int e = fs_text(0, 96, 168, 150, t, INK, 0, 0); fs_text(1, 18, e + 10, 236, "km/h", DIM, 0, 2); }
+  if (l->best_ms > 0) { snprintf(t, sizeof t, "%d.%02d", (int)(l->best_ms / 1000), (int)(l->best_ms % 1000 / 10)); fs_text(0, 44, 1248, 184, t, GOLD, 2, 2); }
+  else fs_text(0, 44, 1248, 184, "--", GOLD, 2, 2);
+  for (int i = 0; i < 3; i++) {
+    if (l->rec_ms[i] > 0) snprintf(t, sizeof t, "%d.%02d", (int)(l->rec_ms[i] / 1000), (int)(l->rec_ms[i] % 1000 / 10)); else snprintf(t, sizeof t, "--");
+    fs_text(0, 30, 1248, 248 + i * 56, t, INK, 2, 2);
+  }
+  { uint32_t cols[40]; for (int i = 0; i < 40; i++) cols[i] = col; bar(S_SEG_LAUNCH_ON, 150, 416, 1116, 40, l->state ? 40 * frac / 100 : 0, col, cols); }
+  snprintf(t, sizeof t, "%d km/h", hi); fs_text(0, 14, 1266, 452, t, DIM, 2, 0);
+}
+
+static void scene_codes(void) {
+  const struct fs_codes *c = &A.codes;
+  char t[96];
+  int now = 0, pend = 0, stored = 0;
+  fs_bg(S_BG_CODES);
+  for (int i = 0; i < c->nrows && i < 4; i++) now += c->row[i].st == 1, pend += c->row[i].st == 2, stored += c->row[i].st == 3;
+  snprintf(t, sizeof t, "%d", (int)c->count);
+  { const int e = fs_text(0, 110, 168, 96, t, c->count ? RED : OKC, 0, 0); fs_text(1, 24, e + 12, 186, "건", SUB, 0, 2); }
+  { const int v[3] = {now, pend, stored}; for (int i = 0; i < 3; i++) { snprintf(t, sizeof t, "%d", v[i]); fs_text(0, 22, 368, 258 + i * 40, t, INK, 2, 2); } }
+  fs_text(1, 12, 168, 380, c->status, DIM, 0, 0);
+  for (int i = 0; i < 4; i++) {
+    const int y = 44 + i * 80, x = 398, w = 868;
+    if (i >= c->nrows) { fs_text(1, 18, x + w / 2, y + 35, i == 0 && !c->count ? "저장된 고장 코드 없음" : "—", 0x3C4048u, 1, 1); continue; }
+    const struct fs_coderow *r = &c->row[i];
+    if (r->st == 1) fs_put(S_ROW_HOT, x, y, 0, 255);
+    fs_put(S_ROW_TAB, x, y, 0, 255);
+    fs_text(0, 30, x + 18, y + 35, r->code, INK, 0, 1);
+    fs_text(1, 18, x + 170, y + 35, r->desc, INK, 0, 1);
+    fs_put(r->st == 1 ? S_CHIP_NOW : r->st == 2 ? S_CHIP_PEND : S_CHIP_STORED, x + w - 16, y + 20, 0, 255);
+  }
+}
+
+static void scene_tyres(void) {
+  const struct fs_tyres *ty = &A.tyres;
+  const struct fs_car *car = &A.car;
+  static const int cellx[4] = {150, 790, 150, 790}, celly[4] = {44, 44, 250, 250};
+  static const unsigned rings[4] = {S_RING_FL, S_RING_FR, S_RING_RL, S_RING_RR};
+  static const int rn[4] = {N_RING_FL, N_RING_FR, N_RING_RL, N_RING_RR};
+  static const char *const nm[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
+  const int cx = 600, cy = 236, have = ty->have & 1;
+  int low[4], nlow = 0, first = -1, mn = 9999, tsum = 0;
+  uint32_t col[4];
+  char t[96];
+  fs_bg(S_BG_TYRES);
+  for (int k = 0; k < 4; k++) {
+    low[k] = have && ty->press[k] < 20; col[k] = !have ? DIM : low[k] ? RED : OKC;
+    if (low[k]) { nlow++; if (first < 0) first = k; }
+    if (have && ty->press[k] < mn) mn = ty->press[k];
+    tsum += (int)ty->temp[k] - 40;
+    for (int i = 0; i < rn[k]; i++) ring(rings[k], i, have, col[k]);
+  }
+  { /* the car: light under it, wheels, body / roof / stripes in the chosen colours, fixed parts, lamps */
+    const int m = car->model >= 0 && car->model < 5 ? car->model : 0, base = kCars[m].body;
+    const int cw = kCars[m].wid, ch = kCars[m].len, top = cy - ch / 2 + 4, dx = cx - cw / 2 - kCars[m].pad, dy = top - kCars[m].pad;
+    const unsigned lum = ((car->body >> 16 & 255) * 30 + (car->body >> 8 & 255) * 59 + (car->body & 255) * 11) / 100;
+    const uint32_t roof = car->roof_auto ? (lum < 70 ? 0xECECE8u : 0x141518u) : car->roof;
+    if (car->has_under) fs_put(base + 5, dx, dy, car->under, 255);
+    for (int k = 0; k < 4; k++) {
+      const int tx = cx + ((k & 1) ? 1 : -1) * (cw / 2 - 9), tyy = top + ch * (k < 2 ? 19 : 80) / 100;
+      fs_put(S_WHEEL, tx, tyy, 0, 255); fs_put(S_WHEEL_RIM, tx, tyy, col[k], 255);
+    }
+    fs_put(base, dx, dy, car->body, 255); fs_put(base + 1, dx, dy, roof, 255);
+    if (car->has_stripe) fs_put(base + 2, dx, dy, car->stripe, 255);
+    fs_put(base + 3, dx, dy, 0, 255); fs_put(base + 4, dx, dy, 0, 255);
+  }
+  for (int k = 0; k < 4; k++) {
+    const int x = cellx[k], y = celly[k], w = 262;
+    if (low[k]) { fs_put(S_TYRE_LOW, x, y, 0, 255); fs_text(1, 17, x + 16, y + 16, nm[k], SUB, 0, 0); fs_text(1, 17, x + w - 16, y + 16, "낮음", RED, 2, 0); }
+    if (have) snprintf(t, sizeof t, "%d.%d", ty->press[k] / 10, ty->press[k] % 10); else snprintf(t, sizeof t, "--");
+    { const int e = fs_text(0, 78, x + 16, y + 44, t, INK, 0, 0); fs_text(1, 19, e + 6, y + 118, "bar", SUB, 0, 2); }
+    if (have && (ty->have & 2)) snprintf(t, sizeof t, "%d°C", (int)ty->temp[k] - 40); else snprintf(t, sizeof t, "--°C");
+    fs_text(0, 24, x + w - 16, y + 120, t, INK, 2, 2);
+    bar(S_SEG_TYRE_ON, x + 16, y + 142, 230, 12, have ? clampi(12 * ((int)ty->press[k] - 15) / 20, 0, 12) : 0, col[k], 0);
+  }
+  const int sx = 1072;
+  if (!have) fs_text(1, 18, sx + 16, 100, "값 없음", DIM, 0, 0);
+  else if (nlow) { fs_text(1, 20, sx + 16, 92, nlow > 1 ? "여러 바퀴" : nm[first], RED, 0, 0); fs_text(1, 20, sx + 16, 120, "공기압 낮음", RED, 0, 0); }
+  else fs_text(1, 22, sx + 16, 100, "모두 정상", OKC, 0, 0);
+  if (have) {
+    const int fr = ((int)ty->press[0] + ty->press[1] - ty->press[2] - ty->press[3]) / 2, l1 = (int)ty->press[0] - ty->press[1], l2 = (int)ty->press[2] - ty->press[3];
+    const int afr = fr < 0 ? -fr : fr, a1 = l1 < 0 ? -l1 : l1, a2 = l2 < 0 ? -l2 : l2, lr = a1 > a2 ? a1 : a2;
+    snprintf(t, sizeof t, "%d.%d", mn / 10, mn % 10); fs_text(0, 26, sx + 178, 202, t, mn < 20 ? RED : INK, 2, 2);
+    snprintf(t, sizeof t, "%d.%d", afr / 10, afr % 10); fs_text(0, 26, sx + 178, 258, t, afr > 3 ? AMB : INK, 2, 2);
+    snprintf(t, sizeof t, "%d.%d", lr / 10, lr % 10); fs_text(0, 26, sx + 178, 314, t, lr > 3 ? AMB : INK, 2, 2);
+    if (ty->have & 2) { snprintf(t, sizeof t, "%d°C", tsum / 4); fs_text(0, 26, sx + 178, 370, t, INK, 2, 2); }
+  }
+}
+
+static void fs_render(int tab) {
+  switch (tab) {
+  case FS_TAB_BOOST: scene_boost(); break;
+  case FS_TAB_SHIFT: scene_shift(); break;
+  case FS_TAB_LAUNCH: scene_launch(); break;
+  case FS_TAB_CODES: scene_codes(); break;
+  default: scene_tyres(); break;
+  }
+}

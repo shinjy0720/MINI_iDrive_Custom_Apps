@@ -74,8 +74,15 @@ def paint(m,rgb,roof=None,stripe=None):
     if roof is not None:
         ctr=sorted([i for i in inner if i!=roof and cx[i]>cx[roof]+0.12 and abs(cy[i]-0.5)<0.03 and area[i]>0.005*H*W],key=lambda i:cx[i])
         for i in ctr: green.discard(i)
-        if ctr: special[ctr[0]]=PILLAR                 # the roof spoiler: black
-        if len(ctr)>1: special[ctr[1]]=GLASS           # the rear window
+        if m=='f54':                                   # Clubman: no spoiler piece here, both are the rear doors' glass
+            for i in ctr[:2]: special[i]=GLASS
+            for i in inner:                            # and the third side windows (a pane inside its frame)
+                if 0.76<cx[i]<0.85 and 0.14<min(cy[i],1-cy[i])<0.26 and area[i]>0.0015*H*W: special[i]=GLASS
+                if 0.72<cx[i]<0.76 and 0.15<min(cy[i],1-cy[i])<0.21 and area[i]>0.0008*H*W: special[i]=GLASS     # the pane ahead of it
+                if 0.89<cx[i]<0.915 and 0.21<min(cy[i],1-cy[i])<0.26 and area[i]<0.003*H*W: special[i]=PILLAR      # the pillar by the lamp
+        else:
+            if ctr: special[ctr[0]]=PILLAR             # the roof spoiler: black
+            if len(ctr)>1: special[ctr[1]]=GLASS       # the rear window
     elif m=='f57':
         st=[i for i in inner if cx[i]>0.82 and abs(cy[i]-0.5)<0.03 and area[i]>0.02*H*W]
         if st: special[max(st,key=lambda i:area[i])]=PILLAR   # the folded soft top
@@ -95,7 +102,7 @@ def paint(m,rgb,roof=None,stripe=None):
         if outside[i+1]: continue
         c=rgb
         if i in green:
-            big=area[i]>0.006*H*W
+            big=area[i]>(0.0022 if m=='f54' else 0.006)*H*W   # Clubman: the third side windows are small pieces
             c=(SEAT if m=='f57' and 0.40<cx[i]<0.80 else GLASS) if big else PILLAR
         if i==roof: c=roofc
         if i in special: c=special[i]
