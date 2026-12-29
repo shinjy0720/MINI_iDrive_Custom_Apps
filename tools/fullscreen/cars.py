@@ -74,15 +74,15 @@ def paint(m,rgb,roof=None,stripe=None):
     if roof is not None:
         ctr=sorted([i for i in inner if i!=roof and cx[i]>cx[roof]+0.12 and abs(cy[i]-0.5)<0.03 and area[i]>0.005*H*W],key=lambda i:cx[i])
         for i in ctr: green.discard(i)
-        if m=='f54':                                   # Clubman: no spoiler piece here, both are the rear doors' glass
-            for i in ctr[:2]: special[i]=GLASS
-            for i in inner:                            # and the third side windows (a pane inside its frame)
-                if 0.76<cx[i]<0.85 and 0.14<min(cy[i],1-cy[i])<0.26 and area[i]>0.0015*H*W: special[i]=GLASS
-                if 0.72<cx[i]<0.76 and 0.15<min(cy[i],1-cy[i])<0.21 and area[i]>0.0008*H*W: special[i]=GLASS     # the pane ahead of it
-                if 0.89<cx[i]<0.915 and 0.21<min(cy[i],1-cy[i])<0.26 and area[i]<0.003*H*W: special[i]=PILLAR      # the pillar by the lamp
-        else:
-            if ctr: special[ctr[0]]=PILLAR             # the roof spoiler: black
-            if len(ctr)>1: special[ctr[1]]=GLASS       # the rear window
+        if ctr: special[ctr[0]]=PILLAR                 # the roof spoiler: black (every model)
+        if len(ctr)>1: special[ctr[1]]=GLASS           # the rear window
+        if m=='f54':                                   # Clubman (the user, 12/30, by the numbered picture)
+            for i in inner:
+                sd=min(cy[i],1-cy[i])
+                if 0.76<cx[i]<0.85 and 0.14<sd<0.26 and area[i]>0.0015*H*W: special[i]=GLASS      # third side window (pane in its frame)
+                if 0.72<cx[i]<0.76 and 0.15<sd<0.21 and area[i]>0.0008*H*W: special[i]=GLASS      # the pane ahead of it
+                if 0.86<cx[i]<0.885 and 0.19<sd<0.23 and area[i]>0.001*H*W: special[i]=PILLAR      # no. 15: the rear pillar
+                if 0.89<cx[i]<0.915 and 0.21<sd<0.26 and area[i]<0.003*H*W: special[i]=GLASS      # no. 21: glass by the lamp
     elif m=='f57':
         st=[i for i in inner if cx[i]>0.82 and abs(cy[i]-0.5)<0.03 and area[i]>0.02*H*W]
         if st: special[max(st,key=lambda i:area[i])]=PILLAR   # the folded soft top
