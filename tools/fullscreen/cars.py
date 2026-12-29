@@ -83,6 +83,17 @@ def paint(m,rgb,roof=None,stripe=None):
                 if 0.72<cx[i]<0.76 and 0.15<sd<0.21 and area[i]>0.0008*H*W: special[i]=GLASS      # the pane ahead of it
                 if 0.86<cx[i]<0.885 and 0.19<sd<0.23 and area[i]>0.001*H*W: special[i]=PILLAR      # no. 15: the rear pillar
                 if 0.89<cx[i]<0.915 and 0.21<sd<0.26 and area[i]<0.003*H*W: special[i]=GLASS      # no. 21: glass by the lamp
+        if m=='f55':                                   # 5-door (the user, 12/30, by the numbered picture)
+            for i in inner:
+                sd=min(cy[i],1-cy[i])
+                if 0.78<cx[i]<0.82 and 0.175<sd<0.21 and area[i]>1200: special[i]=GLASS            # nos. 20, 21: rear side glass
+                if 0.735<cx[i]<0.765 and 0.15<sd<0.18 and area[i]<900: special[i]=PILLAR           # no. 17: the pillar
+                if 0.835<cx[i]<0.86 and 0.25<sd<0.275 and area[i]<400: special[i]=PILLAR            # the small corner by the rear window
+        if m=='f60':                                   # Countryman (same)
+            for i in inner:
+                sd=min(cy[i],1-cy[i])
+                if 0.785<cx[i]<0.825 and 0.165<sd<0.20 and area[i]>3000: special[i]=GLASS          # no. 20: rear side glass
+                if 0.86<cx[i]<0.90 and 0.195<sd<0.235 and area[i]<2500: special[i]=PILLAR          # nos. 23, 24: the rear pillar
     elif m=='f57':
         st=[i for i in inner if cx[i]>0.82 and abs(cy[i]-0.5)<0.03 and area[i]>0.02*H*W]
         if st: special[max(st,key=lambda i:area[i])]=PILLAR   # the folded soft top
