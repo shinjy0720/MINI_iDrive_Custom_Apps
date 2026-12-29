@@ -68,13 +68,15 @@ static uint32_t g_fb[FS_W * FS_H];
 
 static long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 
+/* Lines are added, never started over by a new run: a second copy that only finds the port taken, or the program started
+ * again after an idle end, must not wipe what the run before it wrote. A log past FSW_LOG_MAX is started over. */
+enum { FSW_LOG_MAX = 120000 };
 static void logf_(const char *fmt, ...) {
-  static int lines;
   char b[400]; va_list ap; FILE *f;
-  if (lines++ > 400) return;                                   /* a log that cannot grow without end */
   va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-  f = fopen(FSW_LOG, lines == 1 ? "w" : "a");
-  if (f) { fprintf(f, "%ld %s\n", now_ms(), b); fclose(f); }
+  f = fopen(FSW_LOG, "a");
+  if (f) { fseek(f, 0, SEEK_END); if (ftell(f) > FSW_LOG_MAX) { fclose(f); f = fopen(FSW_LOG, "w"); } }
+  if (f) { fprintf(f, "%ld [%d] %s\n", now_ms(), (int)getpid(), b); fclose(f); }
 }
 
 /* one layer-manager command; what it printed (cut to the buffer) comes back */
@@ -224,7 +226,7 @@ static void car_cfg(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  struct sockaddr_in a; int sock, one = 1, shown = 0, dirty = 0, failed = 0; long size = 0, t_show = -100000, t_any, t_draw = 0;
+  struct sockaddr_in a; int sock, shown = 0, dirty = 0, failed = 0; long size = 0, t_show = -100000, t_any, t_draw = 0;
   struct fs_show show; unsigned char *pack;
   union { uint32_t magic; struct { uint32_t magic; uint8_t type; } h; unsigned char raw[1024]; } m;
   memset(&show, 0, sizeof show);
@@ -238,7 +240,7 @@ int main(int argc, char **argv) {
   a.sin_len = sizeof a;
 #endif
   a.sin_family = AF_INET; a.sin_port = htons(FS_PORT); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+  /* no SO_REUSEADDR: a second copy must fail to bind (UDP needs no address reuse), or two programs would draw the same window */
   if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof a) != 0) { logf_("port %d taken", FS_PORT); return 3; }   /* another copy runs: leave it to that one */
   t_any = now_ms();
   for (;;) {

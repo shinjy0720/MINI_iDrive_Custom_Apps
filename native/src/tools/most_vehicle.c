@@ -42,12 +42,16 @@ static struct sockaddr_in g_to;
 
 static void on_term(int s) { (void)s; g_running = 0; dsi_client_stop(); }
 static void sleep_ms(unsigned ms) { struct timespec t = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L }; nanosleep(&t, 0); }
+/* Lines are added (the tyre reader starts again each time its screen opens; --km runs beside it): this run writes at most
+ * 300 lines, and a log past LOG_MAX is started over. */
+enum { LOG_MAX = 60000 };
 static void logf_(const char *fmt, ...) {
   char b[400]; va_list ap; FILE *f;
-  if (g_lines > 300) return;
+  if (g_lines++ > 300) return;
   va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-  f = fopen(LOG_FILE, g_lines++ ? "a" : "w");
-  if (f) { fprintf(f, "%s\n", b); fclose(f); }
+  f = fopen(LOG_FILE, "a");
+  if (f) { fseek(f, 0, SEEK_END); if (ftell(f) > LOG_MAX) { fclose(f); f = fopen(LOG_FILE, "w"); } }
+  if (f) { fprintf(f, "%ld %s%s\n", (long)time(0), g_km_mode ? "km " : "", b); fclose(f); }
 }
 
 /* four 16-bit values out of a Status answer; some senders put two address bytes first (as the diagnostic tunnel does) */
@@ -115,7 +119,6 @@ int main(int argc, char **argv) {
   pthread_t th;
   signal(SIGTERM, on_term); signal(SIGINT, on_term);
   g_km_mode = argc > 1 && !strcmp(argv[1], "--km");
-  if (g_km_mode) g_lines = 1;                                             /* add to the log, do not start it again */
   logf_("mini-most-vehicle " GAUGE_TAG "%s", g_km_mode ? " km" : "");
   if (most_dsi_bind() != 0) { logf_("no MOST library"); return 1; }
   g_sock = socket(AF_INET, SOCK_DGRAM, 0);

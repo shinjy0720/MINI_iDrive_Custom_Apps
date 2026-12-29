@@ -34,11 +34,16 @@ static volatile sig_atomic_t g_running = 1;
 static void on_term(int s) { (void)s; g_running = 0; }
 static void sleep_ms(unsigned ms) { struct timespec t = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000L }; nanosleep(&t, 0); }
 
-static void logf_(const char *mode, const char *fmt, ...) {
-  char b[700]; va_list ap; FILE *f;
+/* --service and --gear share the log (the service read runs while the gear reader may be alive), so neither starts it
+ * again: lines are added, each with the mode that wrote it, and a log that has grown past LOG_MAX is started over. */
+enum { LOG_MAX = 48000 };
+static const char *g_mode = "";
+static void logf_(const char *fmt, ...) {
+  char b[700]; va_list ap; FILE *f; long size = 0;
   va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
-  f = fopen(LOG_FILE, mode);
-  if (f) { fprintf(f, "%s\n", b); fclose(f); }
+  f = fopen(LOG_FILE, "a");
+  if (f) { fseek(f, 0, SEEK_END); size = ftell(f); if (size > LOG_MAX) { fclose(f); f = fopen(LOG_FILE, "w"); } }
+  if (f) { fprintf(f, "%ld %s %s\n", (long)time(0), g_mode, b); fclose(f); }
 }
 static void hex(char *out, size_t cap, const uint8_t *p, size_t n) {
   size_t i, u = 0; out[0] = 0;
@@ -80,20 +85,21 @@ int svc_parse(const uint8_t *r, size_t n, struct fs_service *v) {     /* one mod
 static int run_service(void) {
   static const uint8_t ecus[3] = {0x60, 0x12, 0x29}, req[3] = {0x22, 0x10, 0x01};
   struct fs_service v; uint8_t resp[3 + 40 * 12]; char line[700]; int i, answered = 0; time_t t;
+  g_mode = "service";
   memset(&v, 0, sizeof v); v.magic = FS_MAGIC; v.type = FS_SERVICE; v.state = 1; send_fs(&v, sizeof v);   /* "reading" */
-  logf_("w", "mini-car-info " GAUGE_TAG " service");
-  if (most_open(3000) != MOST_UP) { logf_("a", "MOST tunnel not up"); v.state = 3; send_fs(&v, sizeof v); most_close(); return 1; }
+  logf_("mini-car-info " GAUGE_TAG " service");
+  if (most_open(3000) != MOST_UP) { logf_("MOST tunnel not up"); v.state = 3; send_fs(&v, sizeof v); most_close(); return 1; }
   for (i = 0; i < 3 && g_running; i++) {
     size_t n = 0; const enum most_rc rc = most_request_wait(ecus[i], req, sizeof req, resp, sizeof resp, &n, 3000);
-    if (rc == MOST_REPLY) { hex(line, sizeof line, resp, n > 200 ? 200 : n); logf_("a", "ecu %02x: %u bytes: %s", ecus[i], (unsigned)n, line); answered += svc_parse(resp, n, &v) >= 0 && n >= 3 && resp[0] == 0x62; }
-    else logf_("a", "ecu %02x: no answer (%d)", ecus[i], (int)rc);
+    if (rc == MOST_REPLY) { hex(line, sizeof line, resp, n > 200 ? 200 : n); logf_("ecu %02x: %u bytes: %s", ecus[i], (unsigned)n, line); answered += svc_parse(resp, n, &v) >= 0 && n >= 3 && resp[0] == 0x62; }
+    else logf_("ecu %02x: no answer (%d)", ecus[i], (int)rc);
     if (rc == MOST_CLOSED) break;
   }
   alarm(5); most_close(); alarm(0);
   v.state = answered ? 2 : 3;
   t = time(0) + 9 * 3600;                                               /* the head unit's clock runs in UTC; Korean time */
   snprintf(v.when, sizeof v.when, "%02d:%02d", (int)(t / 3600 % 24), (int)(t / 60 % 60));
-  logf_("a", "items %d, state %d", (int)v.count, (int)v.state);
+  logf_("items %d, state %d", (int)v.count, (int)v.state);
   send_fs(&v, sizeof v);
   return 0;
 }
@@ -115,8 +121,9 @@ static int read1(uint8_t ecu, unsigned did) {
   return n >= 4 && resp[0] == 0x62 && resp[1] == req[1] && resp[2] == req[2] ? resp[3] : -1;
 }
 static int run_gear(void) {
-  const pid_t parent = getppid(); struct gear_mode g = {0, 0}; unsigned seq = 0; int egs_ok = 1;
-  logf_("w", "mini-car-info " GAUGE_TAG " gear");
+  const pid_t parent = getppid(); struct gear_mode g = {0, 0}; unsigned seq = 0; int egs_ok = 1, last = -99, said = 0, silent = 0;
+  g_mode = "gear";
+  logf_("mini-car-info " GAUGE_TAG " gear");
   while (g_running && getppid() == parent) {
     int i;
     if (most_open(3000) != MOST_UP) { alarm(5); most_close(); alarm(0); for (i = 0; i < 20 && g_running; i++) sleep_ms(100); continue; }
@@ -128,8 +135,8 @@ static int run_gear(void) {
         snprintf(b, sizeof b, "mg1 %u %d %d\n", ++seq, g.sm, lever);
         fd = open(GEAR_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (fd >= 0) { write(fd, b, strlen(b)); close(fd); }
-        if (seq <= 6) logf_("a", "lever %02x egs %d -> %d", lever, egs, g.sm);
-      } else if (seq == 0) logf_("a", "lever: no answer");
+        if (lever * 16 + g.sm != last && said < 80) { said++; last = lever * 16 + g.sm; logf_("lever %02x egs %d -> %d", lever, egs, g.sm); }   /* each change, a bounded number */
+      } else if (silent < 5) { silent++; logf_("lever: no answer"); }
       sleep_ms(lever == 2 || lever == 7 || lever == 8 ? 300 : 700);     /* seldom: the shift page's own reader shares the tunnel */
     }
     alarm(5); most_close(); alarm(0);

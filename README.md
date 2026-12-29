@@ -5,9 +5,63 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI-Custom-App-Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v45** (2026-12-22) · 원작 ID6 Apps v0.7.20 바탕
+- **지금 릴리스: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
-## 들어 있는 앱 (게이지 4종 + 엠비언트)
+## MINI APPS 풀스크린 (gauge-v0.9~)
+게이지 네 개와 타이어 · 정비 화면을 **앱 하나**로 묶고, iDrive 화면 위에 창을 하나 띄워 **화면 전체를 직접 그립니다**
+(iDrive 위젯에 그림을 끼우던 방식의 이미지 묶음 800 kB 한도 · 그림 번호 한도 · 고정 비율이 없어짐).
+조작은 그대로 iDrive 가 받습니다: 컨트롤러로 돌려 고르고, 눌러 열고, OPTION 으로 설정, BACK 으로 나감.
+
+| 화면 | |
+|---|---|
+| 시작 화면 — 여섯 칸 중 골라서 열기 | ![](docs/fullscreen/screen-home.png) |
+| 실시간 게이지 | ![](docs/fullscreen/screen-boost.png) |
+| 변속 (D / S / M + 단수) | ![](docs/fullscreen/screen-shift.png) |
+| 런치 / 가속 타이머 | ![](docs/fullscreen/screen-launch.png) |
+| 엔진 고장 코드 | ![](docs/fullscreen/screen-codes.png) |
+| 타이어 — 바퀴별 공기압 · 온도 | ![](docs/fullscreen/screen-tyres.png) |
+| 정비 주기 (보기만) | ![](docs/fullscreen/screen-service.png) |
+
+사진은 차에 들어가는 그리기 코드(`native/src/fullscreen/`)를 PC 에서 돌려 만든 것이고 값은 예시입니다.
+
+**쓰는 법**
+- 앱을 열면 시작 화면. 들어가면 왼쪽에 탭 여섯 개와 "◀ 홈". 컨트롤러가 있는 자리는 흰 테두리(시작 화면은 빨간 칸)로 보입니다.
+- **OPTION 버튼**: 화면마다 iDrive 기본 옵션 목록이 뜹니다(그 동안 전체 화면 그림은 비킴).
+  - 실시간: 게이지 구성(9칸) · 설정(단위, 경고 기준, 엔진 종류 등) — 0.8 판과 같음
+  - 변속: 속도 단위 / 런치: 0–100 · 100–200 / 고장 코드: 다음 쪽 · 코드 지우기
+  - 타이어: **타이어 설정** — 압력 단위(bar · psi · kPa), 온도 단위(°C · °F), 차종(3도어 · 5도어 · 컨버터블 · 클럽맨 · 컨트리맨),
+    차체 색 62종, 보닛 줄무늬, 언더라이트. 값을 골라도 목록에 그대로 있고 BACK 으로 한 단계씩 나갑니다.
+    저장: `/var/opt/hmi/data/ID5/MINIApps.car`
+- 정비: 차가 가진 정비 주기(엔진 오일, 브레이크 패드 · 액, 차량 점검 등)와 주행 거리를 **읽기만** 합니다. 서비스센터에서 리셋한 뒤
+  '다시 읽기'로 확인. 리셋 · 이력 쓰기는 없습니다.
+- 변속의 D / S / M 은 CarPlay HUD Wide View 가 없는 차에서도 나옵니다(변속 레버 위치를 직접 읽음).
+
+**안전**
+- 그림은 앱 화면이 선택돼 있는 동안만 뜹니다. 다른 메뉴 · 옵션 목록 · 팝업으로 넘어가면 비키고, **후진 기어에서는 띄우지 않습니다.**
+- 플러그인의 신호가 1초 끊기면 그림 프로그램이 스스로 숨고, 15초 뒤 끝납니다.
+- 차에 쓰는 것은 없습니다: 타이어 · 주행 거리는 MOST 읽기(Get), 정비 주기 · 변속 레버는 UDS 22(읽기)만.
+
+**아직 실차에서 확인 못 한 것** (이 판은 PC 에서 그려 보고 가짜 화면 · 가짜 층 관리자로만 시험함)
+- 창이 뜨고 비키는지, 포커스 · 커서 알림이 오는지, 옵션 목록이 보이는지, 화면 터치가 어떻게 되는지
+- 타이어 값의 번호 · 자리(MOST 05/00 C02 공기압 · C09 온도 · C01 상태), 정비 주기 형식(22 10 01, 항목 12바이트)
+- 바퀴마다 센서가 있는 차에서만 타이어 값이 나옵니다.
+
+**기록** (헤드유닛 RAM — 시동을 끄면 지워짐. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
+- `/dev/shmem/mini-apps-screen.log` 창 · `/dev/shmem/mini-most-vehicle.log` 타이어 · 주행 거리 · `/dev/shmem/mini-car-info.log` 정비 주기 · D/S/M
+
+**구성**
+- `native/src/plugins/mini_apps.cpp`(+ `fs_link.h`) — 앱. 값과 조작을 맡고 그림 프로그램에 넘김(UDP 127.0.0.1:42951, `native/src/fullscreen/fs_state.h`)
+- `native/src/tools/miniapps_screen.c` → `mini-apps-screen-qnx` — QNX Screen 창 하나에 그림만 그림(`fs_scenes.c`, `fs_draw.h`)
+- `native/src/tools/most_vehicle.c` → `mini-most-vehicle-qnx`(타이어 · 주행 거리), `car_info.c` → `mini-car-info-qnx`(정비 주기 · D/S/M)
+- `tools/fullscreen/` — 그림: `pack.py`(차용 묶음 `pack/fs_pack.bin`), `cars.py`(차 그림), `sim/index.html`(PC 시뮬레이터)
+- `tools/gauge/fs_xml.py` — 풀스크린 판 패키지의 화면 정의에 시작 · 타이어 · 정비 화면, 탭, 커서 알림, 타이어 설정 목록을 더함
+- 릴리스: 태그에 `fullscreen` 이 들어 있으면 한글판 zip 이 이 판. **정식 릴리스로 올려야** 설치 앱에 나옵니다(앱은 정식 중 최신 1개만 보여 줌).
+- 이 판에는 엠비언트 조명 앱이 들어 있지 않습니다.
+
+다른 프로젝트(CalgonDD/Custom-ID6-Apps, PolyForm Strict)의 코드 · 그림은 쓰지 않았습니다 — 헤드유닛에 대한 사실(번호 · 형식)만 참고.
+
+## 0.8 판까지의 앱 (게이지 4종 + 엠비언트, iDrive 위젯 방식)
 - 실시간 게이지 (BoostDeck)
 - 변속 게이지 (ShiftDeck)
 - 런치/가속 타이머 (LaunchDeck)
@@ -17,7 +71,7 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 화면 바탕과 칸 안은 투명이라 iDrive 테마 바탕이 그대로 비칩니다(테마 하나) — 릴리스 파일 `MINI-iDrive-Gauges-KO.zip`.
 `MINI-iDrive-ID6Apps-EN.zip` 은 원작 전체(영문, 무변경).
 
-## 화면 (gauge-v17, 값은 예시 — 바탕·칸 투명이라 iDrive 테마 바탕이 비침)
+### 화면 (gauge-v17, 값은 예시 — 바탕·칸 투명이라 iDrive 테마 바탕이 비침)
 
 | 화면 | |
 |---|---|
@@ -40,7 +94,7 @@ F56 LCI(2021~) 엠비언트 12색 — **라운지 6색(MID·GREEN)** 과 **스�
 - 오른쪽: 빨강·초록·파랑 — **−5 · − · + · +5**(1씩·5씩, 컨트롤러·터치), 막대는 지금 값을 보여 줌. gauge-v48 에서 막대 터치(투명 버튼 156개)를 뺌 — 한 화면 버튼 수 한도를 넘어 그 뒤 버튼이 전부 안 눌렸음(12/22 실차).
 - 아래: 이 묶음의 토글 1~6번 칸(순정 색), '원래대로'(이 칸 순정 색으로), '적용'.
 - 고른 색이 링·선택된 묶음 버튼·'적용'·제목 줄 색이 됨(밝은 색이면 글자 검게). iDrive 는 실행 중 그림을 못 그려서 색 그림은 채널 4단계 64색으로 미리 그림(그림 묶음은 800 kB 아래여야 실차에서 나옴, gauge-v40) — 가장 가까운 색으로 보이고, 숫자는 정확한 값.
-- 조사 도구 `ambient-bdc-qnx`(같은 패키지, 읽기만): 설치 앱의 'BDC·헤드유닛 읽기'와 '천장 토글 시험'이 헤드유닛에서 돌림 — 헤드유닛 MOST 진단 통로로 BDC 코딩을 UDS 22 로 읽거나(`ambient-bdc-qnx`), MOST C0.0A 값 변화를 기록(`ambient-bdc-qnx watch`). 코드 `native/src/tools/ambient_bdc.c`, 통로 `native/src/most/`(ID6 Apps, MIT).
+- 조사 도구 `ambient-bdc-qnx`(같은 패키지, 읽기만): 설치 앱의 'BDC·헤드유닛 읽기'와 '천장 토글 시험'이 헤드유닛에서 돌리던 것(12/30 설치 앱에서 이 조사 버튼들을 뺌) — 헤드유닛 MOST 진단 통로로 BDC 코딩을 UDS 22 로 읽거나(`ambient-bdc-qnx`), MOST C0.0A 값 변화를 기록(`ambient-bdc-qnx watch`). 코드 `native/src/tools/ambient_bdc.c`, 통로 `native/src/most/`(ID6 Apps, MIT).
 - 저장: `/var/opt/hmi/data/ID5/MINIAmbient.prefs` (다음에 열어도 그대로).
 
 **지금 상태 (12/22)**
@@ -66,7 +120,7 @@ F56 LCI(2021~) 엠비언트 12색 — **라운지 6색(MID·GREEN)** 과 **스�
 - `tools/gauge/check.py` — 만든 패키지 점검(동작·모델·그림 번호, 이미지 크기, 한글판 프로그램 포함) — CI 에서 릴리스 전에
 - `tools/gauge/preview.py` — 화면 사진(README) 만들기
 - `native/` — 한글판 게이지 프로그램(원작 소스를 고쳐 clang 으로 빌드, `native/README.md`)
-- `.github/workflows/gauge-release.yml` — 수동 실행, 태그 `gauge-v<번호>`. PR 이면 빌드·검사만(릴리스 없음) — 초록이면 합침
+- `.github/workflows/gauge-release.yml` — 수동 실행, 태그 `gauge-v<번호>`(태그에 `fullscreen` 이 있으면 한글판 zip = 풀스크린 판). PR 이면 빌드·검사만(릴리스 없음) — 초록이면 합침
 - `tools/preflight.sh` — 로컬 사전 점검(native 빌드, 원작을 받을 수 있으면 패키지 빌드·검사)
 
 ## 크레딧

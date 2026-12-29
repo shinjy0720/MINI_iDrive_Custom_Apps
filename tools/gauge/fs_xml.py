@@ -134,8 +134,8 @@ def add_fullscreen(root):
               ("보닛 줄무늬", [(80 + k, t) for k, t in enumerate(CAR_STRIPES)]),
               ("언더라이트", [(90 + k, t) for k, t in enumerate(CAR_UNDERS)])]
     tyres = next(st for st in states if st.get("id") == str(TYRES))
-    # 12/30 (사용자: 하나 고르면 타이어 화면으로 나가 버림 → 다 고르고 iDrive 뒤로 버튼으로 나가게): 옵션 줄은 '차 그림 설정' 하나,
-    # 그 안에 네 줄(지금 앱의 '설정' 화면과 같은 짜임). 고르는 화면의 부모가 이 설정 화면이라 뒤로를 누르면 여기로 돌아온다.
+    # 12/30 (사용자: 하나 고르면 타이어 화면으로 나가 버림 → 다 고르고 iDrive 뒤로 버튼으로 나가게): 옵션 줄은 '타이어 설정' 하나,
+    # 그 안에 여섯 줄(단위 둘 + 차 그림 넷, 지금 앱의 '설정' 화면과 같은 짜임). 고르는 화면의 부모가 이 설정 화면이라 뒤로를 누르면 여기로 돌아온다.
     # 값을 고르는 것은 raAction 뿐이라 화면이 바뀌지 않는다(목록에 그대로 있음).
     oc = ET.Element("optionComponents"); tyres.insert(0, oc)
     ET.SubElement(actions, "hmiAction", id=str(CAR_SET_GO), target=str(CAR_SET))

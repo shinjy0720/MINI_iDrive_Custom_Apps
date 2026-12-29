@@ -7,7 +7,7 @@
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
 extern "C" {
 void fsl_visible(int tab, int visible);          // a deck's page became visible / hidden (iDrive's event 11)
-void fsl_send(const void* packet, unsigned size);   // one struct of fs_state.h (magic and type are filled in here)
+void fsl_send(const void* packet, unsigned size);   // one struct of fs_state.h (the deck fills type and values; the magic is put in by the host)
 }
 #else
 static inline void fsl_visible(int, int) {}
