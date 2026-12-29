@@ -46,6 +46,7 @@ def paint(m,rgb,roof=None,stripe=None):
     lum=0.3*rgb[0]+0.59*rgb[1]+0.11*rgb[2]
     roofc=(236,236,232) if lum<70 else (20,21,24)
     if roof=='body': roofc=tuple(rgb)
+    elif isinstance(roof,tuple): roofc=roof
     elif roof: roofc=ROOFS[roof]
     GLASS=(50,62,78); LAMP=(244,242,226); TAIL=(255,36,48); DARK=(18,19,22); SEAT=(52,48,46)
     out=np.zeros((H,W,3),np.float32); out[:]=rgb
@@ -135,7 +136,7 @@ def paint(m,rgb,roof=None,stripe=None):
         band=(np.abs(np.abs(yy_-H/2.0)-H*0.085)<H*0.034)&(xx_>W*0.012)&(xx_<wx+int(W*0.02))
         bodym=(np.abs(out-np.array(rgb,np.float32)).sum(2)<2)&~outside[lab]
         bodym=ndi.binary_closing(bodym|(line&ndi.binary_dilation(bodym,iterations=2)),iterations=3)
-        out[band&bodym]=STRIPES[stripe]
+        out[band&bodym]=stripe if isinstance(stripe,tuple) else STRIPES[stripe]
     # lines take a darker tone of what they border (nearest region colour)
     near=ndi.distance_transform_edt(line|outside[lab],return_distances=False,return_indices=True)
     base=out[near[0],near[1]]
@@ -167,7 +168,7 @@ if __name__=='__main__':
             sheet.paste(im,(x,y),im); d.text((90+c*cw+cw//2,r*ch+314),p['ko'],font=f,fill=(176,181,189),anchor='mm')
     sheet.save('cars_sheet.png'); print(sheet.size)
 
-def lit(m,rgb,roof=None,stripe=None,under=(150,190,255)):
+def lit(m,rgb,roof=None,stripe=None,under=(150,190,255),glow_only=False):
     """the painted car with headlamps glowing, tail lamps lit red and a soft light under the car; front to the left, padded"""
     car=paint(m,rgb,roof=roof,stripe=stripe); W,H=car.size; P=150
     cv=Image.new('RGBA',(W+2*P,H+2*P),(0,0,0,0))
@@ -177,7 +178,8 @@ def lit(m,rgb,roof=None,stripe=None,under=(150,190,255)):
     # light under the car: the outline spread out, strongest right at the body
     u1=a.filter(ImageFilter.GaussianBlur(46)); u2=a.filter(ImageFilter.GaussianBlur(16))
     cv=Image.alpha_composite(cv,layer(u1,under,0.75)); cv=Image.alpha_composite(cv,layer(u2,under,0.55))
-    under_=cv; cv=Image.new('RGBA',cv.size,(0,0,0,0)); cv.paste(car,(P,P),car)
+    under_=cv; cv=Image.new('RGBA',cv.size,(0,0,0,0))
+    if not glow_only: cv.paste(car,(P,P),car)
     from PIL import ImageDraw
     def blobs(pts,col,r,blur,gain,stretch=1.0):
         g=Image.new('L',cv.size,0); d=ImageDraw.Draw(g)
