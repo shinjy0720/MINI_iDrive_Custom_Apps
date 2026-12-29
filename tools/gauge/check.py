@@ -25,7 +25,7 @@ APPS = ("MINIApps",)   # 엠비언트는 게이지 패키지에서 제외(12/23 
 DEFAULTS = ("BoostDeck.prefs", "BoostDeck.signals", "ShiftDeck.v3.prefs", "LaunchDeck.prefs")
 AMBIENT_BUTTONS = {"30", "31", "40", "41", "45", "50", "55", "60", "61"}
 STRIP_ICONS = set(range(60020, 60024)) | set(range(60030, 60034))   # 탭 그림(merge_apps STRIP_ICON_IMG / _ON)
-STRUCT_ATTRS = ("action", "target", "model", "textModel", "imageModel", "previewModel", "parentId")
+STRUCT_ATTRS = ("action", "selectAction", "target", "model", "textModel", "imageModel", "previewModel", "parentId")
 
 
 def image_db_name(z, app):
@@ -55,6 +55,8 @@ def check_app(z, app):
     for e in a.iter():
         if e.get("action") and e.get("action") not in acts:
             bad.append(f"{e.tag} {e.get('id')}: 없는 동작 {e.get('action')}")
+        if e.get("selectAction") and e.get("selectAction") not in acts:
+            bad.append(f"{e.tag} {e.get('id')}: 없는 커서 동작 {e.get('selectAction')}")
         for k in ("model", "imageModel", "previewModel", "textModel"):
             if e.get(k) and e.get(k) not in models:
                 bad.append(f"{e.tag} {e.get('id')}: 없는 모델 {k}={e.get(k)}")
@@ -107,7 +109,17 @@ def check_app(z, app):
                     if t not in states:
                         bad.append(f"탭 버튼 {b.get('id')}: 동작 {b.get('action')} → 없는 화면 {t}")
                     targets.add(t)
-        if len(per_state) != 4 or any(v != 4 for v in per_state.values()) or targets != set(per_state):
+        if "64000" in states:
+            # 풀스크린 시험판(tools/gauge/fs_xml.py): 여섯 화면에 탭 7칸(여섯 탭 + 홈), 시작 화면에 칸 여섯. 커서 알림(selectAction)이 전부 있어야 함
+            want = {"64000": 6}
+            want.update({k: 7 for k in per_state if k != "64000"})
+            sel_missing = [b.get("id") for st in a.iter("hmiState") for b in st.iter("button") if b.get("imageModel") in tab_models and not b.get("selectAction")]
+            if len(per_state) != 7 or dict(per_state) != want or sel_missing or not (set(per_state) <= targets | {"64000"}):
+                bad.append(f"풀스크린 탭: 화면 {dict(per_state)} / 가는 곳 {sorted(t for t in targets if t)} / 커서 알림 없는 버튼 {sel_missing[:5]}")
+            entry = a.find("entryButton").get("action")
+            if hmi.get(entry) != "64000":
+                bad.append(f"풀스크린: 앱 진입 동작 {entry} 이 시작 화면(64000)을 가리키지 않음")
+        elif len(per_state) != 4 or any(v != 4 for v in per_state.values()) or targets != set(per_state):
             bad.append(f"탭: 화면 {dict(per_state)} / 가는 곳 {sorted(targets)} — 4개 화면에 탭 4개씩, 서로 가리켜야 함")
     elif app == "MINIAmbient":
         main = next((st for st in a.iter("hmiState") if st.get("id") == "100"), None)

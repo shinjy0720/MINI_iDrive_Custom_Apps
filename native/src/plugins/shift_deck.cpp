@@ -185,16 +185,21 @@ class ShiftDeck : public DECK_BASE {
             updateModel(57u,bmw::ImageID(shift ? kShiftOn : kShiftOff));
             shift_=shift;
         }
+        readGear(now);
+        const unsigned gi=gearImage(now);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
-        {   // the same values for the full-screen picture
+        {   // the same values for the full-screen picture; the gear exactly as this page's own gear picture decides it
             struct fs_shift f; memset(&f,0,sizeof f); f.type=FS_SHIFT; f.kmh=metric_ ? 1 : 0;
             f.rpm=displayed_rpm; f.speed=kph<0 ? -1 : metric_ ? kph : (kph*621371+500000)/1000000; f.limit=target;
-            { const unsigned g=cdsgear::g_gear; if (g>=5 && g<=13) snprintf(f.gear,sizeof f.gear,"%u",g-4); else if (g>=1 && g<=3) snprintf(f.gear,sizeof f.gear,"%s",g==1 ? "N" : g==2 ? "R" : "P"); }
+            const unsigned k=gi-kGearImage;                      // 0 '-', 1 N, 2 R, 3 P, 4~13 1~10, 14~23 S1~10, 24~33 M1~10
+            const bool fromCar=(gear_seen_ms_ && now-gear_seen_ms_<=2000 && known(gear_raw_));   // only that source knows D from S/M
+            if (k>=1 && k<=3) snprintf(f.gear,sizeof f.gear,"%s",k==1 ? "N" : k==2 ? "R" : "P");
+            else if (k>=4 && k<=13) snprintf(f.gear,sizeof f.gear,fromCar ? "D%u" : "%u",k-3);
+            else if (k>=14 && k<=23) snprintf(f.gear,sizeof f.gear,"S%u",k-13);
+            else if (k>=24 && k<=33) snprintf(f.gear,sizeof f.gear,"M%u",k-23);
             fsl_send(&f,sizeof f);
         }
 #endif
-        readGear(now);
-        const unsigned gi=gearImage(now);
         if (gi!=gear_shown_) {
             updateModel(76u,bmw::ImageID(gi));
             gear_shown_=gi;

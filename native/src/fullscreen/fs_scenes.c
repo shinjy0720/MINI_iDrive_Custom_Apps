@@ -69,7 +69,13 @@ static void scene_shift(void) {
   for (int k = 0; k < 8; k++) { t[0] = (char)('0' + k), t[1] = 0; fs_text(0, 15, 168 + 1080 * k / 7, 158, t, k * 1000 < lim ? DIM : RED, 1, 1); }
   fs_put(S_TACH_MARK, 168 + 1080 * lim / 7000, 96, INK, 255);
   fs_put(over ? S_GEAR_BOX_OVER : S_GEAR_BOX, 0, 0, 0, 255);
-  fs_text(0, 150, 708, 322, s->gear[0] ? s->gear : "-", INK, 1, 1);
+  { /* the gear: P R N as they are; D / S / M with the number large and the mode named under it; a bare number when the mode is not known */
+    const char *g = s->gear, m = g[0];
+    if ((m == 'D' || m == 'S' || m == 'M') && g[1]) {
+      fs_text(0, 150, 708, 322, g + 1, INK, 1, 1);
+      fs_text(0, 15, 708, 408, m == 'D' ? "DRIVE" : m == 'S' ? "SPORT" : "MANUAL", m == 'D' ? SUB : RED, 1, 1);
+    } else fs_text(0, 150, 708, 322, g[0] ? g : "-", INK, 1, 1);
+  }
   snprintf(t, sizeof t, "%d", (int)s->speed);
   { const int e = fs_text(0, 118, 168, 250, t, INK, 0, 0); fs_text(1, 20, e + 12, 358, s->kmh ? "km/h" : "mph", DIM, 0, 2); }
   bar(S_SEG_SPEED_ON, 168, 398, 394, 16, clampi(16 * s->speed / 250, 0, 16), RED, 0);
@@ -264,5 +270,10 @@ static void fs_render(int tab, int sel) {
   case FS_TAB_CODES: scene_codes(); break;
   case FS_TAB_TYRES: scene_tyres(); break;
   default: scene_home(sel); break;
+  }
+  /* inside a screen, sel is where the controller's cursor stands: 0..5 a side tab, 6 the home label (the open tab is already red) */
+  if (tab < FS_TABS && sel != tab) {
+    if (sel >= 0 && sel < FS_TABS) fs_put(S_TAB_FOCUS, 14, 16 + sel * 64, 0, 255);
+    else if (sel == 6) fs_put(S_HOME_FOCUS, 14, 420, 0, 255);
   }
 }

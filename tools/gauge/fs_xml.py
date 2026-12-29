@@ -1,0 +1,115 @@
+# MINI APPS 풀스크린 시험판의 화면 정의(XML) — 병합된 MINIApps.xml 에 시작 화면·타이어·정비 화면과 탭 7칸을 더한다(2026-12-30).
+#
+# 화면에 보이는 것은 전부 mini-apps-screen-qnx 가 그리고, iDrive 쪽 화면은 그 밑에 깔려 '조작'만 받는다:
+#   - 화면(hmiState) 이동: 버튼 action → hmiAction target (지금 MINI APPS 탭이 쓰는, 실차에서 되는 방식)
+#   - 커서가 어느 버튼에 있는지: 버튼 selectAction → raAction (원작 ID6 Apps 의 풀스크린 앱들이 쓰는 방식, MIT)
+#     → 플러그인이 받아 창 프로그램에 넘기고, 창이 그 칸을 강조해 그린다.
+#   - 버튼 자리는 우리 그림의 칸 자리와 같게(터치가 밑의 iDrive 화면으로 가는 경우 같은 칸이 눌리도록).
+# 번호는 64000~64099 를 쓴다(병합 XML 에 없어야 함 — 있으면 멈춤). native/src/plugins/fs_link.h 의 번호와 같아야 한다.
+import xml.etree.ElementTree as ET
+
+HOME, TYRES, SERVICE = 64000, 64001, 64002
+GO = 64010            # +0..5: 실시간·변속·런치·고장 코드·타이어·정비 화면으로, +6: 시작 화면으로
+HOME_FOCUS = 64020    # +0..5: 시작 화면의 칸에 커서
+TAB_FOCUS = 64030     # +0..5: 왼쪽 탭에 커서, +6: '홈'에 커서
+SVC_READ = 64040      # 정비 '다시 읽기'
+BTN = 64050           # 버튼 부품 번호: 화면마다 같은 번호를 다시 씀(부품 번호는 화면 안에서만 안 겹치면 됨)
+TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
+TAB_RECT = lambda i: (14, 16 + i * 64, 112, 54)
+HOME_RECT = (14, 420, 112, 40)
+TILE_RECT = lambda i: (40 + (i % 3) * 408, 88 + (i // 3) * 184, 384, 164)
+NAMES = ["실시간 게이지", "변속 게이지", "런치/가속 타이머", "엔진 고장 코드", "타이어", "정비"]
+
+
+def _button(parent, bid, rect, image_model, action=None, select=None, first=False):
+    at = {"id": str(bid), "imageModel": str(image_model)}
+    if action is not None:
+        at["action"] = str(action)
+    if select is not None:
+        at["selectAction"] = str(select)
+    b = ET.Element("button", at)
+    parent.insert(0, b) if first else parent.append(b)
+    pr = ET.SubElement(b, "properties")
+    x, y, w, h = rect
+    for pid, val in (("20", x), ("21", y), ("9", w), ("10", h), ("2", "true"), ("3", "true")):
+        ET.SubElement(pr, "property", id=pid, value=str(val))
+    return b
+
+
+def add_fullscreen(root):
+    app = root.find("pluginApp")
+    actions, models, states = app.find("actions"), app.find("models"), app.find("hmiStates")
+    used = set()
+    for el in app.iter():
+        if el.tag == "property":
+            continue
+        for k in ("id", "action", "selectAction", "target", "model", "textModel", "imageModel", "previewModel", "parentId"):
+            v = el.get(k)
+            if v and v.isdigit():
+                used.add(int(v))
+    clash = sorted(i for i in used if 64000 <= i <= 64099)
+    if clash:
+        raise SystemExit("fs_xml: 64000~64099 번호가 이미 쓰임: %s" % clash[:8])
+
+    tab_models = {m.get("id"): int(m.get("imageId")) for m in models if m.tag == "imageIdModel" and int(m.get("imageId")) in TAB_IMAGES}
+    off_model = next(k for k, v in sorted(tab_models.items()) if v == 60020)        # 밑에 깔리는 버튼의 그림(보이지 않음)
+    other_model = next(m.get("id") for m in models if m.tag == "imageIdModel" and m.get("id") not in tab_models)
+    # 지금 네 화면: 탭 그림을 쓰는 버튼이 있는 화면. 그 화면의 '동작 없는 탭' = 자기 탭, 순서는 탭의 y 자리
+    decks = []
+    for st in states:
+        tabs = [b for b in st.iter("button") if b.get("imageModel") in tab_models]
+        if not tabs:
+            continue
+        cur = next(b for b in tabs if b.get("action") is None)
+        y = int(next(p.get("value") for p in cur.find("properties") if p.get("id") == "21"))
+        decks.append((y, st))
+    decks = [st for _, st in sorted(decks, key=lambda t: t[0])]
+    if len(decks) != 4:
+        raise SystemExit("fs_xml: 탭 있는 화면이 %d개(4개여야 함)" % len(decks))
+    targets = [int(st.get("id")) for st in decks] + [TYRES, SERVICE]
+
+    for k, t in enumerate(targets + [HOME]):
+        ET.SubElement(actions, "hmiAction", id=str(GO + k), target=str(t))
+    for k in range(6):
+        ET.SubElement(actions, "raAction", id=str(HOME_FOCUS + k))
+    for k in range(7):
+        ET.SubElement(actions, "raAction", id=str(TAB_FOCUS + k))
+    ET.SubElement(actions, "raAction", id=str(SVC_READ))
+
+    def strip(st, d):
+        comps = st.find("components")
+        for b in [b for b in comps if b.tag == "button" and b.get("imageModel") in tab_models]:
+            comps.remove(b)
+        # 지금 탭은 맨 앞(들어오면 커서가 거기)·동작 없음(자기 화면을 또 쌓지 않음), 나머지 탭과 '홈'은 그 뒤
+        _button(comps, BTN + d, TAB_RECT(d), off_model, select=TAB_FOCUS + d, first=True)
+        for i in range(6):
+            if i != d:
+                _button(comps, BTN + i, TAB_RECT(i), off_model, action=GO + i, select=TAB_FOCUS + i)
+        _button(comps, BTN + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6)
+
+    for d, st in enumerate(decks):
+        strip(st, d)
+    root_deck = str(targets[0])
+    for d, sid in ((4, TYRES), (5, SERVICE)):
+        st = ET.SubElement(states, "hmiState", id=str(sid), text=NAMES[d], parentId=root_deck)
+        ET.SubElement(st, "components")
+        strip(st, d)
+        if sid == SERVICE:
+            _button(st.find("components"), BTN + 7, (462, 396, 180, 40), other_model, action=SVC_READ)   # not a tab: another (unseen) picture
+    home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
+    comps = ET.SubElement(home, "components")
+    for k in range(6):
+        _button(comps, BTN + 10 + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k)
+    # 앱에 들어오면 시작 화면부터
+    entry = app.find("entryButton").get("action")
+    ea = next(a for a in actions.iter("hmiAction") if a.get("id") == entry)
+    if ea.get("target") != root_deck:
+        raise SystemExit("fs_xml: 앱 진입 동작 %s 이 실시간 화면(%s)을 가리키지 않음: %s" % (entry, root_deck, ea.get("target")))
+    ea.set("target", str(HOME))
+    return root
+
+
+if __name__ == "__main__":
+    import sys
+    t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+    print("fs_xml: ok ->", sys.argv[2])

@@ -39,7 +39,10 @@ const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
 const char kFsCar[] = DECK_DIR("MINIApps") "fs_car.cfg";
 struct FsLink {
     bmw::PluginApp* host; int fd; struct sockaddr_in to; int tab; bool visible, ticking; pid_t child; unsigned seq; uint64_t hidden_at;
-} g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0};
+    int home_sel, focus;                                     // the cursor: the start screen's tile / the side tab (6 = home, 255 = not known)
+} g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
+// the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
+const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u;
 uint64_t fsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec / 1000000); }
 void fsRaw(const void* p, unsigned n) {
     if (g_fs.fd < 0) {
@@ -57,6 +60,7 @@ void fsRaw(const void* p, unsigned n) {
 void fsShow(bool visible) {
     struct fs_show s; memset(&s, 0, sizeof s);
     s.magic = FS_MAGIC; s.type = FS_SHOW; s.tab = static_cast<uint8_t>(g_fs.tab); s.visible = visible ? 1 : 0; s.seq = ++g_fs.seq;
+    s.sel = static_cast<uint8_t>(g_fs.tab == FS_TAB_HOME ? g_fs.home_sel : g_fs.focus);
     fsRaw(&s, sizeof s);
 }
 void fsProgram() {                                           // one copy; it ends by itself 15 s after the last packet
@@ -85,8 +89,8 @@ void fsTick() {
 }
 }  // namespace
 extern "C" {
-void fsl_visible(int tab, int visible) {
-    if (visible) { g_fs.tab = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
+void fsl_visible(int tab, int visible) {   // a screen opens with the cursor on its own tab
+    if (visible) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
     else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
 }
 void fsl_send(const void* packet, unsigned size) {
@@ -109,6 +113,25 @@ class MiniApps : public bmw::PluginApp {
     const bmw::Bundle&       cfg_;
     const bmw::Bundle&       res_;
     miniapps::SubApp*        deck_[4];
+#ifdef MINIAPPS_FS
+    // the three screens that exist only in the full-screen picture, and where the controller's cursor stands
+    template <int Tab> bool pageVisible(const bmw::Parcel& event) { bool show; if (event.readBool(show)) fsl_visible(Tab, show ? 1 : 0); return true; }
+    template <int K> bool homeFocus(const bmw::Parcel&) { g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    template <int K> bool tabFocus(const bmw::Parcel&) { g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    void fsHandlers() {
+        typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
+        Action a; a.m_obj = this;
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_HOME> >;    addHandler(kFsHome, 11u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_TYRES> >;   addHandler(kFsTyres, 11u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_SERVICE> >; addHandler(kFsService, 11u, a);
+#define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)
+        HF(0); HF(1); HF(2); HF(3); HF(4); HF(5);
+#undef HF
+#define TF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<k> >; addHandler(kFsTabFocus + k, a)
+        TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6);
+#undef TF
+    }
+#endif
 
 public:
     MiniApps(bmw::IDispatcher& d, bmw::BasicString<char> n, unsigned maj, unsigned mn,
@@ -128,6 +151,7 @@ public:
 #ifdef MINIAPPS_FS
         g_fs.host = this;
         cdsgear::start(this);
+        fsHandlers();
 #endif
         return true;
     }

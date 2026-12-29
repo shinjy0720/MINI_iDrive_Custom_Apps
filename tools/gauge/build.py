@@ -253,6 +253,11 @@ def main():
             shutil.copyfile(NATIVE_OUT / "mini-apps-screen-qnx", ko / "MINIApps" / "mini-apps-screen-qnx")
             (ko / "MINIApps" / "mini-apps-screen-qnx").chmod(0o755)
             shutil.copyfile(fs_src / "fs_pack.bin", ko / "MINIApps" / "fs_pack.bin")
+            # 화면 정의에 시작 화면·타이어·정비 화면, 탭 7칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)
+            import fs_xml
+            import xml.etree.ElementTree as _ET
+            _t = _ET.parse(str(ko / "MINIApps" / "MINIApps.xml")); fs_xml.add_fullscreen(_t.getroot())
+            _t.write(str(ko / "MINIApps" / "MINIApps.xml"), encoding="utf-8", xml_declaration=True)
             (ko / "README-KO.md").write_text(
                 "# MINI APPS 풀스크린 시험판 (테스트카 전용)\n\n"
                 "일반 MINI APPS 와 같은 앱에, 화면 전체에 직접 그리는 창(mini-apps-screen-qnx)을 더한 시험판입니다. 실차에서 확인된 적이 없습니다.\n"
