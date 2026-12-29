@@ -32,7 +32,8 @@
 #define GAUGE_TAG "gauge-dev"
 #endif
 #define LOG_FILE "/dev/shmem/mini-most-vehicle.log"
-enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
+enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, F_KM = 0xCA0, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
+static int g_km_mode, g_km_done;   /* --km: one Get of the odometer (0xCA0: bytes 1-3 big-endian = km; seen on cars by others, 12/08), then end */
 
 static volatile sig_atomic_t g_running = 1, g_up = 0;
 static struct fs_tyres g_t;
@@ -71,11 +72,16 @@ static void h_registry(void *u, const uint16_t *pairs, int n) {
 static void h_up(void *u, uint16_t device) { (void)u; logf_("vehicle block up at %04x", (unsigned)device); g_up = 1; }
 static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n) {
   char hex[200]; size_t i, o = 0; uint16_t v[4]; int k; (void)u;
-  if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP) return;
+  if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP && fkt != F_KM) return;
   hex[0] = 0;
   for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
   logf_("fkt %03x op %x: %u bytes: %s", (unsigned)fkt, (unsigned)op, (unsigned)n, hex);
   if (op != OP_STATUS) return;
+  if (fkt == F_KM) {
+    if (n >= 4) { struct fs_odo o; memset(&o, 0, sizeof o); o.magic = FS_MAGIC; o.type = FS_ODO; o.km = (int32_t)(((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
+      if (o.km > 0 && o.km < 2000000 && g_sock >= 0) { for (k = 0; k < 3; k++) sendto(g_sock, &o, sizeof o, 0, (const struct sockaddr *)&g_to, sizeof g_to); g_km_done = 1; } }
+    return;
+  }
   if (fkt == F_PRESS && four_values(p, n, v)) {
     int ok = 1;
     for (k = 0; k < 4; k++) ok &= v[k] < 0xFFFEu && v[k] <= 60;         /* up to 6.0 bar: anything else is not a tyre pressure */
@@ -89,7 +95,9 @@ static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t
 }
 static void *asker(void *arg) {
   const pid_t parent = getppid(); (void)arg;
+  int tries = 0;
   while (g_running && getppid() == parent) {
+    if (g_km_mode) { if (g_km_done || ++tries > 8) break; if (g_up) dsi_send_fn(VEH_FBLOCK, VEH_INST, F_KM, OP_GET, 0, 0); sleep_ms(500); continue; }
     if (g_up) { dsi_send_fn(VEH_FBLOCK, VEH_INST, F_PRESS, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_TEMP, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_STATUS, OP_GET, 0, 0); }
     publish();                                                           /* "no values" too, so the picture never keeps old ones */
     sleep_ms(1000);
@@ -102,11 +110,13 @@ static void *asker(void *arg) {
 }
 
 #ifndef MOST_VEHICLE_TEST
-int main(void) {
+int main(int argc, char **argv) {
   const dsi_handlers_t h = {h_none, h_down, h_client, h_registry, h_up, h_down, h_report};
   pthread_t th;
   signal(SIGTERM, on_term); signal(SIGINT, on_term);
-  logf_("mini-most-vehicle " GAUGE_TAG);
+  g_km_mode = argc > 1 && !strcmp(argv[1], "--km");
+  if (g_km_mode) g_lines = 1;                                             /* add to the log, do not start it again */
+  logf_("mini-most-vehicle " GAUGE_TAG "%s", g_km_mode ? " km" : "");
   if (most_dsi_bind() != 0) { logf_("no MOST library"); return 1; }
   g_sock = socket(AF_INET, SOCK_DGRAM, 0);
   memset(&g_to, 0, sizeof g_to);
@@ -119,7 +129,7 @@ int main(void) {
   if (pthread_create(&th, 0, asker, 0) != 0) return 1;
   dsi_client_run("MOSTSubSystem", &h, 0);                                /* until stopped */
   g_running = 0;
-  memset(&g_t, 0, sizeof g_t); publish();
+  if (!g_km_mode) { memset(&g_t, 0, sizeof g_t); publish(); }
   return 0;
 }
 #endif

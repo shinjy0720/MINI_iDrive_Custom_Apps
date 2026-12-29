@@ -16,6 +16,9 @@
 #include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "cds_gear.h"
+#include "../fullscreen/fs_paints.h"
+#include <stdio.h>
+#include <stdlib.h>
 #endif
 
 #ifdef MINIAPPS
@@ -36,7 +39,7 @@ const unsigned kFsKey = 0x4D465331u;                         // our tick's key (
 const unsigned kFsTickMs = 100u, kFsGraceMs = 250u;          // a tab change is "hidden, then visible": no hide in between
 const char kFsProgram[] = DECK_DIR("MINIApps") "mini-apps-screen-qnx";
 const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
-const char kFsCar[] = DECK_DIR("MINIApps") "fs_car.cfg";
+const char kFsCar[] = "/var/opt/hmi/data/ID5/MINIApps.car";      // the car picture as chosen: "model body stripe under" (kept where the decks keep their settings)
 const char kFsVehicle[] = DECK_DIR("MINIApps") "mini-most-vehicle-qnx";   // tyres (MOST 05/00, read only)
 const char kFsCarInfo[] = DECK_DIR("MINIApps") "mini-car-info-qnx";       // service intervals, D/S/M (UDS 22, read only)
 struct FsLink {
@@ -71,7 +74,7 @@ void fsProgram() {                                           // one copy; it end
         if (ended == g_fs.child || (ended < 0 && errno == ECHILD && kill(g_fs.child, 0) != 0 && errno == ESRCH)) g_fs.child = -1;
     }
     if (g_fs.child > 0) return;
-    const char* const args[] = {kFsProgram, kFsPack, kFsCar, 0};
+    const char* const args[] = {kFsProgram, kFsPack, 0};   // the car picture is sent to it (fsCarSend)
     g_fs.child = launch(args, -1);
 }
 void fsPostTick() {
@@ -82,7 +85,7 @@ void fsPostTick() {
     g_fs.ticking = true;
 }
 // the readers behind the tyre and service screens: one copy each, started when its screen opens
-pid_t g_fs_tyres = -1, g_fs_service = -1;
+pid_t g_fs_tyres = -1, g_fs_service = -1, g_fs_km = -1;
 bool fsAlive(pid_t& child) {
     if (child <= 0) return false;
     const pid_t ended = waitpid(child, 0, WNOHANG);
@@ -97,6 +100,8 @@ void fsService() {                                           // one read; it end
     if (fsAlive(g_fs_service)) return;
     const char* const args[] = {kFsCarInfo, "--service", 0};
     g_fs_service = launch(args, -1);
+    const char* const km[] = {kFsVehicle, "--km", 0};         // the odometer, from the car's own vehicle block; ends by itself
+    if (!fsAlive(g_fs_km)) g_fs_km = launch(km, -1);
 }
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::g_gear != 2u; }
@@ -108,10 +113,49 @@ void fsTick() {
 }
 }  // namespace
 extern "C" {
-void fsl_visible(int tab, int visible) {   // a screen opens with the cursor on its own tab
-    if (visible) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
+// The picture is up only while its iDrive page has the FOCUS (event 1), as the original ID6 full-screen apps do it: the
+// option list, a popup or another page takes the focus, the picture steps aside and iDrive's own list is seen.
+// A page that is merely visible (event 11, what the decks report here) does not bring the picture up.
+// Until the first focus event has been seen on this car, visibility is used instead, so the picture does not stay away
+// for good on a unit that never sends them.
+void fsl_visible(int tab, int visible);
+}
+namespace {
+bool g_fs_focus_seen = false;
+void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
+    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
     else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
 }
+// ---- the car picture of the tyre screen: chosen in that screen's option list, kept in a file, told to the picture
+struct FsCar { int model, paint, stripe, under; } g_car = {0, 0, 0, 0};   // stripe 0 none 1 white 2 black 3 red; under 0 bluish white 1 red 2 body 3 off
+void fsCarSend() {
+    static const unsigned kStripe[4] = {0, 0xF0F0ECu, 0x16171Au, 0xD61626u};
+    const unsigned body = kFsPaints[g_car.paint >= 0 && g_car.paint < FS_PAINT_COUNT ? g_car.paint : 0];
+    struct fs_carmsg c; memset(&c, 0, sizeof c);
+    c.magic = FS_MAGIC; c.type = FS_CAR; c.model = static_cast<uint8_t>(g_car.model); c.body = body;
+    c.has_stripe = g_car.stripe ? 1 : 0; c.stripe = kStripe[g_car.stripe & 3];
+    c.has_under = g_car.under != 3; c.under = g_car.under == 1 ? 0xE81228u : g_car.under == 2 ? body : 0x96BEFFu;
+    fsRaw(&c, sizeof c);
+}
+void fsCarLoad() {
+    FILE* f = fopen(kFsCar, "r");
+    if (!f) return;
+    int m = 0, p = 0, s = 0, u = 0;
+    if (fscanf(f, "v1 %d %d %d %d", &m, &p, &s, &u) == 4 && m >= 0 && m < 5 && p >= 0 && p < FS_PAINT_COUNT && s >= 0 && s < 4 && u >= 0 && u < 4) { g_car.model = m; g_car.paint = p; g_car.stripe = s; g_car.under = u; }
+    fclose(f);
+}
+void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 model, 10~ body colour, 80~83 stripes, 90~93 light under the car
+    if (n >= 0 && n < 5) g_car.model = n;
+    else if (n >= 10 && n < 10 + FS_PAINT_COUNT) g_car.paint = n - 10;
+    else if (n >= 80 && n < 84) g_car.stripe = n - 80;
+    else if (n >= 90 && n < 94) g_car.under = n - 90;
+    FILE* f = fopen(kFsCar, "w");
+    if (f) { fprintf(f, "v1 %d %d %d %d\n", g_car.model, g_car.paint, g_car.stripe, g_car.under); fclose(f); }
+    fsCarSend();
+}
+}
+extern "C" {
+void fsl_visible(int tab, int visible) { if (!g_fs_focus_seen) fsFocus(tab, visible != 0); }
 void fsl_send(const void* packet, unsigned size) {
     if (size < 8 || size > 1024) return;
     unsigned char b[1024]; memcpy(b, packet, size);
@@ -134,23 +178,38 @@ class MiniApps : public bmw::PluginApp {
     miniapps::SubApp*        deck_[4];
 #ifdef MINIAPPS_FS
     // the three screens that exist only in the full-screen picture, and where the controller's cursor stands
-    template <int Tab> bool pageVisible(const bmw::Parcel& event) {
-        bool show;
-        if (!event.readBool(show)) return true;
-        fsl_visible(Tab, show ? 1 : 0);
-        if (Tab == FS_TAB_TYRES) fsTyres(show);
-        if (Tab == FS_TAB_SERVICE && show) fsService();      // read when the screen opens, and again by its button
+    template <int Tab> bool pageFocus(const bmw::Parcel& event) {
+        bool focused;
+        if (!event.readBool(focused)) return true;
+        g_fs_focus_seen = true;
+        fsFocus(Tab, focused);
+        if (focused) fsCarSend();                            // the picture program may have started just now
+        if (Tab == FS_TAB_TYRES) fsTyres(focused);
+        if (Tab == FS_TAB_SERVICE && focused) fsService();   // read when the screen opens, and again by its button
         return true;
     }
+    template <int N> bool carPick(const bmw::Parcel&) { fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     template <int K> bool homeFocus(const bmw::Parcel&) { g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) { g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_HOME> >;    addHandler(kFsHome, 11u, a);
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_TYRES> >;   addHandler(kFsTyres, 11u, a);
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_SERVICE> >; addHandler(kFsService, 11u, a);
+        // event 1 = focus. The four decks' pages by their numbers in the merged screen definition (deck_base.h)
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_BOOST> >;   addHandler(100u, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_SHIFT> >;   if (deck_[1] && deck_[1]->id(100u)) addHandler(deck_[1]->id(100u), 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_LAUNCH> >;  if (deck_[2] && deck_[2]->id(100u)) addHandler(deck_[2]->id(100u), 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_CODES> >;   if (deck_[3] && deck_[3]->id(101u)) addHandler(deck_[3]->id(101u), 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_HOME> >;    addHandler(kFsHome, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_TYRES> >;   addHandler(kFsTyres, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_SERVICE> >; addHandler(kFsService, 1u, a);
+#define CP(n) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::carPick<n> >; addHandler(64200u + n, a)
+#define CP10(b) CP(b); CP(b + 1); CP(b + 2); CP(b + 3); CP(b + 4); CP(b + 5); CP(b + 6); CP(b + 7); CP(b + 8); CP(b + 9)
+        CP(0); CP(1); CP(2); CP(3); CP(4);                                        // model
+        CP10(10); CP10(20); CP10(30); CP10(40); CP10(50); CP10(60); CP(70); CP(71);   // 62 body colours
+        CP(80); CP(81); CP(82); CP(83); CP(90); CP(91); CP(92); CP(93);           // stripes, light under the car
+#undef CP10
+#undef CP
 #define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)
         HF(0); HF(1); HF(2); HF(3); HF(4); HF(5);
 #undef HF
@@ -182,6 +241,7 @@ public:
 #ifdef MINIAPPS_FS
         g_fs.host = this;
         cdsgear::start(this);
+        fsCarLoad();
         fsHandlers();
 #endif
         return true;

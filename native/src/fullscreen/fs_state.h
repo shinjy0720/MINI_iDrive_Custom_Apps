@@ -4,7 +4,7 @@
 #include <stdint.h>
 #define FS_PORT 42951
 #define FS_MAGIC 0x3153464Du /* "MFS1" */
-enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE };
+enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO };
 enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TABS, FS_TAB_HOME = 255 };
 struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
 struct fs_cellv { char val[8], unit[6]; uint8_t signal, frac, flags, pad; };                /* frac 0..100; flags 1 valid, 2 alert */
@@ -17,4 +17,7 @@ struct fs_tyres { uint32_t magic; uint8_t type, have, pad[2]; uint16_t press[4],
 /* Service intervals as the car gives them (read only). km: remaining distance, -1 = none; year 0 = no date; frac 0..10 = how much is left; soon = due */
 struct fs_svcitem { uint8_t id, frac, soon, month; int32_t km; uint16_t year, pad; };
 struct fs_service { uint32_t magic; uint8_t type, count, state, pad; int32_t odo_km; char when[8]; struct fs_svcitem it[8]; };   /* state 0 not read 1 reading 2 read 3 no answer */
+/* the car picture of the tyre screen, as chosen in its option list (also kept in a file, read when the program starts) */
+struct fs_carmsg { uint32_t magic; uint8_t type, model, has_stripe, has_under; uint32_t body, stripe, under; };
+struct fs_odo { uint32_t magic; uint8_t type, pad[3]; int32_t km; };   /* the odometer, for the service screen */
 #endif

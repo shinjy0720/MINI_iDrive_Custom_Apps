@@ -60,7 +60,7 @@ const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
 const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
 const TABS=['실시간','변속','런치','고장 코드','타이어','정비'];
 const $=id=>document.getElementById(id);
-const st={tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
+const st={tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,set:{press:1,speed:1,temp:1,style:0,alert:0,cool:4,oilt:9,oilp:2,eng:0},slots:[0,1,8,7,2,3,6,9,10],t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
 const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
 function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
 function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
@@ -113,19 +113,32 @@ function service(){cell(150,44,300,386,18);text(168,60,'다음 정비',ko(17),SU
 // ---- demo values
 function demo(){const t=st.t,s=(Math.sin(t*.55)+1)/2,rpm=Math.round((1400+5200*Math.pow(s,1.3))/10)*10,gear=Math.min(6,1+Math.floor(t*.11%6));
  return{rpm,gear,spd:Math.round(30+rpm*gear/170),boost:Math.max(0,(rpm-2200)/4200),afr:14.7-s*1.6,ign:8+s*9,oil:96+Math.sin(t*.07)*3,cool:91+Math.sin(t*.05)*2,iat:34+s*5,oilp:2.2+s*2.6,volt:14.3+Math.sin(t*.3)*.1}}
+const SIG=['터보 부스트','공기 연료 비율','점화시기','흡기 온도','변속기 온도','레일 압력','유압','냉각수 온도','엔진 오일 온도','배터리 전압','엔진 RPM','속도','엔진 사용률','매니폴드 압력','공기량','스로틀','대기압','가속 페달','점화 진각','엔진 사용률 (절대)','단기 연료 보정','장기 연료 보정','목표 람다','촉매 온도','목표 스로틀'];
+const PU=['psi','bar','kPa'],SU=['mph','km/h'],TU=['°F','°C'];
+function P(bar){const u=st.set.press;return u===0?[(bar*14.5038).toFixed(1),'psi']:u===2?[(bar*100).toFixed(0),'kPa']:[bar.toFixed(2),'bar']}
+function T(c){return st.set.temp===0?[(c*1.8+32).toFixed(0),'°F']:[c.toFixed(0),'°C']}
+function V(k){return st.set.speed===0?[''+Math.round(k*.621371),'mph']:[''+Math.round(k),'km/h']}
+function sig(i,d){const s=(Math.sin(st.t*.55)+1)/2;switch(i){
+ case 0:return[...P(d.boost),d.boost/1.4];case 1:return[d.afr.toFixed(1),'',(d.afr-9)/10];case 2:return[d.ign.toFixed(1),'deg',(d.ign+20)/70];case 3:return[...T(d.iat),(d.iat+20)/120];
+ case 4:return[...T(78+s*6),.55];case 5:return[...P(120+s*60).map((v,k)=>k?v:(+v).toFixed(0)),.6+s*.3];case 6:return[...P(d.oilp),d.oilp/8];case 7:return[...T(d.cool),d.cool/130];case 8:return[...T(d.oil),(d.oil-40)/110];
+ case 9:return[d.volt.toFixed(1),'V',(d.volt-11)/4.5];case 10:return[''+d.rpm,'',d.rpm/7000];case 11:return[...V(d.spd),d.spd/250];case 12:return[(20+s*70).toFixed(0),'%',.2+s*.7];
+ case 13:return[...P(1+d.boost),(1+d.boost)/2.6];case 14:return[(8+s*150).toFixed(0),'g/s',s];case 15:return[(12+s*80).toFixed(0),'%',.12+s*.8];case 16:return[...P(1.01),.4];
+ case 17:return[(s*100).toFixed(0),'%',s];case 18:return[(d.ign+4).toFixed(1),'deg',(d.ign+24)/70];case 19:return[(25+s*90).toFixed(0),'%',.2+s*.6];case 20:return[(s*6-3).toFixed(1),'%',.5];
+ case 21:return[(1.6).toFixed(1),'%',.52];case 22:return[(1-s*.15).toFixed(2),'',.6];case 23:return[...T(520+s*240),.5+s*.3];default:return[(10+s*80).toFixed(0),'%',s]}}
+const ALERT_C=[0,104.4,107.2,110,112.8,115.6,118.3,121.1,123.9,126.7],ALERT_P=[0,.34,.69,1.03,1.38,1.72];
 function boost(){const d=demo(),cx=708,cy=238,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',LINE);
  const ne=[8,5,8,5,8,5,8,5],tot=52,cols=rpmCols(tot,.86),lit=Math.round(tot*d.rpm/7000);let k=0;
  [5,6,7,0,1,2,3,4].forEach(e=>{const n=ne[e],cs=[];for(let i=0;i<n;i++)cs.push(k+i<lit?cols[k+i]:'#26292f');k+=n;edgeSegs(O[e],O[(e+1)%8],cx,cy,cs,6,12)});
- text(cx,cy-112,'RPM',num(16),DIM,'center','middle');text(cx,cy-52,''+d.rpm,num(84),INK,'center','middle');
+ const hero=sig(st.slots[8],d);text(cx,cy-112,SIG[st.slots[8]],ko(14),DIM,'center','middle');text(cx,cy-52,hero[0],num(84),INK,'center','middle');
  g.strokeStyle='#30333a';g.lineWidth=1;g.beginPath();g.moveTo(cx-92,cy+6);g.lineTo(cx+92,cy+6);g.stroke();
  text(cx-70,cy+30,'기어',ko(13),DIM,'center','middle');glow(RED,4,()=>text(cx-70,cy+70,'S'+d.gear,num(46),RED,'center','middle'));
- text(cx+62,cy+30,'속도',ko(13),DIM,'center','middle');text(cx+62,cy+66,''+d.spd,num(46),INK,'center','middle');text(cx+62,cy+100,'km/h',ko(12),DIM,'center','middle');
- const hot=d.oil>126||d.cool>112;text(cx,cy+142,hot?'● 온도 높음':'● 모든 값 정상',ko(14),hot?RED:OKC,'center','middle');
- const C=[['터보 부스트',d.boost.toFixed(2),'bar',d.boost/1.4],['공기 연료 비율',d.afr.toFixed(1),'',(d.afr-9)/10],['엔진 오일 온도',d.oil.toFixed(0),'°C',(d.oil-40)/110],['냉각수 온도',d.cool.toFixed(0),'°C',d.cool/130],
-  ['점화시기',d.ign.toFixed(1),'deg',(d.ign+20)/70],['흡기 온도',d.iat.toFixed(0),'°C',(d.iat+20)/120],['유압',d.oilp.toFixed(1),'bar',d.oilp/8],['배터리 전압',d.volt.toFixed(1),'V',(d.volt-11)/4.5]];
+ text(cx+62,cy+30,'속도',ko(13),DIM,'center','middle');{const v=V(d.spd);text(cx+62,cy+66,v[0],num(46),INK,'center','middle');text(cx+62,cy+100,v[1],ko(12),DIM,'center','middle')}
+ const A=st.set,off=!A.cool&&!A.oilt&&!A.oilp,w=A.cool&&d.cool>ALERT_C[A.cool]?'냉각수 온도 높음':A.oilt&&d.oil>ALERT_C[A.oilt]?'엔진 오일 온도 높음':A.oilp&&d.rpm>=600&&d.oilp<ALERT_P[A.oilp]?'유압 낮음':'';
+ text(cx,cy+142,w?'● '+w:off?'● 경고 꺼짐':'● 모든 값 정상',ko(14),w?RED:off?DIM:OKC,'center','middle');
+ const C=st.slots.slice(0,8).map(i=>[SIG[i],...sig(i,d)]);
  const xs=[150,344,885,1079],ys=[44,240];C.forEach((c,i)=>{const x=xs[(i%2)+(i<4?0:2)],y=ys[(i>>1)%2];cell(x,y,186,186,16);text(x+14,y+16,c[0],ko(15),SUB);text(x+14,y+62,c[1],num(54));
   if(c[2])text(x+172,y+136,c[2],ko(15),DIM,'right','alphabetic');segbar(x+14,y+150,158,16,10,Math.round(10*Math.max(0,Math.min(1,c[3]))),RED)});
- text(150,452,'OPTION  게이지 구성 · 단위 · 경고 기준',ko(13),DIM)}
+ text(150,452,'OPTION  게이지 구성 · 설정',ko(13),DIM)}
 function shift(){const d=demo(),lim=st.lim,n=15,x0=150,gg=1116/n,on=Math.max(0,Math.min(n,Math.round(n-(lim-d.rpm)/2000*12)));
  for(let i=0;i<n;i++){const f=i/(n-1),c=d.rpm>=lim?RED:f<.4?'#f0f0f0':f<.74?AMB:RED,l=i<on,dr=()=>poly([[x0+i*gg+10,34],[x0+(i+1)*gg-4,34],[x0+(i+1)*gg-12,56],[x0+i*gg+2,56]],l?c:'#22242a');l?glow(c,6,dr):dr()}
  const N=42;cell(150,74,1116,104,18);segbar(168,96,1080,44,N,Math.round(N*d.rpm/7000),RED,rpmCols(N,lim/7000));
@@ -133,7 +146,7 @@ function shift(){const d=demo(),lim=st.lim,n=15,x0=150,gg=1116/n,on=Math.max(0,M
  const xa=168+1080*lim/7000;poly([[xa-7,84],[xa+7,84],[xa,96]],INK);text(1250,92,'×1000 rpm',ko(11),DIM,'right','alphabetic');
  const cx=708,cy=316,over=d.rpm>=lim;glow(RED,over?14:6,()=>poly(octo(cx,cy,210,232,48),over?'#5a0c16':'#28090e',RED,2));
  text(cx,cy-86,'기어',ko(14),SUB,'center','middle');text(cx,cy+6,''+d.gear,num(150),INK,'center','middle');text(cx,cy+92,'SPORT',num(15),RED,'center','middle');
- cell(150,200,430,232,18);text(168,216,'속도',ko(16),SUB);text(168,250,''+d.spd,num(118));text(168+tw(''+d.spd,num(118))+12,358,'km/h',ko(20),DIM,'left','alphabetic');segbar(168,398,394,16,16,Math.round(16*d.spd/250),RED);
+ cell(150,200,430,232,18);text(168,216,'속도',ko(16),SUB);{const v=V(d.spd);text(168,250,v[0],num(118));text(168+tw(v[0],num(118))+12,358,v[1],ko(20),DIM,'left','alphabetic')}segbar(168,398,394,16,16,Math.round(16*d.spd/250),RED);
  cell(836,200,430,232,18);text(854,216,'RPM',num(17),SUB);text(854,250,''+d.rpm,num(104),over?RED:INK);text(854,378,'변속 알림',ko(14),DIM,'left','middle');
  [5000,5500,6000,6500,7000].forEach((v,i)=>button(930+i*66,366,60,34,''+v,v===lim,num(15)));
  text(1248,418,over?'변속!':(lim-d.rpm)+' rpm 남음',ko(13),over?RED:AMB,'right','alphabetic')}
@@ -192,7 +205,7 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
  cell(sx,44,194,386,18);text(sx+16,62,'상태',ko(17),SUB);
  if(lows.length){glow(RED,4,()=>{text(sx+16,92,lows.length>1?lows.length+'개 바퀴':lows[0],ko(20,true),RED);text(sx+16,120,'공기압 낮음',ko(20,true),RED)})}else glow(OKC,4,()=>text(sx+16,100,'모두 정상',ko(22,true),OKC));
  [['가장 낮음',mn.toFixed(1),mn<2?RED:INK],['앞뒤 차이',fr.toFixed(1),fr>.3?AMB:INK],['좌우 차이',lr.toFixed(1),lr>.3?AMB:INK],['평균 온도','31°C',INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
- text(sx+16,402,'기준 2.2–2.8 bar',ko(13),SUB);text(150,452,'OPTION  단위 · 기준 공기압 · 차 모양',ko(13),DIM)}
+ text(sx+16,402,'기준 2.2–2.8 bar',ko(13),SUB);text(150,452,'OPTION  차종 · 차체 색 · 보닛 줄무늬 · 언더라이트',ko(13),DIM)}
 const SCR=[boost,shift,launch,codes,tyres,service];
 // ---- the controller's cursor inside a screen: the open tab first, then the other tabs, home, then the screen's own buttons (as the car's screen definition orders them)
 const INNER=[[],[0,1,2,3,4].map(i=>[930+i*66,366,60,34]),[[150,40,150,44],[310,40,150,44],[1116,40,150,44]],[[398,378,210,52],[618,378,150,52],[1086,378,180,52]],[],[[462,396,180,40]]];
@@ -202,26 +215,45 @@ function cursor(){const f=st.focus;if(st.tab<0||f===st.tab)return;let r=f<6?[14,
 function press(){const f=st.focus,t=st.tab;if(f<6){st.tab=f;st.focus=f;return}if(f===6){st.sel=t;st.tab=-1;return}const k=f-10;
  if(t===1){st.lim=5000+k*500;$('lim').value=st.lim}
  if(t===2){if(k===2){st.recs=[0,0,0];st.best=9.99;st.launch=null}else{st.lmode=k;st.launch=null}}
- if(t===3){if(k===0)st.codes=3;if(k===2)st.sub={title:'엔진 고장 코드 지우기',rows:['지우기','취소'],i:1,act:i=>{if(i===0)st.codes=0}}}
+ if(t===3){if(k===0)st.codes=3;if(k===2)OPTS[3][1][1]()}
  if(t===5)readSvc()}
 function readSvc(){const d=new Date();st.svcT=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
 // ---- the OPTION button: iDrive's own option list for the open screen, as the installed app has it now
-const OPTS=[[['게이지 구성',()=>st.sub={title:'게이지 구성',rows:[1,2,3,4,5,6,7,8,9].map(n=>'게이지 '+n),i:0}],['설정',()=>st.sub={title:'설정',rows:['압력 단위','속도 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'],i:0}]],
- [['속도 단위',()=>st.sub={title:'속도 단위',rows:['km/h','mph'],i:st.kmh?0:1,act:i=>st.kmh=i===0}]],
+const choose=(title,rows,cur,set)=>st.sub={title,rows:rows.map((r,i)=>[r,i===cur?'●':'']),i:Math.max(0,cur),act:i=>set(i),up:st.sub};
+const settings=()=>{const A=st.set,th=(l,a,u)=>['끔'].concat(l.slice(1).map(v=>a(v)));
+ const cl=ALERT_C.map((c,i)=>i?T(c).join(' '):'끔'),pl=ALERT_P.map((b,i)=>i?P(b).join(' '):'끔');
+ st.sub={title:'설정',i:st.sub&&st.sub.title==='설정'?st.sub.i:0,rows:[['압력 단위',PU[A.press]],['속도 단위',SU[A.speed]],['온도 단위',TU[A.temp]],['게이지 스타일','막대'],['경고 방식',['화면 + 알림음','화면만'][A.alert]],
+  ['냉각수 온도 높음 경고',cl[A.cool]],['엔진 오일 온도 높음 경고',cl[A.oilt]],['유압 낮음 경고',pl[A.oilp]],['엔진 종류',['가솔린','디젤 (표준 OBD)'][A.eng]]],
+  act:i=>{const back=()=>settings();[()=>choose('압력 단위',PU,A.press,v=>{A.press=v;back()}),()=>choose('속도 단위',SU,A.speed,v=>{A.speed=v;back()}),()=>choose('온도 단위',TU,A.temp,v=>{A.temp=v;back()}),
+   ()=>choose('게이지 스타일',['막대','원형'],0,v=>back()),()=>choose('경고 방식',['화면 + 알림음','화면만'],A.alert,v=>{A.alert=v;back()}),()=>choose('냉각수 온도 높음 경고',cl,A.cool,v=>{A.cool=v;back()}),
+   ()=>choose('엔진 오일 온도 높음 경고',cl,A.oilt,v=>{A.oilt=v;back()}),()=>choose('유압 낮음 경고',pl,A.oilp,v=>{A.oilp=v;back()}),()=>choose('엔진 종류',['가솔린','디젤 (표준 OBD)'],A.eng,v=>{A.eng=v;back()})][i]();return true}}};
+const gauges=()=>{st.sub={title:'게이지 구성',i:st.sub&&st.sub.title==='게이지 구성'?st.sub.i:0,rows:st.slots.map((g,k)=>['게이지 '+(k+1)+(k===8?' (가운데)':''),SIG[g]]),act:k=>{choose('게이지 '+(k+1),SIG,st.slots[k],v=>{st.slots[k]=v;gauges()});return true}}};
+const carOpt=(title,rows,cur,set)=>choose(title,rows,cur,v=>{set(v);st.sub=null});
+const STRN=['없음','흰색','검정','빨강'],STRV=['','white','black','red'],UNN=['푸른빛 흰색','빨강','차체색','끔'],UNV=['150,190,255','232,18,40','body',''];
+const OPTS=[[['게이지 구성',gauges],['설정',settings]],
+ [['속도 단위',()=>choose('속도 단위',['km/h','mph'],st.set.speed===1?0:1,v=>{st.set.speed=v===0?1:0;st.sub=null})]],
  [['0–100 km/h',()=>{st.lmode=0;st.launch=null}],['100–200 km/h',()=>{st.lmode=1;st.launch=null}]],
- [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:['지우기','취소'],i:1,act:i=>{if(i===0)st.codes=0}}]],[],[]];
+ [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:[['지우기',''],['취소','']],i:1,act:i=>{if(i===0)st.codes=0;st.sub=null}}]],
+ [['차종',()=>carOpt('차종',[...$('model').options].map(o=>o.textContent),$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value})],
+  ['차체 색',()=>carOpt('차체 색',META.paints.map(p=>p.ko+(p.code?' ('+p.code+')':'')),st.paint,v=>$('sw').children[v].click())],
+  ['보닛 줄무늬',()=>carOpt('보닛 줄무늬',STRN,STRV.indexOf(st.stripe),v=>{st.stripe=STRV[v];$('stripe').value=STRV[v]})],
+  ['언더라이트',()=>carOpt('언더라이트',UNN,Math.max(0,UNV.indexOf(st.under)),v=>{st.under=UNV[v];$('under').value=UNV[v]})]],[]];
 function optPanel(){const o=OPTS[st.tab]||[],x=880;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,1280,480);g.fillStyle='#1b1d22';g.fillRect(x,0,400,480);g.fillStyle='#3a3e46';g.fillRect(x,0,1,480);
  text(x+28,30,'옵션',ko(22,true),INK,'left','middle');text(x+372,30,TABS[st.tab],ko(14),DIM,'right','middle');g.fillStyle='#3a3e46';g.fillRect(x+20,56,360,1);
  if(!o.length){text(x+28,96,'이 화면에는 옵션이 없습니다',ko(16),DIM,'left','middle')}
  o.forEach((r,i)=>{const y=70+i*52,on=i===st.opt;if(on){g.fillStyle='#3a0c12';g.fillRect(x+12,y,376,46);g.fillStyle=RED;g.fillRect(x+12,y,4,46)}text(x+32,y+23,r[0],ko(18,on),on?INK:SUB,'left','middle')});
  text(x+28,452,'iDrive 기본 옵션 목록 (차에서는 iDrive가 그립니다)',ko(12),DIM,'left','middle')}
-function subPage(){const u=st.sub;g.fillStyle='#0c0d10';g.fillRect(0,0,1280,480);text(60,40,u.title,ko(24,true),INK,'left','middle');g.fillStyle='#3a3e46';g.fillRect(60,66,1160,1);
- u.rows.forEach((r,i)=>{const y=78+i*42,on=i===u.i;if(on){g.fillStyle='#3a0c12';g.fillRect(60,y,1160,38);g.fillStyle=RED;g.fillRect(60,y,4,38)}text(84,y+19,r,ko(17,on),on?INK:SUB,'left','middle')});
- text(60,462,'이 화면은 iDrive 기본 화면으로 뜹니다(풀스크린 그림은 잠시 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
+function subPage(){const u=st.sub,n=u.rows.length,vis=9,top=Math.max(0,Math.min(n-vis,u.i-4));g.fillStyle='#0c0d10';g.fillRect(0,0,1280,480);text(60,40,u.title,ko(24,true),INK,'left','middle');g.fillStyle='#3a3e46';g.fillRect(60,66,1160,1);
+ for(let k=0;k<vis&&top+k<n;k++){const i=top+k,r=u.rows[i],y=78+k*42,on=i===u.i;if(on){g.fillStyle='#3a0c12';g.fillRect(60,y,1160,38);g.fillStyle=RED;g.fillRect(60,y,4,38)}
+  text(84,y+19,r[0],ko(17,on),on?INK:SUB,'left','middle');if(r[1])text(1196,y+19,r[1],ko(16),r[1]==='●'?RED:on?INK:DIM,'right','middle')}
+ if(n>vis){const h=378*vis/n;g.fillStyle='#3a3e46';g.fillRect(1232,78,4,378);g.fillStyle=SUB;g.fillRect(1232,78+378*top/n,4,h)}
+ text(60,466,'iDrive 기본 화면으로 뜨는 목록입니다(풀스크린 그림은 이 동안 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
+function subPick(i){const u=st.sub;u.i=i;if(u.act){const keep=u.act(i);if(!keep&&st.sub===u)st.sub=null}else st.sub=null}
+function subBack(){const u=st.sub;if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
 function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(st.opt!==null&&st.tab>=0)optPanel();if(st.sub)subPage();requestAnimationFrame(frame)}
 // ---- controls
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
- if(st.sub){const i=Math.floor((y-78)/42);if(i>=0&&i<st.sub.rows.length){if(st.sub.act)st.sub.act(i)}st.sub=null;return}
+ if(st.sub){const u=st.sub,n=u.rows.length,top=Math.max(0,Math.min(n-9,u.i-4)),i=top+Math.floor((y-78)/42);if(y>=78&&i>=0&&i<n&&y<456)subPick(i);else subBack();return}
  if(st.opt!==null){const o=OPTS[st.tab]||[],i=Math.floor((y-70)/52);if(x>880&&i>=0&&i<o.length){st.opt=null;o[i][1]()}else st.opt=null;return}
  if(st.tab<0){const c=Math.floor((x-40)/408),r=Math.floor((y-88)/184);if(c>=0&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel;st.focus=st.tab}return}
  if(x<130){if(y>420){st.sel=st.tab;st.tab=-1;return}const i=Math.floor((y-16)/64);if(i>=0&&i<6){st.tab=i;st.focus=i}return}
@@ -231,7 +263,7 @@ cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-
  if(st.tab===2){if(y<90&&x>1116){st.recs=[0,0,0];st.best=9.99;st.launch=null}else st.launch={t0:st.t}}
  if(st.tab===3&&y>378){if(x>1086)st.codes=0;else if(x<608)st.codes=3}});
 addEventListener('keydown',e=>{const k=e.key,dn=k==='ArrowDown'||k==='ArrowRight',up=k==='ArrowUp'||k==='ArrowLeft',back=k==='Escape'||k==='Backspace';
- if(st.sub){const u=st.sub;if(dn)u.i=(u.i+1)%u.rows.length;if(up)u.i=(u.i+u.rows.length-1)%u.rows.length;if(k==='Enter'){if(u.act)u.act(u.i);st.sub=null}if(back)st.sub=null;return}
+ if(st.sub){const u=st.sub;if(dn)u.i=(u.i+1)%u.rows.length;if(up)u.i=(u.i+u.rows.length-1)%u.rows.length;if(k==='Enter')subPick(u.i);if(back)subBack();return}
  if(st.opt!==null){const o=OPTS[st.tab]||[];if(dn&&o.length)st.opt=(st.opt+1)%o.length;if(up&&o.length)st.opt=(st.opt+o.length-1)%o.length;if(k==='Enter'&&o.length){const f=o[st.opt][1];st.opt=null;f()}if(back||k==='o'||k==='O')st.opt=null;return}
  if(k>='1'&&k<='6'){st.tab=+k-1;st.focus=st.tab;return}
  if(back||k==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}

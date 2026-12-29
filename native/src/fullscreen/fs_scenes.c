@@ -19,7 +19,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -227,7 +227,7 @@ static void scene_service(void) {
     if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); const int e = fs_text(0, 84, 168, 150, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
     if (nx->year) { snprintf(t, sizeof t, nx->km >= 0 ? "또는 %d년 %d월" : "%d년 %d월", (int)nx->year, (int)nx->month); fs_text(1, nx->km >= 0 ? 17 : 30, 168, nx->km >= 0 ? 250 : 160, t, nx->km >= 0 ? SUB : INK, 0, 0); }
   } else fs_text(1, 20, 168, 110, v->state == 1 ? "읽는 중…" : v->state == 3 ? "차가 답하지 않음" : "아직 읽지 않음", v->state == 3 ? RED : DIM, 0, 0);
-  if (v->state == 2 && v->odo_km > 0) { km_text(t, sizeof t, v->odo_km); fs_text(0, 22, 432, 330, t, INK, 2, 2); }
+  if (A.odo_km > 0) { km_text(t, sizeof t, A.odo_km); fs_text(0, 22, 432, 330, t, INK, 2, 2); }
   if (v->when[0]) fs_text(0, 22, 432, 370, v->when, INK, 2, 2);
   for (int i = 0; i < 6; i++) {
     const int x = 462, y = 44 + i * 58, w = 804;

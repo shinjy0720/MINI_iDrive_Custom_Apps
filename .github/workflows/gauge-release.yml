@@ -94,14 +94,22 @@ jobs:
           files: |
             dist/fullscreen/MINI-iDrive-Gauges-KO.zip
 
+      # 12/30 (사용자: "그냥 게이지 레포에 릴리스업해"): 태그에 fullscreen 이 들어 있으면 한글판 zip 자리에 풀스크린 시험판을 올린다(프리릴리스 표시)
+      - name: Full-screen test as the Korean package
+        if: ${{ github.event_name != 'pull_request' && contains(github.event.inputs.tag, 'fullscreen') }}
+        run: cp dist/fullscreen/MINI-iDrive-Gauges-KO.zip dist/MINI-iDrive-Gauges-KO.zip
+
       - name: Publish gauge release
         if: ${{ github.event_name != 'pull_request' && !startsWith(github.event.inputs.tag, 'fstest-') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag }}
           name: iDrive 게이지 ${{ github.event.inputs.tag }}
+          prerelease: ${{ contains(github.event.inputs.tag, 'fullscreen') }}
           body: |
             BMW/MINI NBT Evo iDrive 센터 화면용 게이지(ID6 Apps). 앱의 'iDrive 게이지' 탭이 여기서 받아 설치합니다.
+
+            ※ 태그에 fullscreen 이 들어 있는 판은 **MINI APPS 풀스크린 시험판**입니다(실차 미확인): 시작 화면 + 실시간·변속·런치·고장 코드·타이어·정비를 화면 전체에 직접 그립니다. 문제가 있으면 이전 판(gauge-v0.8.18-beta.miniapps)을 다시 설치하세요. 기록: /dev/shmem/mini-apps-screen.log, mini-most-vehicle.log, mini-car-info.log
 
             - MINI-iDrive-ID6Apps-EN.zip : 원작자 전체(영문, 무변경)
             - MINI-iDrive-Gauges-KO.zip : MINI 한글 커스텀 4종(실시간 게이지·변속 게이지·런치/가속 타이머·엔진 고장 코드) — GP 스타일, 바탕·칸 투명(iDrive 테마 바탕이 비침)

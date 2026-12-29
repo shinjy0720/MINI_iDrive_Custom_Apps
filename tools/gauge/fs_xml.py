@@ -13,6 +13,11 @@ GO = 64010            # +0..5: 실시간·변속·런치·고장 코드·타이�
 HOME_FOCUS = 64020    # +0..5: 시작 화면의 칸에 커서
 TAB_FOCUS = 64030     # +0..5: 왼쪽 탭에 커서, +6: '홈'에 커서
 SVC_READ = 64040      # 정비 '다시 읽기'
+# 타이어 화면의 옵션 목록(차 그림 고르기): 옵션 줄 4개 → 고르는 화면 4개. 고르기 동작 = CAR_PICK + 번호
+CAR_OPT_BTN, CAR_OPT_GO, CAR_STATE, CAR_PICK, CAR_BTN = 64100, 64104, 64110, 64200, 64300
+CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
+CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
+CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
 INNER_FOCUS = 64070   # +0..4: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸)에 커서
 BTN = 64050           # 버튼 부품 번호: 화면마다 같은 번호를 다시 씀(부품 번호는 화면 안에서만 안 겹치면 됨)
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
@@ -56,9 +61,9 @@ def add_fullscreen(root):
             v = el.get(k)
             if v and v.isdigit():
                 used.add(int(v))
-    clash = sorted(i for i in used if 64000 <= i <= 64099)
+    clash = sorted(i for i in used if 64000 <= i <= 64399)
     if clash:
-        raise SystemExit("fs_xml: 64000~64099 번호가 이미 쓰임: %s" % clash[:8])
+        raise SystemExit("fs_xml: 64000~64399 번호가 이미 쓰임: %s" % clash[:8])
 
     tab_models = {m.get("id"): int(m.get("imageId")) for m in models if m.tag == "imageIdModel" and int(m.get("imageId")) in TAB_IMAGES}
     off_model = next(k for k, v in sorted(tab_models.items()) if v == 60020)        # 밑에 깔리는 버튼의 그림(보이지 않음)
@@ -119,6 +124,23 @@ def add_fullscreen(root):
         strip(st, d)
         if sid == SERVICE:
             _button(st.find("components"), BTN + 7, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
+    # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)
+    import json, os
+    paints = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullscreen", "all_paints.json"), encoding="utf-8"))
+    groups = [("차종", [(k, t) for k, t in enumerate(CAR_MODELS)]),
+              ("차체 색", [(10 + k, p["ko"] + (" (%s)" % p["code"] if p.get("code") else "")) for k, p in enumerate(paints)]),
+              ("보닛 줄무늬", [(80 + k, t) for k, t in enumerate(CAR_STRIPES)]),
+              ("언더라이트", [(90 + k, t) for k, t in enumerate(CAR_UNDERS)])]
+    tyres = next(st for st in states if st.get("id") == str(TYRES))
+    oc = ET.Element("optionComponents"); tyres.insert(0, oc)
+    for gi, (title, rows) in enumerate(groups):
+        ET.SubElement(actions, "hmiAction", id=str(CAR_OPT_GO + gi), target=str(CAR_STATE + gi))
+        ET.SubElement(oc, "button", id=str(CAR_OPT_BTN + gi), action=str(CAR_OPT_GO + gi), text=title)
+        stg = ET.SubElement(states, "hmiState", id=str(CAR_STATE + gi), parentId=str(TYRES), text=title)
+        cg = ET.SubElement(stg, "components")
+        for n, text in rows:
+            ET.SubElement(actions, "raAction", id=str(CAR_PICK + n))
+            ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text=text)
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     for k in range(6):
