@@ -5,9 +5,29 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI-Custom-App-Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v45** (2026-12-22) · based on the original ID6 Apps v0.7.20
+- **Current release: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
-## Apps inside (4 gauges + ambient)
+## MINI APPS full screen (gauge-v0.9 and later)
+The four gauges plus a tyre screen and a service screen as **one app** that puts one window over the iDrive picture and **draws the whole
+screen itself** (no 800 kB image-set limit, no image-number limit, no fixed aspect). iDrive still takes the input: turn to choose, press to
+open, OPTION for settings, BACK to leave. Screenshots (made on a PC from the on-car drawing code, example values) are in the Korean README
+and in `docs/fullscreen/`.
+
+- Start screen with six tiles; inside, six tabs on the left and "home". The controller's position is drawn as a white frame.
+- OPTION: iDrive's own option list per screen (the picture steps aside meanwhile). Tyres: pressure unit (bar / psi / kPa), temperature unit
+  (°C / °F), car model, 62 body colours, bonnet stripes, light under the car — saved in `/var/opt/hmi/data/ID5/MINIApps.car`.
+- Service: the car's service intervals and the odometer, **read only**; "read again" after a workshop reset.
+- Safety: the picture is up only while the app's page has the focus, never in reverse gear; it hides itself after 1 s without the plugin's
+  signal. Nothing is written to the car (MOST Get and UDS 22 only).
+- Not yet seen on a car: the window itself, focus / cursor events, the option list, touch, the tyre function numbers and layout, the service
+  interval layout.
+- Logs (in the head unit's RAM, gone when it powers down; the installer's "full-screen logs" button collects them):
+  `/dev/shmem/mini-apps-screen.log`, `mini-most-vehicle.log`, `mini-car-info.log`.
+- Code: `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
+  `tools/fullscreen/`, `tools/gauge/fs_xml.py`. No code or art from other projects' restricted-licence apps was used — facts about the head unit only.
+
+## Apps up to 0.8 (4 gauges + ambient, iDrive widgets)
 - Live gauges (BoostDeck)
 - Shift gauge (ShiftDeck)
 - Launch / acceleration timer (LaunchDeck)
