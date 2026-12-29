@@ -18,8 +18,14 @@ for f in dsi_bind dsi_client most_link most_proto; do "${CC[@]}" -Isrc/most -c s
 for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes ambient:MINIAmbient; do
   "${CXX[@]}" -Isrc/most -c src/plugins/${p%%:*}.cpp -o out/${p##*:}.o
 done
+# 12/30 풀스크린 시험판 객체(out/f)는 스텁을 만들기 전에 컴파일한다 — 시험판만 쓰는 libc 이름(sendto 등)도 스텁에 들어가야 점검을 통과
+FXX=("${CXX[@]}" -Isrc/most -Isrc/fullscreen -DMINIAPPS -DMINIAPPS_FS)
+mkdir -p out/f
+for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes mini_apps:mini_apps; do
+  "${FXX[@]}" -c src/plugins/${p%%:*}.cpp -o out/f/${p##*:}.o
+done
 # stubs: every undefined name, bmw::/C++ runtime into the framework / libstdc++ stubs, the rest into libc
-U=$(llvm-nm-18 -u out/*.o 2>/dev/null || llvm-nm -u out/*.o)
+U=$(llvm-nm-18 -u out/*.o out/f/*.o 2>/dev/null || llvm-nm -u out/*.o out/f/*.o)
 printf '.text\n' > out/stubs/fw.s; printf '.text\n' > out/stubs/c.s; printf '.text\n' > out/stubs/cxx.s
 for s in $(echo "$U" | awk 'NF==2{print $2}' | sort -u); do
   case $s in __aeabi_*|__udivmoddi4|__divmoddi4|__cxa_pure_virtual|__dso_handle) continue;;
@@ -54,11 +60,6 @@ done
 
 # 12/30: 풀스크린 시험판 — 같은 소스를 -DMINIAPPS -DMINIAPPS_FS 로 한 번 더(out/f/). 덱이 자기 값을 mini-apps-screen-qnx 에 넘긴다.
 # 일반 libMINIApps.so 는 그대로(이 스위치가 없으면 넘기는 코드는 빈 함수).
-FXX=("${CXX[@]}" -Isrc/most -Isrc/fullscreen -DMINIAPPS -DMINIAPPS_FS)
-mkdir -p out/f
-for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes mini_apps:mini_apps; do
-  "${FXX[@]}" -c src/plugins/${p%%:*}.cpp -o out/f/${p##*:}.o
-done
 mkdir -p out/fs
 "${LD[@]}" -soname libMINIApps.so -o out/fs/libMINIApps.so \
   out/f/BoostDeck.o out/f/ShiftDeck.o out/f/LaunchDeck.o out/f/EngineCodes.o out/f/mini_apps.o \
