@@ -115,6 +115,12 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
         if 600<area[i]<3200 and side<0.13 and 0.74<cx[i]<0.88:
             ys_,xs_=np.nonzero(lab==i+1)
             if np.ptp(xs_)<4.5*max(1,np.ptp(ys_)): special[i]=PILLAR                                 # fuel filler flap (where the drawing has it)
+    if m=='f60':                                       # Countryman (the user, 12/30, by the numbered picture)
+        for i in range(n):
+            if outside[i+1] or cy[i]>0.13: continue
+            if 0.74<cx[i]<0.762 and cy[i]<0.06: special.pop(i,None)                                  # no. 4: body
+            if 0.775<cx[i]<0.80 and 0.065<cy[i]<0.09: special.pop(i,None)                            # no. 16: not the flap
+            if 0.812<cx[i]<0.842 and 0.075<cy[i]<0.118 and area[i]>300: special[i]=PILLAR             # nos. 18, 24: the fuel filler flap
     # whatever lies inside the cabin's outline and is still unnamed (wipers, cowl, slivers between two lines): dark trim
     gm=np.isin(lab,[i+1 for i in green]+[i+1 for i in special]+([roof+1] if roof is not None else []))
     hull=ndi.binary_fill_holes(ndi.binary_closing(gm,iterations=8))
@@ -134,6 +140,8 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
     tc=[i for i in range(n) if not outside[i+1] and cx[i]>0.895 and 0.23<abs(cy[i]-0.5)<0.40 and area[i]<0.006*H*W]
     tmaxx=max([cx[i] for i in tc if area[i]>=300]) if tc else 0
     tails={i for i in tc if cx[i]>=tmaxx-0.036}           # the rear-most pieces: the lamp itself, not the trim by the rear window
+    if m=='f60':                                          # Countryman: the outer corner pieces (nos. 30, 166) are body (the user, 12/30)
+        for i in [i for i in tails if cx[i]>0.957]: tails.discard(i)
     if m=='f54':                                          # Clubman: only the rear-most pieces are the lamps; the arc by the rear window is trim
         for i in [i for i in tails if cx[i]<tmaxx-0.015]: tails.discard(i); special[i]=PILLAR
     if m in ('f55','f56'):                                # the thin strip by the rear window is trim, not a lamp (the user, 12/30)
@@ -153,7 +161,7 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
         if cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP
         if cx[i]<0.11 and abs(cy[i]-0.5)<0.12 and area[i]<0.02*H*W: c=DARK
         if i in tails: c=TAIL
-        if i in caps: c=rgb if CABIN else roofc                            # mirror caps
+        if i in caps: c=PILLAR                                             # door mirrors: black on every car (the user, 12/30)
         col[i+1]=c
     global LAST
     LAST={'tail':(col[lab]==np.array(TAIL,np.float32)).all(2)&~line, 'head':(col[lab]==np.array(LAMP,np.float32)).all(2)&~line}
