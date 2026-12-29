@@ -81,12 +81,17 @@ def ring(name, segs):
     return first
 
 
-def edge(a, b, cx, cy, n, inset=6, depth=10):
+def edge(a, b, cx, cy, n, inset=6, depth=10, ca=True, cb=True):
+    """n slanted segments along one side of an octagon, set inside it. ca / cb: that end is a corner of the octagon — the
+    segments then stop short of it by what the inner edge loses at a 45-degree corner, so two sides never run into each
+    other (the user, 12/30). An end that only meets the next piece in a straight line keeps the plain gap."""
     (ax, ay), (bx, by) = a, b; L = math.hypot(bx - ax, by - ay); ux, uy = (bx - ax) / L, (by - ay) / L; nx, ny = -uy, ux
     if (cx - ax) * nx + (cy - ay) * ny < 0: nx, ny = -nx, -ny
-    out = []
+    k = (inset + depth) * 0.4142                       # tan(22.5 deg): the inner edge of a 135-degree corner
+    ma = k + 5 if ca else 0; mb = k + 1 if cb else 0    # + the 4 px slant at the start, + a small gap
+    U = L - ma - mb; out = []
     for i in range(n):
-        s0 = L * i / n + 3; s1 = L * (i + 1) / n - 3
+        s0 = ma + U * i / n + 3; s1 = ma + U * (i + 1) / n - 3
         out.append([(ax + ux * s0 + nx * inset, ay + uy * s0 + ny * inset), (ax + ux * s1 + nx * inset, ay + uy * s1 + ny * inset),
                     (ax + ux * (s1 - 4) + nx * (inset + depth), ay + uy * (s1 - 4) + ny * (inset + depth)),
                     (ax + ux * (s0 - 4) + nx * (inset + depth), ay + uy * (s0 - 4) + ny * (inset + depth))])
@@ -183,7 +188,7 @@ mid = lambda a, b: ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
 T_, R_, B_, L_ = mid(O4[0], O4[1]), mid(O4[2], O4[3]), mid(O4[4], O4[5]), mid(O4[6], O4[7]); tyre_counts = []
 for nm, path in (("RING_FL", [L_, O4[7], O4[0], T_]), ("RING_FR", [T_, O4[1], O4[2], R_]), ("RING_RL", [B_, O4[5], O4[6], L_]), ("RING_RR", [R_, O4[3], O4[4], B_])):
     sg = []
-    for a, b in zip(path, path[1:]): sg += edge(a, b, cx, cy, max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 22)), 6, 10)
+    for j, (a, b) in enumerate(zip(path, path[1:])): sg += edge(a, b, cx, cy, max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 22)), 6, 10, ca=j > 0, cb=j < len(path) - 2)   # the path's own ends are mid-side: straight joins
     ring(nm, sg); tyre_counts.append(len(sg))
 seg_pair("SEG_TYRE", 230, 16, 12)
 for x, y, nm in TY[:1]:
