@@ -71,8 +71,8 @@ jobs:
       - name: Build gauge packages
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
-          # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/out/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
-          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/out
+          # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/pack/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
+          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/pack
           python3 tools/gauge/check.py dist/MINI-iDrive-Gauges-KO.zip
           python3 tools/gauge/check.py dist/fullscreen/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist
