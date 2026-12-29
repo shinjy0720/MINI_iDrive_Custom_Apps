@@ -115,6 +115,12 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
         if 600<area[i]<3200 and side<0.13 and 0.74<cx[i]<0.88:
             ys_,xs_=np.nonzero(lab==i+1)
             if np.ptp(xs_)<4.5*max(1,np.ptp(ys_)): special[i]=PILLAR                                 # fuel filler flap (where the drawing has it)
+    if m=='f60':                                       # Countryman, the other side: nos. 202, 213 are body, only the handle itself is black
+        for i in range(n):
+            if not outside[i+1] and cy[i]>0.9 and 0.745<cx[i]<0.775: special.pop(i,None)
+    if m=='f57':                                       # Convertible: the strip inside the door top (no. 33, both sides) is glass
+        for i in inner:
+            if 0.48<cx[i]<0.53 and 0.14<min(cy[i],1-cy[i])<0.175 and area[i]>4000: special[i]=GLASS
     if m=='f60':                                       # Countryman (the user, 12/30, by the numbered picture)
         for i in range(n):
             if outside[i+1] or cy[i]>0.13: continue
