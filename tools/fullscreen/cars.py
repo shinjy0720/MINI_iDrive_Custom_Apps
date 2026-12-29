@@ -164,8 +164,7 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
             c=(SEAT if m=='f57' and 0.40<cx[i]<0.80 else GLASS) if big else PILLAR
         if i==roof or (roof is not None and i==roof2): c=roofc
         if i in special: c=special[i]
-        if cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP
-        if cx[i]<0.11 and abs(cy[i]-0.5)<0.12 and area[i]<0.02*H*W: c=DARK
+        if 0.07<cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP   # the lamp itself; the corner under it and the nose are body (the user, 12/30)
         if i in tails: c=TAIL
         if i in caps: c=PILLAR                                             # door mirrors: black on every car (the user, 12/30)
         col[i+1]=c
