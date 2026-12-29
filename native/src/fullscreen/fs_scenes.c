@@ -18,7 +18,7 @@
 #define SKY 0x6EC8FFu
 #define GOLD 0xFFC83Cu
 
-struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under; };   /* only the body takes a colour */
+struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit; };   /* only the body takes a colour */
 static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
@@ -149,6 +149,14 @@ static void scene_codes(void) {
   }
 }
 
+/* tyre values in the unit chosen in the tyre screen's options. The car gives bar x 10 and degC; limits and colours stay in bar. */
+static const char *const kPressUnit[3] = {"bar", "psi", "kPa"};
+static void press_text(char *t, size_t n, int bar10, int unit) {
+  if (unit == 1) snprintf(t, n, "%d", (bar10 * 145038 + 50000) / 100000);       /* 1 bar = 14.5038 psi */
+  else if (unit == 2) snprintf(t, n, "%d", bar10 * 10);
+  else snprintf(t, n, "%d.%d", bar10 / 10, bar10 % 10);
+}
+static void temp_text(char *t, size_t n, int c, int f) { if (f) snprintf(t, n, "%d°F", (c * 9 + (c < 0 ? -2 : 2)) / 5 + 32); else snprintf(t, n, "%d°C", c); }
 static void scene_tyres(void) {
   const struct fs_tyres *ty = &A.tyres;
   const struct fs_car *car = &A.car;
@@ -156,7 +164,7 @@ static void scene_tyres(void) {
   static const unsigned rings[4] = {S_RING_FL, S_RING_FR, S_RING_RL, S_RING_RR};
   static const int rn[4] = {N_RING_FL, N_RING_FR, N_RING_RL, N_RING_RR};
   static const char *const nm[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
-  const int cx = 600, cy = 236, have = ty->have & 1;
+  const int cx = 600, cy = 236, have = ty->have & 1, pu = car->punit >= 0 && car->punit < 3 ? car->punit : 0, tu = car->tunit ? 1 : 0;
   int low[4], nlow = 0, first = -1, mn = 9999, tsum = 0;
   uint32_t col[4];
   char t[96];
@@ -183,9 +191,10 @@ static void scene_tyres(void) {
   for (int k = 0; k < 4; k++) {
     const int x = cellx[k], y = celly[k], w = 262;
     if (low[k]) { fs_put(S_TYRE_LOW, x, y, 0, 255); fs_text(1, 17, x + 16, y + 16, nm[k], SUB, 0, 0); fs_text(1, 17, x + w - 16, y + 16, "낮음", RED, 2, 0); }
-    if (have) snprintf(t, sizeof t, "%d.%d", ty->press[k] / 10, ty->press[k] % 10); else snprintf(t, sizeof t, "--");
-    { const int e = fs_text(0, 78, x + 16, y + 44, t, INK, 0, 0); fs_text(1, 19, e + 6, y + 118, "bar", SUB, 0, 2); }
-    if (have && (ty->have & 2)) snprintf(t, sizeof t, "%d°C", (int)ty->temp[k] - 40); else snprintf(t, sizeof t, "--°C");
+    if (have) press_text(t, sizeof t, ty->press[k], pu); else snprintf(t, sizeof t, "--");
+    { const int big = pu == 2 ? 62 : 78;   /* kPa is three digits: a smaller size keeps the unit clear of the temperature */
+      const int e = fs_text(0, big, x + 16, y + 44 + (78 - big) * 4 / 5, t, INK, 0, 0); fs_text(1, 19, e + 6, y + 118, kPressUnit[pu], SUB, 0, 2); }
+    if (have && (ty->have & 2)) temp_text(t, sizeof t, (int)ty->temp[k] - 40, tu); else snprintf(t, sizeof t, "--%s", tu ? "°F" : "°C");
     fs_text(0, 24, x + w - 16, y + 120, t, INK, 2, 2);
     bar(S_SEG_TYRE_ON, x + 16, y + 142, 230, 12, have ? clampi(12 * ((int)ty->press[k] - 15) / 20, 0, 12) : 0, col[k], 0);
   }
@@ -196,11 +205,12 @@ static void scene_tyres(void) {
   if (have) {
     const int fr = ((int)ty->press[0] + ty->press[1] - ty->press[2] - ty->press[3]) / 2, l1 = (int)ty->press[0] - ty->press[1], l2 = (int)ty->press[2] - ty->press[3];
     const int afr = fr < 0 ? -fr : fr, a1 = l1 < 0 ? -l1 : l1, a2 = l2 < 0 ? -l2 : l2, lr = a1 > a2 ? a1 : a2;
-    snprintf(t, sizeof t, "%d.%d", mn / 10, mn % 10); fs_text(0, 26, sx + 178, 202, t, mn < 20 ? RED : INK, 2, 2);
-    snprintf(t, sizeof t, "%d.%d", afr / 10, afr % 10); fs_text(0, 26, sx + 178, 258, t, afr > 3 ? AMB : INK, 2, 2);
-    snprintf(t, sizeof t, "%d.%d", lr / 10, lr % 10); fs_text(0, 26, sx + 178, 314, t, lr > 3 ? AMB : INK, 2, 2);
-    if (ty->have & 2) { snprintf(t, sizeof t, "%d°C", tsum / 4); fs_text(0, 26, sx + 178, 370, t, INK, 2, 2); }
+    press_text(t, sizeof t, mn, pu); fs_text(0, 26, sx + 178, 202, t, mn < 20 ? RED : INK, 2, 2);
+    press_text(t, sizeof t, afr, pu); fs_text(0, 26, sx + 178, 258, t, afr > 3 ? AMB : INK, 2, 2);
+    press_text(t, sizeof t, lr, pu); fs_text(0, 26, sx + 178, 314, t, lr > 3 ? AMB : INK, 2, 2);
+    if (ty->have & 2) { temp_text(t, sizeof t, tsum / 4, tu); fs_text(0, 26, sx + 178, 370, t, INK, 2, 2); }
   }
+  fs_text(1, 13, sx + 16, 402, pu == 1 ? "기준 32–41 psi" : pu == 2 ? "기준 220–280 kPa" : "기준 2.2–2.8 bar", SUB, 0, 0);
 }
 
 /* BMW's service item numbers (the numbers are the car's; the wording is ours) */

@@ -14,8 +14,8 @@ HOME_FOCUS = 64020    # +0..5: 시작 화면의 칸에 커서
 TAB_FOCUS = 64030     # +0..5: 왼쪽 탭에 커서, +6: '홈'에 커서
 SVC_READ = 64040      # 정비 '다시 읽기'
 # 타이어 화면의 옵션 목록(차 그림 고르기): 옵션 줄 4개 → 고르는 화면 4개. 고르기 동작 = CAR_PICK + 번호
-CAR_OPT_BTN, CAR_OPT_GO, CAR_STATE, CAR_PICK, CAR_BTN = 64100, 64104, 64110, 64200, 64300
-CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64114, 64108, 64109          # the one settings page the four lines live on
+CAR_OPT_BTN, CAR_OPT_GO, CAR_STATE, CAR_PICK, CAR_BTN = 64100, 64120, 64130, 64200, 64300   # six lines each; picks 0..98
+CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64140, 64141, 64142          # the one settings page the four lines live on
 CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
 CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
 CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
@@ -128,7 +128,8 @@ def add_fullscreen(root):
     # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)
     import json, os
     paints = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullscreen", "all_paints.json"), encoding="utf-8"))
-    groups = [("차종", [(k, t) for k, t in enumerate(CAR_MODELS)]),
+    groups = [("압력 단위", [(94, "bar"), (95, "psi"), (96, "kPa")]), ("온도 단위", [(97, "°C"), (98, "°F")]),   # 12/30 (사용자: bar 로 안 볼 수도 있다)
+              ("차종", [(k, t) for k, t in enumerate(CAR_MODELS)]),
               ("차체 색", [(10 + k, p["ko"] + (" (%s)" % p["code"] if p.get("code") else "")) for k, p in enumerate(paints)]),
               ("보닛 줄무늬", [(80 + k, t) for k, t in enumerate(CAR_STRIPES)]),
               ("언더라이트", [(90 + k, t) for k, t in enumerate(CAR_UNDERS)])]
@@ -138,8 +139,8 @@ def add_fullscreen(root):
     # 값을 고르는 것은 raAction 뿐이라 화면이 바뀌지 않는다(목록에 그대로 있음).
     oc = ET.Element("optionComponents"); tyres.insert(0, oc)
     ET.SubElement(actions, "hmiAction", id=str(CAR_SET_GO), target=str(CAR_SET))
-    ET.SubElement(oc, "button", id=str(CAR_SET_BTN), action=str(CAR_SET_GO), text="차 그림 설정")
-    cs = ET.SubElement(ET.SubElement(states, "hmiState", id=str(CAR_SET), parentId=str(TYRES), text="차 그림 설정"), "components")
+    ET.SubElement(oc, "button", id=str(CAR_SET_BTN), action=str(CAR_SET_GO), text="타이어 설정")
+    cs = ET.SubElement(ET.SubElement(states, "hmiState", id=str(CAR_SET), parentId=str(TYRES), text="타이어 설정"), "components")
     for gi, (title, rows) in enumerate(groups):
         ET.SubElement(actions, "hmiAction", id=str(CAR_OPT_GO + gi), target=str(CAR_STATE + gi))
         ET.SubElement(cs, "button", id=str(CAR_OPT_BTN + gi), action=str(CAR_OPT_GO + gi), text=title)

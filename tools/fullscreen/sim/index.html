@@ -60,7 +60,7 @@ const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
 const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
 const TABS=['실시간','변속','런치','고장 코드','타이어','정비'];
 const $=id=>document.getElementById(id);
-const st={tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,set:{press:1,speed:1,temp:1,style:0,alert:0,cool:4,oilt:9,oilp:2,eng:0},slots:[0,1,8,7,2,3,6,9,10],t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,bestM:[5.82,9.64],recsM:[[6.04,5.82,6.31],[9.92,9.64,10.3]],codes:3};
+const st={tpu:0,ttu:0,tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,set:{press:1,speed:1,temp:1,style:0,alert:0,cool:4,oilt:9,oilp:2,eng:0},slots:[0,1,8,7,2,3,6,9,10],t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,bestM:[5.82,9.64],recsM:[[6.04,5.82,6.31],[9.92,9.64,10.3]],codes:3};
 const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
 function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
 function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
@@ -202,15 +202,15 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
    glow(col[k],4,()=>g.stroke());g.strokeStyle='#3a3e46';g.lineWidth=1;for(let q=-18;q<20;q+=9){g.beginPath();g.moveTo(tx-8,ty+q);g.lineTo(tx+8,ty+q);g.stroke()}});
   put(tinted(m,'body',rgb));if(st.stripe)put(tinted(m,'stripe',STR[st.stripe]));const f=load(m,'fixed'),t=load(m,'top');if(f.complete)put(f);if(t.complete)put(t);
   text(1050,452,document.querySelector('#model option:checked').textContent+' · '+P.ko,ko(13),DIM,'right')}
- [[150,44],[790,44],[150,250],[790,250]].forEach(([x,y],k)=>{const v=st.p[k].toFixed(1),low=col[k]===RED,w=262,h=180;cell(x,y,w,h,18,{fill:low?'#2e0a0f':FILL,line:low?RED:LINE,lw:low?2:1});
-  text(x+16,y+16,names[k],ko(17),SUB);if(low)text(x+w-16,y+16,'낮음',ko(17,true),RED,'right');text(x+16,y+44,v,num(78));text(x+22+tw(v,num(78)),y+118,'bar',ko(19),SUB,'left','alphabetic');
-  text(x+w-16,y+120,temps[k]+'°C',num(24),INK,'right','alphabetic');segbar(x+16,y+142,w-32,16,12,Math.round(12*(st.p[k]-1.5)/2),col[k]);
+ [[150,44],[790,44],[150,250],[790,250]].forEach(([x,y],k)=>{const v=tyP(st.p[k]),low=col[k]===RED,w=262,h=180;cell(x,y,w,h,18,{fill:low?'#2e0a0f':FILL,line:low?RED:LINE,lw:low?2:1});
+  text(x+16,y+16,names[k],ko(17),SUB);if(low)text(x+w-16,y+16,'낮음',ko(17,true),RED,'right');const big=st.tpu===2?62:78;text(x+16,y+44+(78-big)*.8,v,num(big));text(x+22+tw(v,num(big)),y+118,TPU[st.tpu],ko(19),SUB,'left','alphabetic');
+  text(x+w-16,y+120,tyT(temps[k]),num(24),INK,'right','alphabetic');segbar(x+16,y+142,w-32,16,12,Math.round(12*(st.p[k]-1.5)/2),col[k]);
   g.fillStyle='#28784e';g.fillRect(x+16+(w-32)*.35,y+162,(w-32)*.3,3)});
  const sx=1072,lows=names.filter((_,k)=>col[k]===RED),mn=Math.min(...st.p),fr=Math.abs((st.p[0]+st.p[1])/2-(st.p[2]+st.p[3])/2),lr=Math.max(Math.abs(st.p[0]-st.p[1]),Math.abs(st.p[2]-st.p[3]));
  cell(sx,44,194,386,18);text(sx+16,62,'상태',ko(17),SUB);
  if(lows.length){glow(RED,4,()=>{text(sx+16,92,lows.length>1?lows.length+'개 바퀴':lows[0],ko(20,true),RED);text(sx+16,120,'공기압 낮음',ko(20,true),RED)})}else glow(OKC,4,()=>text(sx+16,100,'모두 정상',ko(22,true),OKC));
- [['가장 낮음',mn.toFixed(1),mn<2?RED:INK],['앞뒤 차이',fr.toFixed(1),fr>.3?AMB:INK],['좌우 차이',lr.toFixed(1),lr>.3?AMB:INK],['평균 온도','31°C',INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
- text(sx+16,402,'기준 2.2–2.8 bar',ko(13),SUB);text(150,452,'OPTION  차종 · 차체 색 · 보닛 줄무늬 · 언더라이트',ko(13),DIM)}
+ [['가장 낮음',tyP(mn),mn<2?RED:INK],['앞뒤 차이',tyP(fr),fr>.3?AMB:INK],['좌우 차이',tyP(lr),lr>.3?AMB:INK],['평균 온도',tyT(31),INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
+ text(sx+16,402,['기준 2.2–2.8 bar','기준 32–41 psi','기준 220–280 kPa'][st.tpu],ko(13),SUB);text(150,452,'OPTION  타이어 설정 — 단위 · 차 그림',ko(13),DIM)}
 const SCR=[boost,shift,launch,codes,tyres,service];
 // ---- the controller's cursor inside a screen: the open tab first, then the other tabs, home, then the screen's own buttons (as the car's screen definition orders them)
 const INNER=[[],[0,1,2,3,4].map(i=>[930+i*66,366,60,34]),[[150,40,150,44],[310,40,150,44],[1116,40,150,44]],[[398,378,210,52],[618,378,150,52],[1086,378,180,52]],[],[[462,396,180,40]]];
@@ -235,17 +235,18 @@ const settings=()=>{const A=st.set,th=(l,a,u)=>['끔'].concat(l.slice(1).map(v=>
 const gauges=()=>{st.sub={title:'게이지 구성',i:st.sub&&st.sub.title==='게이지 구성'?st.sub.i:0,rows:st.slots.map((g,k)=>['게이지 '+(k+1)+(k===8?' (가운데)':''),SIG[g]]),act:k=>{choose('게이지 '+(k+1),SIG,st.slots[k],v=>{st.slots[k]=v;gauges()});return true}}};
 // the car picture's options: one page of four lines; picking a value keeps that list open (the mark moves), Back goes up one page at a time
 const carOpt=(title,rows,cur,set)=>choose(title,rows,cur(),v=>{set(v);carOpt(title,rows,cur,set);st.sub.i=v;return true});
-const CARG=()=>[['차종',[...$('model').options].map(o=>o.textContent),()=>$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value}],
+const TPU=['bar','psi','kPa'],TTU=['°C','°F'],tyP=b=>st.tpu===1?String(Math.round(b*14.5038)):st.tpu===2?String(Math.round(b*100)):b.toFixed(1),tyT=c=>st.ttu?Math.round(c*9/5+32)+'°F':c+'°C';
+const CARG=()=>[['압력 단위',TPU,()=>st.tpu,v=>st.tpu=v],['온도 단위',TTU,()=>st.ttu,v=>st.ttu=v],['차종',[...$('model').options].map(o=>o.textContent),()=>$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value}],
  ['차체 색',META.paints.map(p=>p.ko+(p.code?' ('+p.code+')':'')),()=>st.paint,v=>$('sw').children[v].click()],
  ['보닛 줄무늬',STRN,()=>Math.max(0,STRV.indexOf(st.stripe)),v=>{st.stripe=STRV[v];$('stripe').value=STRV[v]}],
  ['언더라이트',UNN,()=>Math.max(0,UNV.indexOf(st.under)),v=>{st.under=UNV[v];$('under').value=UNV[v]}]];
-const carSet=()=>{const G=CARG();st.sub={title:'차 그림 설정',i:st.sub&&st.sub.title==='차 그림 설정'?st.sub.i:st.carRow||0,rows:G.map(r=>[r[0],r[1][r[2]()]]),act:i=>{st.carRow=i;carOpt(...G[i]);return true}}};
+const carSet=()=>{const G=CARG();st.sub={title:'타이어 설정',i:st.sub&&st.sub.title==='타이어 설정'?st.sub.i:st.carRow||0,rows:G.map(r=>[r[0],r[1][r[2]()]]),act:i=>{st.carRow=i;carOpt(...G[i]);return true}}};
 const STRN=['없음','흰색','검정','빨강'],STRV=['','white','black','red'],UNN=['푸른빛 흰색','빨강','차체색','끔'],UNV=['150,190,255','232,18,40','body',''];
 const OPTS=[[['게이지 구성',gauges],['설정',settings]],
  [['속도 단위',()=>choose('속도 단위',['km/h','mph'],st.set.speed===1?0:1,v=>{st.set.speed=v===0?1:0;st.sub=null})]],
  [['0–100 km/h',()=>{st.lmode=0;st.launch=null}],['100–200 km/h',()=>{st.lmode=1;st.launch=null}]],
  [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:[['지우기',''],['취소','']],i:1,act:i=>{if(i===0)st.codes=0;st.sub=null}}]],
- [['차 그림 설정',carSet]],[]];
+ [['타이어 설정',carSet]],[]];
 function optPanel(){const o=OPTS[st.tab]||[],x=880;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,1280,480);g.fillStyle='#1b1d22';g.fillRect(x,0,400,480);g.fillStyle='#3a3e46';g.fillRect(x,0,1,480);
  text(x+28,30,'옵션',ko(22,true),INK,'left','middle');text(x+372,30,TABS[st.tab],ko(14),DIM,'right','middle');g.fillStyle='#3a3e46';g.fillRect(x+20,56,360,1);
  if(!o.length){text(x+28,96,'이 화면에는 옵션이 없습니다',ko(16),DIM,'left','middle')}
@@ -257,7 +258,7 @@ function subPage(){const u=st.sub,n=u.rows.length,vis=9,top=Math.max(0,Math.min(
  if(n>vis){const h=378*vis/n;g.fillStyle='#3a3e46';g.fillRect(1232,78,4,378);g.fillStyle=SUB;g.fillRect(1232,78+378*top/n,4,h)}
  text(60,466,'iDrive 기본 화면으로 뜨는 목록입니다(풀스크린 그림은 이 동안 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
 function subPick(i){const u=st.sub;u.i=i;if(u.act){const keep=u.act(i);if(!keep&&st.sub===u)st.sub=null}else st.sub=null}
-function subBack(){const u=st.sub;if(['차종','차체 색','보닛 줄무늬','언더라이트'].includes(u.title)){carSet();return}if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
+function subBack(){const u=st.sub;if(['압력 단위','온도 단위','차종','차체 색','보닛 줄무늬','언더라이트'].includes(u.title)&&st.tab===4){carSet();return}if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
 function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(st.opt!==null&&st.tab>=0)optPanel();if(st.sub)subPage();requestAnimationFrame(frame)}
 // ---- controls
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;

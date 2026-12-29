@@ -127,7 +127,7 @@ void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its
     else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
 }
 // ---- the car picture of the tyre screen: chosen in that screen's option list, kept in a file, told to the picture
-struct FsCar { int model, paint, stripe, under; } g_car = {0, 0, 0, 0};   // stripe 0 none 1 white 2 black 3 red; under 0 bluish white 1 red 2 body 3 off
+struct FsCar { int model, paint, stripe, under, punit, tunit; } g_car = {0, 0, 0, 0, 0, 0};   // punit 0 bar 1 psi 2 kPa; tunit 0 degC 1 degF;   // stripe 0 none 1 white 2 black 3 red; under 0 bluish white 1 red 2 body 3 off
 void fsCarSend() {
     static const unsigned kStripe[4] = {0, 0xF0F0ECu, 0x16171Au, 0xD61626u};
     const unsigned body = kFsPaints[g_car.paint >= 0 && g_car.paint < FS_PAINT_COUNT ? g_car.paint : 0];
@@ -135,13 +135,17 @@ void fsCarSend() {
     c.magic = FS_MAGIC; c.type = FS_CAR; c.model = static_cast<uint8_t>(g_car.model); c.body = body;
     c.has_stripe = g_car.stripe ? 1 : 0; c.stripe = kStripe[g_car.stripe & 3];
     c.has_under = g_car.under != 3; c.under = g_car.under == 1 ? 0xE81228u : g_car.under == 2 ? body : 0x96BEFFu;
+    c.punit = static_cast<uint8_t>(g_car.punit); c.tunit = static_cast<uint8_t>(g_car.tunit);
     fsRaw(&c, sizeof c);
 }
 void fsCarLoad() {
     FILE* f = fopen(kFsCar, "r");
     if (!f) return;
-    int m = 0, p = 0, s = 0, u = 0;
-    if (fscanf(f, "v1 %d %d %d %d", &m, &p, &s, &u) == 4 && m >= 0 && m < 5 && p >= 0 && p < FS_PAINT_COUNT && s >= 0 && s < 4 && u >= 0 && u < 4) { g_car.model = m; g_car.paint = p; g_car.stripe = s; g_car.under = u; }
+    int m = 0, p = 0, s = 0, u = 0, pu = 0, tu = 0, ver = 0;
+    // "v1 model paint stripe under", from 12/30 "v2 ... pressure-unit temperature-unit" (a v1 file keeps bar and degC)
+    const int got = fscanf(f, "v%d %d %d %d %d %d %d", &ver, &m, &p, &s, &u, &pu, &tu);
+    if (got >= 7 && ver >= 2 && pu >= 0 && pu < 3 && tu >= 0 && tu < 2) { g_car.punit = pu; g_car.tunit = tu; }
+    if (got >= 5 && m >= 0 && m < 5 && p >= 0 && p < FS_PAINT_COUNT && s >= 0 && s < 4 && u >= 0 && u < 4) { g_car.model = m; g_car.paint = p; g_car.stripe = s; g_car.under = u; }
     fclose(f);
 }
 void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 model, 10~ body colour, 80~83 stripes, 90~93 light under the car
@@ -149,8 +153,10 @@ void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 
     else if (n >= 10 && n < 10 + FS_PAINT_COUNT) g_car.paint = n - 10;
     else if (n >= 80 && n < 84) g_car.stripe = n - 80;
     else if (n >= 90 && n < 94) g_car.under = n - 90;
+    else if (n >= 94 && n < 97) g_car.punit = n - 94;        // bar, psi, kPa
+    else if (n >= 97 && n < 99) g_car.tunit = n - 97;        // degC, degF
     FILE* f = fopen(kFsCar, "w");
-    if (f) { fprintf(f, "v1 %d %d %d %d\n", g_car.model, g_car.paint, g_car.stripe, g_car.under); fclose(f); }
+    if (f) { fprintf(f, "v2 %d %d %d %d %d %d\n", g_car.model, g_car.paint, g_car.stripe, g_car.under, g_car.punit, g_car.tunit); fclose(f); }
     fsCarSend();
 }
 }
@@ -207,7 +213,7 @@ class MiniApps : public bmw::PluginApp {
 #define CP10(b) CP(b); CP(b + 1); CP(b + 2); CP(b + 3); CP(b + 4); CP(b + 5); CP(b + 6); CP(b + 7); CP(b + 8); CP(b + 9)
         CP(0); CP(1); CP(2); CP(3); CP(4);                                        // model
         CP10(10); CP10(20); CP10(30); CP10(40); CP10(50); CP10(60); CP(70); CP(71);   // 62 body colours
-        CP(80); CP(81); CP(82); CP(83); CP(90); CP(91); CP(92); CP(93);           // stripes, light under the car
+        CP(80); CP(81); CP(82); CP(83); CP(90); CP(91); CP(92); CP(93); CP(94); CP(95); CP(96); CP(97); CP(98);           // stripes, light under the car
 #undef CP10
 #undef CP
 #define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)

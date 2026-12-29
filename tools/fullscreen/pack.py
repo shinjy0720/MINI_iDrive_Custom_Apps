@@ -164,7 +164,7 @@ for x, y, nm in TY:
 s.cell(1072, 44, 194, 386, 18); s.text(1088, 62, "상태", ko(17), SUB)
 for i, a in enumerate(["가장 낮음", "앞뒤 차이", "좌우 차이", "평균 온도"]):
     y = 170 + i * 56; s.d.line(s.P(1088, y - 8, 1250, y - 8), fill=(44, 47, 54), width=S); s.text(1088, y, a, ko(14), SUB)
-s.text(1088, 402, "기준 2.2–2.8 bar", ko(13), SUB); s.text(150, 452, "OPTION  단위 · 기준 공기압 · 차 모양", ko(13), DIM); add_bg("BG_TYRES", s)
+s.text(150, 452, "OPTION  타이어 설정 — 단위 · 차 그림", ko(13), DIM); add_bg("BG_TYRES", s)   # the reference line is drawn live: it follows the unit
 # ------------------------------------------------------------------ 5 정비 (read only)
 s = gp.Scr(5); s.cell(150, 44, 300, 386, 18); s.text(168, 60, "다음 정비", ko(17), SUB)
 s.d.line(s.P(168, 292, 432, 292), fill=(44, 47, 54), width=S); s.text(168, 306, "주행 거리", ko(14), DIM); s.text(168, 346, "읽은 시각", ko(14), DIM)

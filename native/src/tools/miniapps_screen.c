@@ -255,7 +255,7 @@ int main(int argc, char **argv) {
       case FS_CODES: TAKE(struct fs_codes, A.codes) break;
       case FS_TYRES: TAKE(struct fs_tyres, A.tyres) break;
       case FS_SERVICE: TAKE(struct fs_service, A.svc) break;
-      case FS_CAR: if ((size_t)n >= sizeof(struct fs_carmsg)) { struct fs_carmsg c; memcpy(&c, m.raw, sizeof c); A.car.model = c.model < 5 ? c.model : 0; A.car.body = c.body; A.car.stripe = c.stripe; A.car.under = c.under; A.car.has_stripe = c.has_stripe; A.car.has_under = c.has_under; dirty = 1; } break;
+      case FS_CAR: if ((size_t)n >= sizeof(struct fs_carmsg)) { struct fs_carmsg c; memcpy(&c, m.raw, sizeof c); A.car.model = c.model < 5 ? c.model : 0; A.car.body = c.body; A.car.stripe = c.stripe; A.car.under = c.under; A.car.has_stripe = c.has_stripe; A.car.has_under = c.has_under; A.car.punit = c.punit < 3 ? c.punit : 0; A.car.tunit = c.tunit ? 1 : 0; dirty = 1; } break;
       case FS_ODO: if ((size_t)n >= sizeof(struct fs_odo)) { struct fs_odo o; memcpy(&o, m.raw, sizeof o); A.odo_km = o.km; dirty = 1; } break;
       default: break;
       }
