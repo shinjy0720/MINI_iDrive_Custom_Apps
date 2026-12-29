@@ -1,0 +1,200 @@
+from PIL import Image, ImageFilter
+import numpy as np, json, os
+HERE=os.path.dirname(os.path.abspath(__file__))
+from scipy import ndimage as ndi
+src=np.array(Image.open(os.path.join(HERE,'art','mini_topviews.png')).convert('L'))
+bands={'f56':(128,296),'f55':(322,490),'f57':(516,686),'f54':(712,880),'f60':(904,1098)}
+K=4
+PAINTS=json.load(open(os.path.join(HERE,'art','hud_colors.json')))
+def half(m):
+    """the upper half of the car (the clean side), front to the left, x4; mirrored below to make the whole car"""
+    y0,y1=bands[m]; a=src[y0:y1,170:700]; dark=a<140
+    cnt=dark.sum(1); ground=np.where(cnt>0.55*dark.shape[1])[0]; ground=ground[ground>0.7*len(cnt)].min()
+    xs=np.nonzero(dark[:ground-2].any(0))[0]; x0,x1=xs.min(),xs.max()
+    span=np.array([ (np.ptp(np.nonzero(r[x0:x1+1])[0]) if r[x0:x1+1].any() else 0) for r in dark])
+    top=np.where(span>0.5*(x1-x0))[0].min()            # the body's upper edge (the mirror stands above it)
+    axis=(top+ground)/2.0
+    ytop=max(0,np.nonzero(dark.any(1))[0].min()-2)
+    h=a[ytop:int(round(axis))+1, max(0,x0-4):x1+5]
+    return np.array(Image.fromarray(h).resize((h.shape[1]*K,h.shape[0]*K),Image.LANCZOS))
+def whole(m):
+    h=half(m); g=np.vstack([h,h[::-1][1:]]); return g
+def shade(c,f): return tuple(int(max(0,min(255,v*f))) for v in c)
+ROOFS={'black':(20,21,24),'white':(236,236,232),'silver':(176,180,186),'red':(214,22,38)}
+STRIPES={'white':(240,240,236),'black':(22,23,26),'silver':(176,180,186),'red':(214,22,38)}
+INTERIOR=True
+_TPL=None
+def interior_template():
+    global _TPL
+    if _TPL is None:
+        global LAST
+        keep=LAST if 'LAST' in globals() else None
+        paint('f57',(34,34,37)); f=LAST['flat']; g=LAST['green']
+        seat=(np.abs(f-np.array((52,48,46),np.float32)).sum(2)<2)
+        f=f.copy(); f[seat]=(96,88,80)            # seats a little lighter, to read through the glass
+        _TPL=(f,g)
+        if keep is not None: LAST=keep
+    return _TPL
+def paint(m,rgb,roof=None,stripe=None):
+    g=whole(m); H,W=g.shape; line=g<150
+    # no emblem: the bonnet's badge area cleared
+    bx0,bx1,by0,by1=int(W*0.028),int(W*0.068),int(H*0.455),int(H*0.545); line[by0:by1,bx0:bx1]=False
+    lab,n=ndi.label(~line)
+    outside=np.zeros(n+1,bool); outside[np.unique(np.concatenate([lab[0],lab[-1],lab[:,0],lab[:,-1]]))]=True; outside[0]=False
+    sil=ndi.binary_fill_holes(~outside[lab] | line) & ~ndi.binary_dilation(outside[lab],iterations=1) | (line & ~outside[lab])
+    sil=ndi.binary_fill_holes(~outside[lab])
+    lum=0.3*rgb[0]+0.59*rgb[1]+0.11*rgb[2]
+    roofc=(236,236,232) if lum<70 else (20,21,24)
+    if roof=='body': roofc=tuple(rgb)
+    elif roof: roofc=ROOFS[roof]
+    GLASS=(50,62,78); LAMP=(244,242,226); TAIL=(255,36,48); DARK=(18,19,22); SEAT=(52,48,46)
+    out=np.zeros((H,W,3),np.float32); out[:]=rgb
+    idx=np.arange(1,n+1); area=ndi.sum(np.ones_like(lab),lab,idx); com=ndi.center_of_mass(np.ones_like(lab),lab,idx)
+    cx=np.array([c[1]/W for c in com]); cy=np.array([c[0]/H for c in com])
+    PILLAR=(16,17,20)
+    out_d=ndi.binary_dilation(outside[lab],iterations=14)
+    edge=np.zeros(n+1,bool); edge[np.unique(lab[out_d])]=True            # regions at the car's outline: body
+    inner=[i for i in range(n) if not outside[i+1] and not edge[i+1]]
+    def touching(mask,it=14):
+        t=np.zeros(n+1,bool); t[np.unique(lab[ndi.binary_dilation(mask,iterations=it)])]=True; return t
+    roofz=[i for i in inner if 0.48<cx[i]<0.78 and abs(cy[i]-0.5)<0.08]
+    roof=max(roofz,key=lambda i:area[i]) if roofz and m!='f57' else None
+    wsz=[i for i in inner if 0.27<cx[i]<0.42 and abs(cy[i]-0.5)<0.1]
+    ws=max(wsz,key=lambda i:area[i]) if wsz else None
+    green=set()
+    if roof is not None:
+        t=touching(lab==roof+1); green|={i for i in inner if t[i+1] and i!=roof}
+        ry,rx=np.nonzero(lab==roof+1); bx0,bx1,by0,by1=rx.min()/W,rx.max()/W,ry.min()/H,ry.max()/H
+        green|={i for i in inner if i!=roof and bx0<cx[i]<bx1 and by0<cy[i]<by1}
+    if ws is not None:
+        t=touching(lab==ws+1); green|={i for i in inner if t[i+1] and cx[i]<0.45 and i!=roof}; green.add(ws)
+    if m=='f57': green|={i for i in inner if 0.27<cx[i]<0.90 and 0.16<cy[i]<0.84}
+    special={}
+    if roof is not None:
+        ctr=sorted([i for i in inner if i!=roof and cx[i]>cx[roof]+0.12 and abs(cy[i]-0.5)<0.03 and area[i]>0.005*H*W],key=lambda i:cx[i])
+        for i in ctr: green.discard(i)
+        if ctr: special[ctr[0]]=PILLAR                 # the roof spoiler: black
+        if len(ctr)>1: special[ctr[1]]=GLASS           # the rear window
+    elif m=='f57':
+        st=[i for i in inner if cx[i]>0.82 and abs(cy[i]-0.5)<0.03 and area[i]>0.02*H*W]
+        if st: special[max(st,key=lambda i:area[i])]=PILLAR   # the folded soft top
+    for i in range(n):
+        if outside[i+1]: continue
+        side=min(cy[i],1-cy[i])
+        if area[i]<700 and side<0.095 and 0.45<cx[i]<0.78: special[i]=PILLAR                       # door handles
+        if 600<area[i]<3200 and side<0.11 and 0.79<cx[i]<0.86:
+            if cy[i]<0.5: special[i]=PILLAR                                                          # fuel filler flap (the car's right side)
+            else: line=line&~ndi.binary_dilation(lab==i+1,iterations=7)                             # its mirror twin: not there
+    cabin=sorted(green)
+    tc=[i for i in range(n) if not outside[i+1] and cx[i]>0.895 and 0.23<abs(cy[i]-0.5)<0.40 and area[i]<0.006*H*W]
+    tmaxx=max([cx[i] for i in tc if area[i]>=300]) if tc else 0
+    tails={i for i in tc if cx[i]>=tmaxx-0.036}           # the rear-most pieces: the lamp itself, not the trim by the rear window
+    col=np.zeros((n+1,3),np.float32); col[:]=rgb
+    for i in range(n):
+        if outside[i+1]: continue
+        c=rgb
+        if i in green:
+            big=area[i]>0.006*H*W
+            c=(SEAT if m=='f57' and 0.40<cx[i]<0.80 else GLASS) if big else PILLAR
+        if i==roof: c=roofc
+        if i in special: c=special[i]
+        if cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP
+        if cx[i]<0.11 and abs(cy[i]-0.5)<0.12 and area[i]<0.02*H*W: c=DARK
+        if i in tails: c=TAIL
+        if cy[i]<0.09 and 0.25<cx[i]<0.5 and area[i]<0.02*H*W: c=roofc      # mirror caps
+        if cy[i]>0.91 and 0.25<cx[i]<0.5 and area[i]<0.02*H*W: c=roofc
+        col[i+1]=c
+    global LAST
+    LAST={'tail':(col[lab]==np.array(TAIL,np.float32)).all(2)&~line, 'head':(col[lab]==np.array(LAMP,np.float32)).all(2)&~line}
+    out=col[lab]
+    glassm=(col[lab]==np.array(GLASS,np.float32)).all(2)&~line
+    greenm=np.isin(lab,[i+1 for i in green])
+    if m!='f57' and INTERIOR and roof is not None:
+        tpl,tg=interior_template()
+        ty,tx=np.nonzero(tg); ty0,ty1=ty.min(),ty.max(); TH,TW=tg.shape
+        gy,gx=np.nonzero(greenm); ry,rx=np.nonzero(lab==roof+1)
+        # template: front seats begin .. rear seats end  ->  this car: roof front .. roof rear; across: cabin width to cabin width
+        ax=(0.86-0.42)*TW/float(rx.max()-rx.min()); bx=0.42*TW-ax*rx.min()
+        ay=(ty1-ty0)/float(gy.max()-gy.min()); by=ty0-ay*gy.min()
+        yy_,xx_=np.nonzero(glassm)
+        sx=np.clip((ax*xx_+bx).astype(int),0,TW-1); sy=np.clip((ay*yy_+by).astype(int),0,TH-1)
+        inside=tpl[sy,sx]
+        tint=np.array((70,96,122),np.float32)
+        out[yy_,xx_]=inside*0.78+tint*0.22
+        # a soft reflection across the glass
+        refl=np.clip(1-np.abs(((xx_*0.8+yy_)%(W*0.22))/(W*0.22)-0.5)*5,0,1)*0.10
+        out[yy_,xx_]=out[yy_,xx_]*(1-refl[:,None])+255*refl[:,None]
+    LAST.update(flat=out.copy(),green=greenm)
+    tmk=LAST['tail']; ring=ndi.binary_dilation(tmk,iterations=9)&~tmk&~outside[lab]
+    out[ring]=PILLAR                                   # the tail lamps' surround: black
+    LAST['tailring']=ring
+    if stripe:
+        ws=[i for i in cabin if cx[i]<0.42]
+        wx=np.nonzero((lab==max(ws,key=lambda i:area[i])+1).any(0))[0].min() if ws else int(W*0.27)
+        yy_,xx_=np.mgrid[0:H,0:W]
+        band=(np.abs(np.abs(yy_-H/2.0)-H*0.085)<H*0.034)&(xx_>W*0.012)&(xx_<wx+int(W*0.02))
+        bodym=(np.abs(out-np.array(rgb,np.float32)).sum(2)<2)&~outside[lab]
+        bodym=ndi.binary_closing(bodym|(line&ndi.binary_dilation(bodym,iterations=2)),iterations=3)
+        out[band&bodym]=STRIPES[stripe]
+    # lines take a darker tone of what they border (nearest region colour)
+    near=ndi.distance_transform_edt(line|outside[lab],return_distances=False,return_indices=True)
+    base=out[near[0],near[1]]
+    out=np.where(line[...,None],base*0.42,out)
+    # soft body shading: lighter along the centre line, darker to the sides
+    yy=np.abs(np.linspace(-1,1,H))[:,None]; sh=1.10-0.30*yy**2.2
+    xx=np.linspace(0,1,W)[None,:]; sh=sh*(1.0+0.06*np.cos(xx*np.pi))
+    out=np.clip(out*sh[...,None],0,255)
+    rgba=np.dstack([out,np.where(sil,255,0)]).astype(np.uint8)
+    im=Image.fromarray(rgba,'RGBA')
+    a=im.split()[3].filter(ImageFilter.GaussianBlur(1.2)); im.putalpha(a)
+    return im
+def upright(im,px_per_src=None,length=None):
+    im=im.rotate(-90,expand=True,resample=Image.BICUBIC)      # front (left) -> up
+    return im
+if __name__=='__main__':
+    for m in bands:
+        g=whole(m); print(m,g.shape)
+    cols=15; cw,ch=150,330
+    rows=list(PAINTS)
+    sheet=Image.new('RGB',(cols*cw+90,len(rows)*ch+20),(10,11,13))
+    from PIL import ImageDraw, ImageFont
+    d=ImageDraw.Draw(sheet); f=ImageFont.truetype('/tmp/ci/wv/fonts/Pretendard-Bold.otf',13); f2=ImageFont.truetype('/tmp/ci/wv/fonts/Pretendard-ExtraBold.otf',18)
+    for r,m in enumerate(rows):
+        d.text((10,r*ch+150),m.upper(),font=f2,fill=(255,255,255))
+        for c,p in enumerate(PAINTS[m]['paints']):
+            im=upright(paint(m,tuple(p['rgb']))); s=250/ (1432.0) ; im=im.resize((int(im.width*s),int(im.height*s)),Image.LANCZOS)
+            x=90+c*cw+(cw-im.width)//2; y=r*ch+6+(296-im.height)//2
+            sheet.paste(im,(x,y),im); d.text((90+c*cw+cw//2,r*ch+314),p['ko'],font=f,fill=(176,181,189),anchor='mm')
+    sheet.save('cars_sheet.png'); print(sheet.size)
+
+def lit(m,rgb,roof=None,stripe=None,under=(150,190,255)):
+    """the painted car with headlamps glowing, tail lamps lit red and a soft light under the car; front to the left, padded"""
+    car=paint(m,rgb,roof=roof,stripe=stripe); W,H=car.size; P=150
+    cv=Image.new('RGBA',(W+2*P,H+2*P),(0,0,0,0))
+    a=Image.new('L',cv.size,0); a.paste(car.split()[3],(P,P))
+    def layer(mask,col,gain):
+        m_=mask.point(lambda v:int(min(255,v*gain))); l=Image.new('RGBA',cv.size,col+(0,)); l.putalpha(m_); return l
+    # light under the car: the outline spread out, strongest right at the body
+    u1=a.filter(ImageFilter.GaussianBlur(46)); u2=a.filter(ImageFilter.GaussianBlur(16))
+    cv=Image.alpha_composite(cv,layer(u1,under,0.75)); cv=Image.alpha_composite(cv,layer(u2,under,0.55))
+    under_=cv; cv=Image.new('RGBA',cv.size,(0,0,0,0)); cv.paste(car,(P,P),car)
+    from PIL import ImageDraw
+    def blobs(pts,col,r,blur,gain,stretch=1.0):
+        g=Image.new('L',cv.size,0); d=ImageDraw.Draw(g)
+        for x,y in pts: d.ellipse((P+x-r*stretch,P+y-r,P+x+r*stretch,P+y+r),fill=255)
+        return layer(g.filter(ImageFilter.GaussianBlur(blur)),col,gain)
+    def from_mask(mk,col,blur,gain,grow=0):
+        g=Image.new('L',cv.size,0); mm=Image.fromarray((mk*255).astype(np.uint8))
+        if grow: mm=mm.filter(ImageFilter.MaxFilter(grow))
+        g.paste(mm,(P,P)); return layer(g.filter(ImageFilter.GaussianBlur(blur)),col,gain)
+    hm,tm=LAST['head'],LAST['tail']
+    # the light comes out of the lamps themselves: wide soft halo, tighter glow, bright core
+    cv=Image.alpha_composite(cv,from_mask(hm,(255,248,215),30,1.15,7))
+    cv=Image.alpha_composite(cv,from_mask(hm,(255,252,232),10,1.1,3))
+    cv=Image.alpha_composite(cv,from_mask(hm,(255,255,255),3,0.85))
+    cv=Image.alpha_composite(cv,from_mask(tm,(255,24,36),34,2.0,9))
+    cv=Image.alpha_composite(cv,from_mask(tm,(255,40,52),12,1.8,5))
+    cv=Image.alpha_composite(cv,from_mask(tm,(255,150,150),3,0.9))
+    rg=Image.new('L',cv.size,0); rg.paste(Image.fromarray((LAST['tailring']*235).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)),(P,P))
+    blk=Image.new('RGBA',cv.size,(12,13,15,0)); blk.putalpha(rg); cv=Image.alpha_composite(cv,blk)   # the black surround stays visible over the glow
+    return under_,cv
