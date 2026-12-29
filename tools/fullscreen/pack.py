@@ -145,6 +145,37 @@ s.cell(1072, 44, 194, 386, 18); s.text(1088, 62, "상태", ko(17), SUB)
 for i, a in enumerate(["가장 낮음", "앞뒤 차이", "좌우 차이", "평균 온도"]):
     y = 170 + i * 56; s.d.line(s.P(1088, y - 8, 1250, y - 8), fill=(44, 47, 54), width=S); s.text(1088, y, a, ko(14), SUB)
 s.text(1088, 402, "기준 2.2–2.8 bar", ko(13), SUB); s.text(150, 452, "OPTION  단위 · 기준 공기압 · 차 모양", ko(13), DIM); add_bg("BG_TYRES", s)
+# ------------------------------------------------------------------ 5 정비 (read only)
+s = gp.Scr(5); s.cell(150, 44, 300, 386, 18); s.text(168, 60, "다음 정비", ko(17), SUB)
+s.d.line(s.P(168, 292, 432, 292), fill=(44, 47, 54), width=S); s.text(168, 306, "주행 거리", ko(14), DIM); s.text(168, 346, "읽은 시각", ko(14), DIM)
+s.text(168, 396, "정비 후 리셋은 서비스센터에서", ko(12), DIM)
+for i in range(6): s.cell(462, 44 + i * 58, 804, 50, 12, tab=False)
+s.button(462, 396, 180, 40, "다시 읽기", on=True); s.text(660, 416, "계기판·엔진·DSC에서 읽은 값입니다 (읽기 전용)", ko(13), DIM, "lm"); add_bg("BG_SERVICE", s)
+l = Lay(); l.cell(100, 100, 804, 50, 12, fill=(42, 28, 8, 255), outline=AMB + (255,), wd=2, tab=False, hl=False); add_rgba("SVC_SOON", l, rel=(100, 100))
+seg_pair("SEG_SVC", 200, 14, 10)
+# ------------------------------------------------------------------ the start screen: six tiles
+s = gp.Scr(-1); s.poly([(40, 26), (58, 26), (46, 58), (28, 58)], fill=RED); s.poly([(64, 26), (74, 26), (62, 58), (52, 58)], fill=(120, 10, 24))
+s.text(92, 42, "MINI APPS", num(30), INK, "lm"); s.text(1240, 42, "돌려서 고르고 눌러서 엽니다", ko(14), DIM, "rm")
+for i in range(6): s.cell(40 + (i % 3) * 408, 88 + (i // 3) * 184, 384, 164, 20, fill=(22, 24, 28), tab=False)
+add_bg("BG_HOME", s)
+l = Lay(); l.cell(100, 100, 384, 164, 20, fill=(52, 10, 16, 255), outline=RED + (255,), wd=2, hl=False); l.text(100 + 384 - 22, 100 + 164 - 26, "열기 ▶", ko(14, True), RED, "rm"); add_rgba("TILE_ON", l, rel=(100, 100))
+
+
+def icon(k):
+    l = Lay("L"); d = l.d; P = l.P; X, Y = 200, 200; w = 4 * S
+    if k == 0: d.arc(P(X - 30, Y - 22, X + 30, Y + 38), 153, 387, fill=255, width=w); d.line(P(X, Y + 8, X + 17, Y - 12), fill=255, width=w); d.ellipse(P(X - 5, Y + 3, X + 5, Y + 13), fill=255)
+    if k == 1:
+        for i in range(5): h = 10 + i * 9; d.rectangle(P(X - 32 + i * 14, Y + 30 - h, X - 23 + i * 14, Y + 30), fill=255)
+    if k == 2: d.ellipse(P(X - 26, Y - 20, X + 26, Y + 32), outline=255, width=w); d.line(P(X, Y + 6, X, Y - 10), fill=255, width=w); d.line(P(X, Y + 6, X + 11, Y + 12), fill=255, width=w); d.line(P(X - 7, Y - 28, X + 7, Y - 28), fill=255, width=w); d.line(P(X, Y - 28, X, Y - 20), fill=255, width=w)
+    if k == 3: d.polygon(P(X, Y - 26, X + 31, Y + 28, X - 31, Y + 28), outline=255, width=w); d.line(P(X, Y - 6, X, Y + 10), fill=255, width=w); d.ellipse(P(X - 3, Y + 16, X + 3, Y + 22), fill=255)
+    if k == 4:
+        d.rounded_rectangle(P(X - 15, Y - 32, X + 15, Y + 32), radius=9 * S, outline=255, width=w)
+        for q in range(-20, 21, 10): d.line(P(X - 9, Y + q, X + 9, Y + q), fill=255, width=2 * S)
+    if k == 5: d.arc(P(X - 27, Y - 27, X - 1, Y - 1), 18, 252, fill=255, width=w); d.line(P(X - 6, Y - 6, X + 26, Y + 26), fill=255, width=w); d.ellipse(P(X + 22, Y + 22, X + 30, Y + 30), fill=255)
+    add_mask("ICON_%d" % k, l, False, rel=(200, 200))
+
+
+for k in range(6): icon(k)
 mid = lambda a, b: ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
 T_, R_, B_, L_ = mid(O4[0], O4[1]), mid(O4[2], O4[3]), mid(O4[4], O4[5]), mid(O4[6], O4[7]); tyre_counts = []
 for nm, path in (("RING_FL", [L_, O4[7], O4[0], T_]), ("RING_FR", [T_, O4[1], O4[2], R_]), ("RING_RL", [B_, O4[5], O4[6], L_]), ("RING_RR", [R_, O4[3], O4[4], B_])):

@@ -1,4 +1,4 @@
-/* The five screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어), drawn from what the plugin last sent.
+/* The start screen and the six screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어 · 정비), drawn from what the plugin last sent.
  * The same numbers as tools/fullscreen/pack.py (which draws the fixed parts) and the simulator (tools/fullscreen/sim). */
 #include <stdio.h>
 #include "fs_draw.h"
@@ -19,7 +19,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_car car; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -191,12 +191,78 @@ static void scene_tyres(void) {
   }
 }
 
-static void fs_render(int tab) {
+/* BMW's service item numbers (the numbers are the car's; the wording is ours) */
+static const char *svc_name(unsigned id) {
+  switch (id) {
+  case 0x01: return "엔진 오일"; case 0x02: return "앞 브레이크 패드"; case 0x03: return "브레이크액"; case 0x06: return "뒤 브레이크 패드";
+  case 0x07: return "매연 필터"; case 0x0A: return "점화 플러그"; case 0x0D: return "요소수"; case 0x11: return "차량 점검"; case 0x64: return "차량 점검";
+  case 0x20: return "법정 검사"; case 0x21: return "배출가스 검사"; case 0x23: return "변속기 오일"; case 0x05: return "서비스 패키지";
+  }
+  return "기타 항목";
+}
+static void km_text(char *t, size_t n, int km) { if (km >= 1000) snprintf(t, n, "%d,%03d km", km / 1000, km % 1000); else snprintf(t, n, "%d km", km); }
+static const struct fs_svcitem *svc_next(void) {   /* the item that comes due first: flagged ones, then the least left */
+  const struct fs_service *v = &A.svc; const struct fs_svcitem *b = 0;
+  for (int i = 0; i < v->count && i < 8; i++) if (!b || v->it[i].soon > b->soon || (v->it[i].soon == b->soon && v->it[i].frac < b->frac)) b = &v->it[i];
+  return b;
+}
+static void scene_service(void) {
+  const struct fs_service *v = &A.svc; char t[96];
+  fs_bg(S_BG_SERVICE);
+  const struct fs_svcitem *nx = v->state == 2 ? svc_next() : 0;
+  if (nx) {
+    fs_text(1, 30, 168, 96, svc_name(nx->id), nx->soon ? AMB : INK, 0, 0);
+    if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); const int e = fs_text(0, 84, 168, 150, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
+    if (nx->year) { snprintf(t, sizeof t, nx->km >= 0 ? "또는 %d년 %d월" : "%d년 %d월", (int)nx->year, (int)nx->month); fs_text(1, nx->km >= 0 ? 17 : 30, 168, nx->km >= 0 ? 250 : 160, t, nx->km >= 0 ? SUB : INK, 0, 0); }
+  } else fs_text(1, 20, 168, 110, v->state == 1 ? "읽는 중…" : v->state == 3 ? "차가 답하지 않음" : "아직 읽지 않음", v->state == 3 ? RED : DIM, 0, 0);
+  if (v->state == 2 && v->odo_km > 0) { km_text(t, sizeof t, v->odo_km); fs_text(0, 22, 432, 330, t, INK, 2, 2); }
+  if (v->when[0]) fs_text(0, 22, 432, 370, v->when, INK, 2, 2);
+  for (int i = 0; i < 6; i++) {
+    const int x = 462, y = 44 + i * 58, w = 804;
+    if (v->state != 2 || i >= v->count) { fs_text(1, 18, x + w / 2, y + 25, "—", 0x3C4048u, 1, 1); continue; }
+    const struct fs_svcitem *it = &v->it[i]; const uint32_t c = it->soon ? AMB : OKC;
+    if (it->soon) fs_put(S_SVC_SOON, x, y, 0, 255);
+    fs_dot((x + 22) * 16, (y + 25) * 16, 6 * 16, c); fs_text(1, 18, x + 42, y + 25, svc_name(it->id), INK, 0, 1);
+    bar(S_SEG_SVC_ON, x + 270, y + 18, 200, 10, clampi(it->frac, 0, 10), c, 0);
+    if (it->km >= 0) { km_text(t, sizeof t, it->km); fs_text(0, 22, x + 620, y + 25, t, INK, 2, 1); } else fs_text(0, 22, x + 620, y + 25, "–", DIM, 2, 1);
+    if (it->year) { snprintf(t, sizeof t, "%d년 %d월", (int)it->year, (int)it->month); fs_text(1, 16, x + w - 18, y + 25, t, SUB, 2, 1); } else fs_text(1, 16, x + w - 18, y + 25, "—", DIM, 2, 1);
+  }
+}
+
+/* the start screen: six tiles, each with its picture, name and one live line */
+static void scene_home(int sel) {
+  static const char *nm[6] = {"실시간", "변속", "런치", "고장 코드", "타이어", "정비"};
+  static const char *wheel[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
+  char t[96];
+  fs_bg(S_BG_HOME);
+  for (int i = 0; i < 6; i++) {
+    const int x = 40 + (i % 3) * 408, y = 88 + (i / 3) * 184, on = i == sel; uint32_t c = SUB;
+    if (on) fs_put(S_TILE_ON, x, y, 0, 255);
+    fs_put(S_ICON_0 + i, x + 62, y + 78, on ? INK : SUB, 255);
+    fs_text(1, 26, x + 128, y + 46, nm[i], on ? INK : 0xD8DBE0u, 0, 1);
+    t[0] = 0;
+    switch (i) {
+    case 0: if (A.boost.magic && (A.boost.c[0].flags & 1)) snprintf(t, sizeof t, "%s %s", A.boost.c[0].val, A.boost.c[0].unit); break;
+    case 1: if (A.shift.magic) snprintf(t, sizeof t, "기어 %s · 알림 %d", A.shift.gear[0] ? A.shift.gear : "--", (int)A.shift.limit); break;
+    case 2: if (A.launch.magic && A.launch.best_ms > 0) snprintf(t, sizeof t, "최고 %d.%02d 초", (int)A.launch.best_ms / 1000, (int)A.launch.best_ms % 1000 / 10); break;
+    case 3: if (A.codes.magic) { if (A.codes.count) { snprintf(t, sizeof t, "%d건 저장됨", (int)A.codes.count); c = RED; } else { snprintf(t, sizeof t, "없음"); c = OKC; } } break;
+    case 4: if (A.tyres.magic && (A.tyres.have & 1)) { int n = 0, f = -1; for (int k = 0; k < 4; k++) if (A.tyres.press[k] < 20) { n++; if (f < 0) f = k; }
+        if (n > 1) { snprintf(t, sizeof t, "%d개 바퀴 낮음", n); c = RED; } else if (n) { snprintf(t, sizeof t, "%s 낮음", wheel[f]); c = RED; } else { snprintf(t, sizeof t, "모두 정상"); c = OKC; } } break;
+    default: if (A.svc.magic && A.svc.state == 2) { const struct fs_svcitem *nx = svc_next(); if (nx) { char k[24]; if (nx->km >= 0) { km_text(k, sizeof k, nx->km); snprintf(t, sizeof t, "%s %s", svc_name(nx->id), k); } else snprintf(t, sizeof t, "%s %d년 %d월", svc_name(nx->id), (int)nx->year, (int)nx->month); c = nx->soon ? AMB : SUB; } } break;
+    }
+    fs_text(1, 17, x + 128, y + 92, t[0] ? t : "—", t[0] ? c : DIM, 0, 1);
+  }
+}
+
+static void fs_render(int tab, int sel) {
   switch (tab) {
+  case FS_TAB_HOME: scene_home(sel); break;
+  case FS_TAB_SERVICE: scene_service(); break;
   case FS_TAB_BOOST: scene_boost(); break;
   case FS_TAB_SHIFT: scene_shift(); break;
   case FS_TAB_LAUNCH: scene_launch(); break;
   case FS_TAB_CODES: scene_codes(); break;
-  default: scene_tyres(); break;
+  case FS_TAB_TYRES: scene_tyres(); break;
+  default: scene_home(sel); break;
   }
 }

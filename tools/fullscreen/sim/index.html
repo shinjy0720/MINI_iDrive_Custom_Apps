@@ -78,11 +78,10 @@ function button(x,y,w,h,t,on,f){cell(x,y,w,h,10,{fill:on?'#340a10':'#1b1d21',lin
 function rpmCols(n,sf){const o=[];for(let i=0;i<n;i++){const f=i/(n-1);o.push(f<.42?SKY:f<.7?BLUE:f<sf?AMB:RED)}return o}
 function bg(){g.fillStyle='#07080a';g.fillRect(0,0,1280,480);const r=g.createRadialGradient(640,240,40,640,240,760);r.addColorStop(0,'#17181c');r.addColorStop(1,'#07080a');g.fillStyle=r;g.fillRect(0,0,1280,480);
  g.strokeStyle='#0d0e11';g.lineWidth=2;g.beginPath();for(let i=-480;i<1280;i+=12){g.moveTo(i,480);g.lineTo(i+480,0)}g.stroke();
- glow(RED,8,()=>poly([[0,410],[52,410],[0,462]],RED));poly([[0,470],[60,410],[78,410],[8,480],[0,480]],'#780a18');
  if(st.tab<0)return;
  TABS.forEach((t,i)=>{const y=16+i*64,on=i===st.tab;cell(14,y,112,54,12,{fill:on?'#340a10':'#191b1f',line:on?RED:LINE,lw:on?2:1,tab:on});if(on){g.fillStyle=RED;g.fillRect(14,y+4,4,50)}
   text(70,y+27,t,ko(16,on),on?INK:SUB,'center','middle')});
- text(100,440,'◀ 홈',ko(14,true),SUB,'center','middle')}
+ text(70,440,'◀ 홈',ko(14,true),SUB,'center','middle')}
 // ---- the start screen: six tiles, each with a small picture and one live line
 function icon(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyle=c;g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();
  if(k===0){g.arc(0,8,30,Math.PI*.85,Math.PI*2.15);g.stroke();g.beginPath();g.moveTo(0,8);g.lineTo(17,-12);g.stroke();g.beginPath();g.arc(0,8,5,0,7);g.fill()}
