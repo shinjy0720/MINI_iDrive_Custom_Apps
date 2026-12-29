@@ -154,7 +154,7 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
   const roof=st.roof==='auto'?(lum<70?ROOFS.white:ROOFS.black):st.roof==='body'?rgb:ROOFS[st.roof];
   const cw=M.wid/2,ch=M.len/2,top=cy-ch/2+4,dx=cx-cw/2-M.pad/2,dy=top-M.pad/2,dw=M.w/2,dh=M.h/2,put=c=>c&&g.drawImage(c,dx,dy,dw,dh);
   if(st.under){const u=st.under==='body'?rgb:st.under==='status'?(col.includes(RED)?[232,18,40]:[64,214,128]):st.under.split(',').map(Number);put(tinted(m,'under',u))}
-  [[-1,.19,0],[1,.19,1],[-1,.8,2],[1,.8,3]].forEach(([sx,fy,k])=>{const tx=cx+sx*((M.bw||M.wid)/4-9),ty=top+ch*fy;g.fillStyle='#0a0b0d';g.strokeStyle=col[k];g.lineWidth=3;g.beginPath();g.roundRect(tx-12,ty-27,24,54,7);g.fill();
+  [[-1,.19,0],[1,.19,1],[-1,.8,2],[1,.8,3]].forEach(([sx,fy,k])=>{const tx=cx+sx*((M.bw||M.wid)/4-1),ty=top+ch*fy;g.fillStyle='#0a0b0d';g.strokeStyle=col[k];g.lineWidth=3;g.beginPath();g.roundRect(tx-12,ty-27,24,54,7);g.fill();
    glow(col[k],4,()=>g.stroke());g.strokeStyle='#3a3e46';g.lineWidth=1;for(let q=-18;q<20;q+=9){g.beginPath();g.moveTo(tx-8,ty+q);g.lineTo(tx+8,ty+q);g.stroke()}});
   put(tinted(m,'body',rgb));put(tinted(m,'roof',roof));put(tinted(m,'spoiler',st.spoiler==='body'?rgb:st.spoiler==='roof'?roof:[16,17,20]));if(st.stripe)put(tinted(m,'stripe',STR[st.stripe]));const f=load(m,'fixed'),t=load(m,'top');if(f.complete)put(f);if(t.complete)put(t);
   text(1050,452,document.querySelector('#model option:checked').textContent+' · '+P.ko,ko(13),DIM,'right')}
