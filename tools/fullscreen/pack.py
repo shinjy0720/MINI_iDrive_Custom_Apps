@@ -159,21 +159,20 @@ for q in range(-18, 20, 9): l.d.line(l.P(92, 100 + q, 108, 100 + q), fill=(58, 6
 add_rgba("WHEEL", l, rel=(100, 100))
 l = Lay("L"); l.d.rounded_rectangle(l.P(100 - 12, 100 - 27, 100 + 12, 100 + 27), radius=7 * S, outline=255, width=3 * S); add_mask("WHEEL_RIM", l, True, rel=(100, 100))
 # the car layers (1x: 300 px for the 3-door's length); drawn at (x - pad, y - pad)
-KC = 300 / 1416.0; PADC = 150; carmeta = {}
+KC = 300 / 1400.0; PADC = 150; carmeta = {}
 for m in cars.bands:
     hi, lo, R0 = (200, 200, 200), (100, 100, 100), (90, 90, 90)
     A = np.asarray(cars.paint(m, hi, roof=R0)).astype(np.float32); B = np.asarray(cars.paint(m, lo, roof=R0)).astype(np.float32); alpha = A[..., 3]
     bs = (A[..., 0] - B[..., 0]) / 100.0
-    rs = (np.asarray(cars.paint(m, lo, roof=(190, 190, 190))).astype(np.float32)[..., 0] - B[..., 0]) / 100.0
     ss = (np.asarray(cars.paint(m, lo, roof=R0, stripe=(220, 220, 220))).astype(np.float32)[..., 0] - np.asarray(cars.paint(m, lo, roof=R0, stripe=(120, 120, 120))).astype(np.float32)[..., 0]) / 100.0
-    fixed = B[..., :3] - 100 * bs[..., None] - 90 * rs[..., None]; fcov = np.clip(1 - np.clip((bs + rs) * 4, 0, 1), 0, 1) * alpha / 255.0
+    fixed = B[..., :3] - 100 * bs[..., None]; fcov = np.clip(1 - np.clip(bs * 4, 0, 1), 0, 1) * alpha / 255.0     # only the body takes colour; the cabin is fixed
     under, top = cars.lit(m, lo, roof=R0, under=(255, 255, 255), glow_only=True)
     Wc, Hc = A.shape[1], A.shape[0]
 
     def fit(im):
         c = Image.new(im.mode, (Wc + 2 * PADC, Hc + 2 * PADC), 0); c.paste(im, (PADC, PADC)); c = cars.upright(c)
         return c.resize((round(c.width * KC), round(c.height * KC)), Image.LANCZOS)
-    for nm, sh in (("BODY", bs), ("ROOF", rs), ("STRIPE", ss)):
+    for nm, sh in (("BODY", bs), ("STRIPE", ss)):
         ga = fit(Image.fromarray(np.dstack([np.clip(sh / 1.2 * 255, 0, 255), np.clip(sh * 4, 0, 1) * alpha]).astype(np.uint8), "LA"))
         add("CAR_%s_%s" % (m.upper(), nm), K_SHADE, 0, 0, np.ascontiguousarray(np.asarray(ga)))
     fx = np.asarray(fit(Image.fromarray(np.dstack([np.clip(fixed, 0, 255), fcov * 255]).astype(np.uint8), "RGBA")))
@@ -182,7 +181,7 @@ for m in cars.bands:
     add("CAR_%s_TOP" % m.upper(), K_RGBA, 0, 0, np.ascontiguousarray(tp[..., [2, 1, 0, 3]]))
     un = cars.upright(under); un = np.asarray(un.resize((round(un.width * KC), round(un.height * KC)), Image.LANCZOS))
     add("CAR_%s_UNDER" % m.upper(), K_MASK, 0, 0, np.ascontiguousarray(un[..., 3]))
-    carmeta[m] = (round(PADC * KC), round(Wc * KC), round(Hc * KC))          # pad, length, width
+    carmeta[m] = (round(PADC * KC), round(Wc * KC), round(Hc * KC), round(Hc * (cars.BODY[m][1] - cars.BODY[m][0]) * KC))   # pad, length, width with mirrors, body width
 # ------------------------------------------------------------------ fonts
 def charset():
     t = "".join(chr(c) for c in range(32, 127)) + "°×−–·★●…—"
@@ -218,7 +217,7 @@ with open(os.path.join(SRC, "fullscreen", "fs_assets.h"), "w", encoding="utf-8")
         if not re.search(r"_\d+[NF]$", n) or n.endswith("_0N"): f.write("  S_%s = %d,\n" % (re.sub(r"_0N$", "", n), i))
     f.write("  S_COUNT = %d\n};\n" % len(names))
     f.write("enum { N_RING_BOOST = 52, N_RING_LAUNCH = 28, N_RING_FL = %d, N_RING_FR = %d, N_RING_RL = %d, N_RING_RR = %d };\n" % tuple(tyre_counts))
-    f.write("static const struct { const char *id; int pad, len, wid, body; } kCars[] = {\n")
-    for m, (p, ln, wd) in carmeta.items(): f.write('  {"%s", %d, %d, %d, S_CAR_%s_BODY},\n' % (m, p, ln, wd, m.upper()))
+    f.write("/* a car's pictures follow its BODY: +1 stripe, +2 fixed parts and cabin, +3 lamps, +4 light under the car */\nstatic const struct { const char *id; int pad, len, wid, bw, body; } kCars[] = {\n")
+    for m, (p, ln, wd, bw) in carmeta.items(): f.write('  {"%s", %d, %d, %d, %d, S_CAR_%s_BODY},\n' % (m, p, ln, wd, bw, m.upper()))
     f.write("};\n#endif\n")
 print(len(sprites), "pictures,", len(fonts), "fonts,", os.path.getsize(os.path.join(OUT, "fs_pack.bin")), "bytes")

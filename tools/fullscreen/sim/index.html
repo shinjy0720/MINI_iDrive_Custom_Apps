@@ -36,8 +36,6 @@ input[type=range]{flex:1;accent-color:#e81228}
 <div class="panel">
  <div class="card"><h2>차 모양 (타이어 화면)</h2>
   <label>차종<select id="model"><option value="f56">3도어 (F56)</option><option value="f55">5도어 (F55)</option><option value="f57">컨버터블 (F57)</option><option value="f54">클럽맨 (F54)</option><option value="f60">컨트리맨 (F60)</option></select></label>
-  <label hidden>지붕<select id="roof"><option value="auto">자동</option><option value="black">검정</option><option value="white">흰색</option><option value="silver">실버</option><option value="red">빨강</option><option value="body">차체색</option></select></label>
-  <label hidden>스포일러<select id="spoiler"><option value="black">검정</option><option value="body">차체색</option><option value="roof">지붕색</option></select></label>
   <label>보닛 줄무늬<select id="stripe"><option value="">없음</option><option value="white">흰색</option><option value="black">검정</option><option value="red">빨강</option></select></label>
   <label>언더라이트<select id="under"><option value="150,190,255">푸른빛 흰색</option><option value="232,18,40">빨강</option><option value="body">차체색</option><option value="status">공기압 상태 색</option><option value="">끔</option></select></label>
  </div>
@@ -62,7 +60,7 @@ const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
 const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
 const TABS=['실시간','변속','런치','고장 코드','타이어'];
 const $=id=>document.getElementById(id);
-const st={tab:4,t:0,model:'f56',paint:0,roof:'auto',spoiler:'black',stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
+const st={tab:4,t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
 const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
 function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
 function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
@@ -151,12 +149,11 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
  const T=mid(O[0],O[1]),Rm=mid(O[2],O[3]),Bm=mid(O[4],O[5]),Lm=mid(O[6],O[7]);
  [[1,[T,O[1],O[2],Rm]],[3,[Rm,O[3],O[4],Bm]],[2,[Bm,O[5],O[6],Lm]],[0,[Lm,O[7],O[0],T]]].forEach(([k,p])=>{for(let i=0;i+1<p.length;i++){const a=p[i],b=p[i+1];edgeSegs(a,b,cx,cy,Array(Math.max(2,Math.floor(Math.hypot(b[0]-a[0],b[1]-a[1])/22))).fill(col[k]),6,10)}});
  if(META){const m=st.model,M=META.cars[m],P=META.paints[st.paint],rgb=P.rgb,lum=.3*rgb[0]+.59*rgb[1]+.11*rgb[2];
-  const roof=st.roof==='auto'?(lum<70?ROOFS.white:ROOFS.black):st.roof==='body'?rgb:ROOFS[st.roof];
   const cw=M.wid/2,ch=M.len/2,top=cy-ch/2+4,dx=cx-cw/2-M.pad/2,dy=top-M.pad/2,dw=M.w/2,dh=M.h/2,put=c=>c&&g.drawImage(c,dx,dy,dw,dh);
   if(st.under){const u=st.under==='body'?rgb:st.under==='status'?(col.includes(RED)?[232,18,40]:[64,214,128]):st.under.split(',').map(Number);put(tinted(m,'under',u))}
   [[-1,.19,0],[1,.19,1],[-1,.8,2],[1,.8,3]].forEach(([sx,fy,k])=>{const tx=cx+sx*((M.bw||M.wid)/4-1),ty=top+ch*fy;g.fillStyle='#0a0b0d';g.strokeStyle=col[k];g.lineWidth=3;g.beginPath();g.roundRect(tx-12,ty-27,24,54,7);g.fill();
    glow(col[k],4,()=>g.stroke());g.strokeStyle='#3a3e46';g.lineWidth=1;for(let q=-18;q<20;q+=9){g.beginPath();g.moveTo(tx-8,ty+q);g.lineTo(tx+8,ty+q);g.stroke()}});
-  put(tinted(m,'body',rgb));put(tinted(m,'roof',roof));put(tinted(m,'spoiler',st.spoiler==='body'?rgb:st.spoiler==='roof'?roof:[16,17,20]));if(st.stripe)put(tinted(m,'stripe',STR[st.stripe]));const f=load(m,'fixed'),t=load(m,'top');if(f.complete)put(f);if(t.complete)put(t);
+  put(tinted(m,'body',rgb));if(st.stripe)put(tinted(m,'stripe',STR[st.stripe]));const f=load(m,'fixed'),t=load(m,'top');if(f.complete)put(f);if(t.complete)put(t);
   text(1050,452,document.querySelector('#model option:checked').textContent+' · '+P.ko,ko(13),DIM,'right')}
  [[150,44],[790,44],[150,250],[790,250]].forEach(([x,y],k)=>{const v=st.p[k].toFixed(1),low=col[k]===RED,w=262,h=180;cell(x,y,w,h,18,{fill:low?'#2e0a0f':FILL,line:low?RED:LINE,lw:low?2:1});
   text(x+16,y+16,names[k],ko(17),SUB);if(low)text(x+w-16,y+16,'낮음',ko(17,true),RED,'right');text(x+16,y+44,v,num(78));text(x+22+tw(v,num(78)),y+118,'bar',ko(19),SUB,'left','alphabetic');
@@ -176,7 +173,7 @@ cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-
  if(st.tab===2){if(y<90&&x>1116){st.recs=[0,0,0];st.best=9.99;st.launch=null}else st.launch={t0:st.t}}
  if(st.tab===3&&y>378){if(x>1086)st.codes=0;else if(x<608)st.codes=3}});
 addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5')st.tab=+e.key-1;if(e.key==='ArrowDown')st.tab=(st.tab+1)%5;if(e.key==='ArrowUp')st.tab=(st.tab+4)%5});
-for(const k of['model','roof','spoiler','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
+for(const k of['model','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
 [0,1,2,3].forEach(i=>$('p'+i).oninput=e=>{st.p[i]=+e.target.value;st.tab=4});
 $('go').onclick=()=>{st.tab=2;st.launch={t0:st.t}};$('lim').onchange=e=>{st.lim=+e.target.value;st.tab=1};$('rd').onclick=()=>{st.tab=3;st.codes=3};
 fetch('assets/cars.json').then(r=>r.json()).then(j=>{META=j;const sw=$('sw');j.paints.forEach((p,i)=>{const b=document.createElement('button');b.style.background=`rgb(${p.rgb})`;b.title=p.ko+(p.code?' ('+p.code+')':'');

@@ -18,7 +18,7 @@
 #define SKY 0x6EC8FFu
 #define GOLD 0xFFC83Cu
 
-struct fs_car { int model; uint32_t body, roof, stripe, under; int has_stripe, has_under, roof_auto; };
+struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under; };   /* only the body takes a colour */
 static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_car car; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
@@ -156,19 +156,17 @@ static void scene_tyres(void) {
     tsum += (int)ty->temp[k] - 40;
     for (int i = 0; i < rn[k]; i++) ring(rings[k], i, have, col[k]);
   }
-  { /* the car: light under it, wheels, body / roof / stripes in the chosen colours, fixed parts, lamps */
+  { /* the car: light under it, wheels (clear of the body: they are what this screen is about), body and stripes in the chosen colours, cabin, lamps */
     const int m = car->model >= 0 && car->model < 5 ? car->model : 0, base = kCars[m].body;
     const int cw = kCars[m].wid, ch = kCars[m].len, top = cy - ch / 2 + 4, dx = cx - cw / 2 - kCars[m].pad, dy = top - kCars[m].pad;
-    const unsigned lum = ((car->body >> 16 & 255) * 30 + (car->body >> 8 & 255) * 59 + (car->body & 255) * 11) / 100;
-    const uint32_t roof = car->roof_auto ? (lum < 70 ? 0xECECE8u : 0x141518u) : car->roof;
-    if (car->has_under) fs_put(base + 5, dx, dy, car->under, 255);
+    if (car->has_under) fs_put(base + 4, dx, dy, car->under, 255);
     for (int k = 0; k < 4; k++) {
-      const int tx = cx + ((k & 1) ? 1 : -1) * (cw / 2 - 9), tyy = top + ch * (k < 2 ? 19 : 80) / 100;
+      const int tx = cx + ((k & 1) ? 1 : -1) * (kCars[m].bw / 2 - 1), tyy = top + ch * (k < 2 ? 19 : 80) / 100;
       fs_put(S_WHEEL, tx, tyy, 0, 255); fs_put(S_WHEEL_RIM, tx, tyy, col[k], 255);
     }
-    fs_put(base, dx, dy, car->body, 255); fs_put(base + 1, dx, dy, roof, 255);
-    if (car->has_stripe) fs_put(base + 2, dx, dy, car->stripe, 255);
-    fs_put(base + 3, dx, dy, 0, 255); fs_put(base + 4, dx, dy, 0, 255);
+    fs_put(base, dx, dy, car->body, 255);
+    if (car->has_stripe) fs_put(base + 1, dx, dy, car->stripe, 255);
+    fs_put(base + 2, dx, dy, 0, 255); fs_put(base + 3, dx, dy, 0, 255);
   }
   for (int k = 0; k < 4; k++) {
     const int x = cellx[k], y = celly[k], w = 262;

@@ -22,7 +22,8 @@ for m in cars.bands:
         g=np.clip(shade/G*255,0,255)
         return Image.fromarray(np.dstack([g,g,g,cov*255]).astype(np.uint8),'RGBA')
     fcov=np.clip(1-np.clip((bshade+rshade+pshade)*4,0,1),0,1)*alpha/255.0
-    layers={'body':tint(bshade),'roof':tint(rshade),'stripe':tint(sshade),'spoiler':tint(pshade),
+    layers={'body':tint(bshade),'stripe':tint(sshade),     # only the body takes colour: no roof or spoiler layer
+            
             'fixed':Image.fromarray(np.dstack([np.clip(fixed,0,255),fcov*255]).astype(np.uint8),'RGBA')}
     under,top=cars.lit(m,lo,roof=R0,under=(255,255,255),glow_only=True)
     W,H=A.shape[1],A.shape[0]
