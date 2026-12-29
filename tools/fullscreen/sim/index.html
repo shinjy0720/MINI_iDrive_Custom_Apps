@@ -233,16 +233,19 @@ const settings=()=>{const A=st.set,th=(l,a,u)=>['끔'].concat(l.slice(1).map(v=>
    ()=>choose('게이지 스타일',['막대','원형'],0,v=>back()),()=>choose('경고 방식',['화면 + 알림음','화면만'],A.alert,v=>{A.alert=v;back()}),()=>choose('냉각수 온도 높음 경고',cl,A.cool,v=>{A.cool=v;back()}),
    ()=>choose('엔진 오일 온도 높음 경고',cl,A.oilt,v=>{A.oilt=v;back()}),()=>choose('유압 낮음 경고',pl,A.oilp,v=>{A.oilp=v;back()}),()=>choose('엔진 종류',['가솔린','디젤 (표준 OBD)'],A.eng,v=>{A.eng=v;back()})][i]();return true}}};
 const gauges=()=>{st.sub={title:'게이지 구성',i:st.sub&&st.sub.title==='게이지 구성'?st.sub.i:0,rows:st.slots.map((g,k)=>['게이지 '+(k+1)+(k===8?' (가운데)':''),SIG[g]]),act:k=>{choose('게이지 '+(k+1),SIG,st.slots[k],v=>{st.slots[k]=v;gauges()});return true}}};
-const carOpt=(title,rows,cur,set)=>choose(title,rows,cur,v=>{set(v);st.sub=null});
+// the car picture's options: one page of four lines; picking a value keeps that list open (the mark moves), Back goes up one page at a time
+const carOpt=(title,rows,cur,set)=>choose(title,rows,cur(),v=>{set(v);carOpt(title,rows,cur,set);st.sub.i=v;return true});
+const CARG=()=>[['차종',[...$('model').options].map(o=>o.textContent),()=>$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value}],
+ ['차체 색',META.paints.map(p=>p.ko+(p.code?' ('+p.code+')':'')),()=>st.paint,v=>$('sw').children[v].click()],
+ ['보닛 줄무늬',STRN,()=>Math.max(0,STRV.indexOf(st.stripe)),v=>{st.stripe=STRV[v];$('stripe').value=STRV[v]}],
+ ['언더라이트',UNN,()=>Math.max(0,UNV.indexOf(st.under)),v=>{st.under=UNV[v];$('under').value=UNV[v]}]];
+const carSet=()=>{const G=CARG();st.sub={title:'차 그림 설정',i:st.sub&&st.sub.title==='차 그림 설정'?st.sub.i:st.carRow||0,rows:G.map(r=>[r[0],r[1][r[2]()]]),act:i=>{st.carRow=i;carOpt(...G[i]);return true}}};
 const STRN=['없음','흰색','검정','빨강'],STRV=['','white','black','red'],UNN=['푸른빛 흰색','빨강','차체색','끔'],UNV=['150,190,255','232,18,40','body',''];
 const OPTS=[[['게이지 구성',gauges],['설정',settings]],
  [['속도 단위',()=>choose('속도 단위',['km/h','mph'],st.set.speed===1?0:1,v=>{st.set.speed=v===0?1:0;st.sub=null})]],
  [['0–100 km/h',()=>{st.lmode=0;st.launch=null}],['100–200 km/h',()=>{st.lmode=1;st.launch=null}]],
  [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:[['지우기',''],['취소','']],i:1,act:i=>{if(i===0)st.codes=0;st.sub=null}}]],
- [['차종',()=>carOpt('차종',[...$('model').options].map(o=>o.textContent),$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value})],
-  ['차체 색',()=>carOpt('차체 색',META.paints.map(p=>p.ko+(p.code?' ('+p.code+')':'')),st.paint,v=>$('sw').children[v].click())],
-  ['보닛 줄무늬',()=>carOpt('보닛 줄무늬',STRN,STRV.indexOf(st.stripe),v=>{st.stripe=STRV[v];$('stripe').value=STRV[v]})],
-  ['언더라이트',()=>carOpt('언더라이트',UNN,Math.max(0,UNV.indexOf(st.under)),v=>{st.under=UNV[v];$('under').value=UNV[v]})]],[]];
+ [['차 그림 설정',carSet]],[]];
 function optPanel(){const o=OPTS[st.tab]||[],x=880;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,1280,480);g.fillStyle='#1b1d22';g.fillRect(x,0,400,480);g.fillStyle='#3a3e46';g.fillRect(x,0,1,480);
  text(x+28,30,'옵션',ko(22,true),INK,'left','middle');text(x+372,30,TABS[st.tab],ko(14),DIM,'right','middle');g.fillStyle='#3a3e46';g.fillRect(x+20,56,360,1);
  if(!o.length){text(x+28,96,'이 화면에는 옵션이 없습니다',ko(16),DIM,'left','middle')}
@@ -254,7 +257,7 @@ function subPage(){const u=st.sub,n=u.rows.length,vis=9,top=Math.max(0,Math.min(
  if(n>vis){const h=378*vis/n;g.fillStyle='#3a3e46';g.fillRect(1232,78,4,378);g.fillStyle=SUB;g.fillRect(1232,78+378*top/n,4,h)}
  text(60,466,'iDrive 기본 화면으로 뜨는 목록입니다(풀스크린 그림은 이 동안 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
 function subPick(i){const u=st.sub;u.i=i;if(u.act){const keep=u.act(i);if(!keep&&st.sub===u)st.sub=null}else st.sub=null}
-function subBack(){const u=st.sub;if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
+function subBack(){const u=st.sub;if(['차종','차체 색','보닛 줄무늬','언더라이트'].includes(u.title)){carSet();return}if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
 function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(st.opt!==null&&st.tab>=0)optPanel();if(st.sub)subPage();requestAnimationFrame(frame)}
 // ---- controls
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
