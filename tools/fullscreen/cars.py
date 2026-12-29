@@ -2,14 +2,14 @@ from PIL import Image, ImageFilter
 import numpy as np, json, os
 HERE=os.path.dirname(os.path.abspath(__file__))
 from scipy import ndimage as ndi
-src=np.array(Image.open(os.path.join(HERE,'art','mini_topviews_v2.png')).convert('L'))
-bands={'f56':(262,596),'f55':(654,986),'f57':(1044,1376),'f54':(1432,1767),'f60':(1826,2198)}   # the finer drawing (the user, 12/30)
+src=np.array(Image.open(os.path.join(HERE,'art','mini_topviews_v3.png')).convert('L'))
+bands={'f56':(266,604),'f55':(663,1000),'f57':(1058,1395),'f54':(1451,1791),'f60':(1852,2228)}   # the finer drawing (the user, 12/30)
 K=2
 PAINTS=json.load(open(os.path.join(HERE,'art','hud_colors.json')))
 BODY={}
 def whole(m):
     """the car as drawn (both sides, nothing mirrored - the user, 12/30), front to the left, x2; the body's axis on the middle row"""
-    y0,y1=bands[m]; a=src[y0:y1,300:1500]; dark=a<140
+    y0,y1=bands[m]; a=src[y0:y1,300:1530]; dark=a<140
     xs=np.nonzero(dark.any(0))[0]; x0,x1=xs.min(),xs.max()
     span=np.array([ (np.ptp(np.nonzero(r[x0:x1+1])[0]) if r[x0:x1+1].any() else 0) for r in dark])
     body=np.where(span>0.5*(x1-x0))[0]; top,bot=body.min(),body.max()      # the body's edges (the mirrors stand outside them)
@@ -24,6 +24,7 @@ def shade(c,f): return tuple(int(max(0,min(255,v*f))) for v in c)
 ROOFS={'black':(20,21,24),'white':(236,236,232),'silver':(176,180,186),'red':(214,22,38)}
 STRIPES={'white':(240,240,236),'black':(22,23,26),'silver':(176,180,186),'red':(214,22,38)}
 INTERIOR=False   # the finer drawing shows the cabin through the glass by itself
+CABIN='dark'     # the cabin is left as the drawing, only the body takes colour (the user, 12/30): 'dark' smoked glass with light lines, 'paper' as drawn, None = painted parts
 _TPL=None
 def interior_template():
     global _TPL
@@ -129,9 +130,12 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
                 ys_,xs_=np.nonzero(lab==i+1)
                 if np.ptp(xs_)>8*max(1,np.ptp(ys_)): special[i]=PILLAR
     cabin=sorted(green)
+    HULL=hull
     tc=[i for i in range(n) if not outside[i+1] and cx[i]>0.895 and 0.23<abs(cy[i]-0.5)<0.40 and area[i]<0.006*H*W]
     tmaxx=max([cx[i] for i in tc if area[i]>=300]) if tc else 0
     tails={i for i in tc if cx[i]>=tmaxx-0.036}           # the rear-most pieces: the lamp itself, not the trim by the rear window
+    if m=='f54':                                          # Clubman: only the rear-most pieces are the lamps; the arc by the rear window is trim
+        for i in [i for i in tails if cx[i]<tmaxx-0.015]: tails.discard(i); special[i]=PILLAR
     if m in ('f55','f56'):                                # the thin strip by the rear window is trim, not a lamp (the user, 12/30)
         for i in [i for i in tails if abs(cy[i]-0.5)<0.30]: tails.discard(i); special[i]=PILLAR
     b0,b1=BODY[m]; rows=np.arange(H)[:,None]/float(H)
@@ -149,7 +153,7 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
         if cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP
         if cx[i]<0.11 and abs(cy[i]-0.5)<0.12 and area[i]<0.02*H*W: c=DARK
         if i in tails: c=TAIL
-        if i in caps: c=roofc                                              # mirror caps
+        if i in caps: c=rgb if CABIN else roofc                            # mirror caps
         col[i+1]=c
     global LAST
     LAST={'tail':(col[lab]==np.array(TAIL,np.float32)).all(2)&~line, 'head':(col[lab]==np.array(LAMP,np.float32)).all(2)&~line}
@@ -191,6 +195,12 @@ def paint(m,rgb,roof=None,stripe=None,spoiler=None):
     yy=np.abs(np.linspace(-1,1,H))[:,None]; sh=1.10-0.30*yy**2.2
     xx=np.linspace(0,1,W)[None,:]; sh=sh*(1.0+0.06*np.cos(xx*np.pi))
     out=np.clip(out*sh[...,None],0,255)
+    if CABIN:
+        keep=HULL&~LAST['tail']&~LAST['tailring']
+        v=np.clip((235.0-g.astype(np.float32))/170.0,0,1)[...,None]          # the drawing's own line, with its soft edge
+        if CABIN=='dark': cab=np.array((13,16,22),np.float32)*(1-v)+np.array((176,188,206),np.float32)*v
+        else: cab=np.repeat(g.astype(np.float32)[...,None],3,2)
+        out=np.where(keep[...,None],cab,out)
     rgba=np.dstack([out,np.where(sil,255,0)]).astype(np.uint8)
     im=Image.fromarray(rgba,'RGBA')
     a=im.split()[3].filter(ImageFilter.GaussianBlur(1.2)); im.putalpha(a)
