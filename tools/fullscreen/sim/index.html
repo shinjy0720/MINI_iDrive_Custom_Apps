@@ -31,7 +31,7 @@ input[type=range]{flex:1;accent-color:#e81228}
 <body>
 <div id="wrap">
 <h1>MINI APPS 풀스크린 시뮬레이터</h1>
-<p class="sub">화면을 누르거나 숫자 키 1~5로 탭을 바꿉니다. 값은 전부 시험용으로 움직이는 예시입니다.</p>
+<p class="sub">시작 화면에서 칸을 눌러 들어가고, 안에서는 왼쪽 탭으로 바꿉니다. '◀ 홈'이나 Esc로 시작 화면에 돌아옵니다(숫자 키 1~6, 방향키도 됩니다). 값은 전부 시험용 예시입니다.</p>
 <canvas id="c" width="2560" height="960"></canvas>
 <div class="panel">
  <div class="card"><h2>차 모양 (타이어 화면)</h2>
@@ -58,9 +58,9 @@ input[type=range]{flex:1;accent-color:#e81228}
 "use strict";
 const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
 const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
-const TABS=['실시간','변속','런치','고장 코드','타이어'];
+const TABS=['실시간','변속','런치','고장 코드','타이어','정비'];
 const $=id=>document.getElementById(id);
-const st={tab:4,t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
+const st={tab:-1,sel:0,svcT:'18:49',t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,best:5.82,recs:[6.04,5.82,6.31],codes:3};
 const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
 function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
 function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
@@ -79,8 +79,38 @@ function rpmCols(n,sf){const o=[];for(let i=0;i<n;i++){const f=i/(n-1);o.push(f<
 function bg(){g.fillStyle='#07080a';g.fillRect(0,0,1280,480);const r=g.createRadialGradient(640,240,40,640,240,760);r.addColorStop(0,'#17181c');r.addColorStop(1,'#07080a');g.fillStyle=r;g.fillRect(0,0,1280,480);
  g.strokeStyle='#0d0e11';g.lineWidth=2;g.beginPath();for(let i=-480;i<1280;i+=12){g.moveTo(i,480);g.lineTo(i+480,0)}g.stroke();
  glow(RED,8,()=>poly([[0,410],[52,410],[0,462]],RED));poly([[0,470],[60,410],[78,410],[8,480],[0,480]],'#780a18');
- TABS.forEach((t,i)=>{const y=20+i*74,on=i===st.tab;cell(14,y,112,62,12,{fill:on?'#340a10':'#191b1f',line:on?RED:LINE,lw:on?2:1,tab:on});if(on){g.fillStyle=RED;g.fillRect(14,y+4,4,58)}
-  text(70,y+31,t,ko(16,on),on?INK:SUB,'center','middle')})}
+ if(st.tab<0)return;
+ TABS.forEach((t,i)=>{const y=16+i*64,on=i===st.tab;cell(14,y,112,54,12,{fill:on?'#340a10':'#191b1f',line:on?RED:LINE,lw:on?2:1,tab:on});if(on){g.fillStyle=RED;g.fillRect(14,y+4,4,50)}
+  text(70,y+27,t,ko(16,on),on?INK:SUB,'center','middle')});
+ text(100,440,'◀ 홈',ko(14,true),SUB,'center','middle')}
+// ---- the start screen: six tiles, each with a small picture and one live line
+function icon(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyle=c;g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();
+ if(k===0){g.arc(0,8,30,Math.PI*.85,Math.PI*2.15);g.stroke();g.beginPath();g.moveTo(0,8);g.lineTo(17,-12);g.stroke();g.beginPath();g.arc(0,8,5,0,7);g.fill()}
+ if(k===1){for(let i=0;i<5;i++){const h=10+i*9;g.fillStyle=i<3?c:i<4?AMB:RED;g.fillRect(-32+i*14,30-h,9,h)}}
+ if(k===2){g.arc(0,6,26,0,7);g.stroke();g.beginPath();g.moveTo(0,6);g.lineTo(0,-10);g.moveTo(0,6);g.lineTo(11,12);g.moveTo(-7,-28);g.lineTo(7,-28);g.moveTo(0,-28);g.lineTo(0,-20);g.stroke()}
+ if(k===3){g.moveTo(0,-26);g.lineTo(31,28);g.lineTo(-31,28);g.closePath();g.stroke();g.beginPath();g.moveTo(0,-6);g.lineTo(0,10);g.stroke();g.beginPath();g.arc(0,19,3,0,7);g.fill()}
+ if(k===4){g.roundRect(-15,-32,30,64,9);g.stroke();g.lineWidth=2;for(let q=-20;q<=20;q+=10){g.beginPath();g.moveTo(-9,q);g.lineTo(9,q);g.stroke()}}
+ if(k===5){g.arc(-14,-14,13,Math.PI*.1,Math.PI*1.4);g.stroke();g.beginPath();g.moveTo(-6,-6);g.lineTo(26,26);g.stroke();g.beginPath();g.arc(26,26,4,0,7);g.fill()}
+ g.restore()}
+function home(){const d=demo(),low=st.p.map((v,k)=>v<2?k:-1).filter(k=>k>=0),nm=['앞 왼쪽','앞 오른쪽','뒤 왼쪽','뒤 오른쪽'];
+ glow(RED,8,()=>poly([[40,26],[58,26],[46,58],[28,58]],RED));poly([[64,26],[74,26],[62,58],[52,58]],'#780a18');
+ text(92,42,'MINI APPS',num(30),INK,'left','middle');text(1240,42,'돌려서 고르고 눌러서 엽니다',ko(14),DIM,'right','middle');
+ const L=[['실시간',d.boost.toFixed(2)+' bar · '+d.oil.toFixed(0)+'°C',INK],['변속','기어 '+d.gear+' · 알림 '+st.lim,INK],['런치','최고 '+st.best.toFixed(2)+' 초',INK],
+  ['고장 코드',st.codes?st.codes+'건 저장됨':'없음',st.codes?RED:OKC],['타이어',low.length?(low.length>1?low.length+'개 바퀴':nm[low[0]])+' 낮음':'모두 정상',low.length?RED:OKC],['정비','엔진 오일 4,200 km',AMB]];
+ L.forEach((r,i)=>{const x=40+(i%3)*408,y=88+Math.floor(i/3)*184,w=384,h=164,on=i===st.sel;
+  if(on)glow(RED,10,()=>cell(x,y,w,h,20,{fill:'#340a10',line:RED,lw:2}));else cell(x,y,w,h,20,{fill:'#16181c',tab:false});
+  icon(i,x+62,y+78,on?INK:SUB);text(x+128,y+46,r[0],ko(26,true),on?INK:'#d8dbe0','left','middle');text(x+128,y+92,r[1],ko(17),r[2]===INK?SUB:r[2],'left','middle');
+  if(on)text(x+w-22,y+h-26,'열기 ▶',ko(14,true),RED,'right','middle')})}
+// ---- service intervals: read only, read again after the workshop has reset them
+const SVC=[['엔진 오일','4,200 km','2027년 5월',.28,AMB],['앞 브레이크 패드','21,000 km','—',.62,OKC],['뒤 브레이크 패드','34,000 km','—',.8,OKC],['브레이크액','—','2027년 11월',.55,OKC],['차량 점검','12,500 km','2028년 2월',.45,OKC],['법정 검사','—','2027년 9월',.4,OKC]];
+function service(){cell(150,44,300,386,18);text(168,60,'다음 정비',ko(17),SUB);glow(AMB,4,()=>text(168,96,'엔진 오일',ko(30,true),AMB));
+ text(168,150,'4,200',num(84));text(168+tw('4,200',num(84))+10,222,'km',ko(22),SUB,'left','alphabetic');text(168,250,'또는 2027년 5월',ko(17),SUB);
+ g.fillStyle='#2c2f36';g.fillRect(168,292,264,1);text(168,306,'주행 거리',ko(14),DIM);text(432,330,'48,310 km',num(22),INK,'right','alphabetic');
+ text(168,346,'읽은 시각',ko(14),DIM);text(432,370,st.svcT,num(22),INK,'right','alphabetic');text(168,396,'정비 후 리셋은 서비스센터에서',ko(12),DIM);
+ SVC.forEach((r,i)=>{const x=462,y=44+i*58,w=804,soon=r[4]!==OKC;cell(x,y,w,50,12,{fill:soon?'#2a1c08':FILL,line:soon?AMB:LINE,lw:soon?2:1,tab:false});
+  g.fillStyle=r[4];g.beginPath();g.arc(x+22,y+25,6,0,7);g.fill();text(x+42,y+25,r[0],ko(18,soon),INK,'left','middle');
+  segbar(x+270,y+18,200,14,10,Math.round(10*r[3]),r[4]);text(x+620,y+25,r[1],num(22),r[1]==='—'?DIM:INK,'right','middle');text(x+w-18,y+25,r[2],ko(16),r[2]==='—'?DIM:SUB,'right','middle')});
+ button(462,396,180,40,'다시 읽기',true);text(660,416,'계기판·엔진·DSC에서 읽은 값입니다 (읽기 전용)',ko(13),DIM,'left','middle')}
 // ---- demo values
 function demo(){const t=st.t,s=(Math.sin(t*.55)+1)/2,rpm=Math.round((1400+5200*Math.pow(s,1.3))/10)*10,gear=Math.min(6,1+Math.floor(t*.11%6));
  return{rpm,gear,spd:Math.round(30+rpm*gear/170),boost:Math.max(0,(rpm-2200)/4200),afr:14.7-s*1.6,ign:8+s*9,oil:96+Math.sin(t*.07)*3,cool:91+Math.sin(t*.05)*2,iat:34+s*5,oilp:2.2+s*2.6,volt:14.3+Math.sin(t*.3)*.1}}
@@ -164,20 +194,25 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
  if(lows.length){glow(RED,4,()=>{text(sx+16,92,lows.length>1?lows.length+'개 바퀴':lows[0],ko(20,true),RED);text(sx+16,120,'공기압 낮음',ko(20,true),RED)})}else glow(OKC,4,()=>text(sx+16,100,'모두 정상',ko(22,true),OKC));
  [['가장 낮음',mn.toFixed(1),mn<2?RED:INK],['앞뒤 차이',fr.toFixed(1),fr>.3?AMB:INK],['좌우 차이',lr.toFixed(1),lr>.3?AMB:INK],['평균 온도','31°C',INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
  text(sx+16,402,'기준 2.2–2.8 bar',ko(13),SUB);text(150,452,'OPTION  단위 · 기준 공기압 · 차 모양',ko(13),DIM)}
-const SCR=[boost,shift,launch,codes,tyres];
-function frame(ms){st.t=ms/1000;bg();SCR[st.tab]();requestAnimationFrame(frame)}
+const SCR=[boost,shift,launch,codes,tyres,service];
+function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();requestAnimationFrame(frame)}
 // ---- controls
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
- if(x<130){const i=Math.floor((y-20)/74);if(i>=0&&i<5)st.tab=i;return}
+ if(st.tab<0){const c=Math.floor((x-40)/408),r=Math.floor((y-88)/184);if(c>=0&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel}return}
+ if(x<130){if(y>420){st.sel=st.tab;st.tab=-1;return}const i=Math.floor((y-16)/64);if(i>=0&&i<6)st.tab=i;return}
+ if(st.tab===5&&y>396&&x>462&&x<642){const d=new Date();st.svcT=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
  if(st.tab===1&&y>366&&y<400&&x>930){const i=Math.floor((x-930)/66);if(i>=0&&i<5){st.lim=5000+i*500;$('lim').value=st.lim}}
  if(st.tab===2){if(y<90&&x>1116){st.recs=[0,0,0];st.best=9.99;st.launch=null}else st.launch={t0:st.t}}
  if(st.tab===3&&y>378){if(x>1086)st.codes=0;else if(x<608)st.codes=3}});
-addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5')st.tab=+e.key-1;if(e.key==='ArrowDown')st.tab=(st.tab+1)%5;if(e.key==='ArrowUp')st.tab=(st.tab+4)%5});
+addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='6'){st.tab=+e.key-1;return}
+ if(e.key==='Escape'||e.key==='Backspace'||e.key==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}
+ if(st.tab<0){if(e.key==='ArrowRight'||e.key==='ArrowDown')st.sel=(st.sel+1)%6;if(e.key==='ArrowLeft'||e.key==='ArrowUp')st.sel=(st.sel+5)%6;if(e.key==='Enter')st.tab=st.sel;return}
+ if(e.key==='ArrowDown')st.tab=(st.tab+1)%6;if(e.key==='ArrowUp')st.tab=(st.tab+5)%6;if(e.key==='ArrowLeft'){st.sel=st.tab;st.tab=-1}});
 for(const k of['model','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
 [0,1,2,3].forEach(i=>$('p'+i).oninput=e=>{st.p[i]=+e.target.value;st.tab=4});
 $('go').onclick=()=>{st.tab=2;st.launch={t0:st.t}};$('lim').onchange=e=>{st.lim=+e.target.value;st.tab=1};$('rd').onclick=()=>{st.tab=3;st.codes=3};
 fetch('assets/cars.json').then(r=>r.json()).then(j=>{META=j;const sw=$('sw');j.paints.forEach((p,i)=>{const b=document.createElement('button');b.style.background=`rgb(${p.rgb})`;b.title=p.ko+(p.code?' ('+p.code+')':'');
-  b.onclick=()=>{st.paint=i;st.tab=4;[...sw.children].forEach((c,k)=>c.classList.toggle('on',k===i));$('pname').textContent=b.title};sw.appendChild(b)});sw.children[0].click();st.tab=4});
+  b.onclick=()=>{st.paint=i;st.tab=4;[...sw.children].forEach((c,k)=>c.classList.toggle('on',k===i));$('pname').textContent=b.title};sw.appendChild(b)});sw.children[0].click();st.tab=-1});
 (document.fonts?document.fonts.ready:Promise.resolve()).then(()=>requestAnimationFrame(frame));
 </script>
 </body>
