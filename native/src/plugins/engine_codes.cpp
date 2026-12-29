@@ -1,5 +1,6 @@
 #include "plugin_factory.h"
 #include "deck_base.h"
+#include "fs_link.h"
 #include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "diagnostic_gateway.h"
@@ -71,6 +72,10 @@ class EngineCodes : public DECK_BASE {
     unsigned poll_generation_;
 
     void startCodes(bool clear);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    bool pageVisible(const bmw::Parcel& event) { bool show; if (event.readBool(show)) { fsl_visible(FS_TAB_CODES,show); if (show) sendFs(0,0); } return true; }
+    void sendFs(unsigned lines,const char* line);
+#endif
     void pollCodes();
     void renderCodes();
     void reapWorker() {
@@ -112,6 +117,10 @@ public:
         addHandler(27u,action);
         action.m_exec=&Action::execImpl<EngineCodes,&EngineCodes::nextCodes>;
         addHandler(29u,action);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        action.m_exec=&Action::execImpl<EngineCodes,&EngineCodes::pageVisible>;   // only the test build listens to this page's visibility
+        addHandler(101u,11u,action);
+#endif
         code_size_=0;
         code_page_=0;
         clearRows();
@@ -196,6 +205,24 @@ void EngineCodes::pollCodes() {
     reapWorker();
 }
 
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+// the page's rows for the full-screen picture: "CCCCCC  status SS" lines from the worker, four to a page
+void EngineCodes::sendFs(unsigned lines,const char* line) {
+    struct fs_codes f; memset(&f,0,sizeof f); f.type=FS_CODES; f.count=static_cast<uint8_t>(lines>255 ? 255 : lines);
+    snprintf(f.status,sizeof f.status,"%s",line ? "" : "'엔진 코드 읽기'를 누르세요");
+    for (unsigned i=0;line && i<4 && *line;++i) {
+        const char *end=strchr(line,'\n'); unsigned code,status;
+        if (sscanf(line,"%6x  status %2x",&code,&status)==2) {
+            struct fs_coderow& r=f.row[f.nrows++];
+            snprintf(r.code,sizeof r.code,"%06X",code); r.st=(status & 1u) ? 1 : (status & 4u) ? 2 : 3;
+            snprintf(r.desc,sizeof r.desc,"%s",dme_code_description_ko(code));
+        }
+        line=end ? end+1 : "";
+    }
+    fsl_send(&f,sizeof f);
+}
+#endif
+
 void EngineCodes::renderCodes() {
     if (!code_size_) return;
     const char *first=strchr(code_result_,'\n');
@@ -218,6 +245,9 @@ void EngineCodes::renderCodes() {
         const char *end=strchr(line,'\n');
         line=end ? end+1 : "";
     }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    sendFs(lines,line);
+#endif
     for (unsigned i=0;i<kCodePageSize;++i) {
         const char *end=strchr(line,'\n');
         int length=end ? static_cast<int>(end-line) : static_cast<int>(strlen(line));

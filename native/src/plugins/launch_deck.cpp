@@ -2,6 +2,7 @@
 // which polls OBD PID 0x0D from the DME on its own UDP port.
 #include "plugin_factory.h"
 #include "deck_base.h"
+#include "fs_link.h"
 #include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "diagnostic_gateway.h"
@@ -168,6 +169,16 @@ class LaunchDeck : public DECK_BASE {
         glyphs(kModelThird, kLaunchTimeChars, kLaunchSmallBase, text, shown_third_, false, 2);
         timeText(records_.best_ms, text);
         glyphs(kModelBest, kLaunchTimeChars, kLaunchSmallGoldBase, text, shown_best_, false, 2);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        {   // the same values for the full-screen picture
+            struct fs_launch f; memset(&f, 0, sizeof f); f.type = FS_LAUNCH;
+            f.state = timer_.state == LT_RUNNING ? 1 : timer_.state == LT_DONE ? (new_best_ ? 3 : 2) : 0;
+            f.mode = mode_ == LT_100_200 || mode_ == LT_60_130 ? 1 : 0;
+            f.ms = static_cast<int32_t>(lt_elapsed(&timer_, now)); f.speed10 = speed < 0 ? 0 : speed * 10; f.best_ms = static_cast<int32_t>(records_.best_ms);
+            f.rec_ms[0] = static_cast<int32_t>(records_.last_ms); f.rec_ms[1] = static_cast<int32_t>(records_.previous_ms); f.rec_ms[2] = static_cast<int32_t>(records_.third_ms);
+            fsl_send(&f, sizeof f);
+        }
+#endif
     }
 
     void feed(uint64_t now) {
@@ -184,6 +195,7 @@ class LaunchDeck : public DECK_BASE {
         bool show;
         if (!event.readBool(show) || show == visible_) return true;
         visible_ = show;
+        fsl_visible(FS_TAB_LAUNCH, show);
         memset(&frame_, 0, sizeof frame_);
         lt_set_mode(&timer_,mode_);
         new_best_ = false;

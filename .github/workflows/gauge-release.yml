@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "릴리스 태그 (gauge- 로 시작)"
+        description: "릴리스 태그 (gauge- 로 시작. fstest- 로 시작하면 풀스크린 시험판만 프리릴리스로 올림 — 설치 앱의 일반 목록에 안 나옴)"
         required: true
         default: "gauge-v4"
       upstream_tag:
@@ -71,12 +71,29 @@ jobs:
       - name: Build gauge packages
         run: |
           python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
-          python3 tools/gauge/build.py --src up/tree --out dist
+          # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/out/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
+          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/out
           python3 tools/gauge/check.py dist/MINI-iDrive-Gauges-KO.zip
+          python3 tools/gauge/check.py dist/fullscreen/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist
 
+      - name: Publish full-screen test (prerelease, its own tag)
+        if: ${{ github.event_name != 'pull_request' && startsWith(github.event.inputs.tag, 'fstest-') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: MINI APPS 풀스크린 시험판 ${{ github.event.inputs.tag }}
+          prerelease: true
+          body: |
+            **테스트카 전용 시험판입니다. 실차에서 확인된 적이 없습니다.** 일반 사용자는 설치하지 마세요(설치 앱의 일반 게이지 목록에는 나오지 않습니다).
+
+            일반 MINI APPS 에 화면 전체에 직접 그리는 창을 더한 판. 앱을 열면 전체 화면 그림이 뜨고, 앱을 나가거나 후진 기어를 넣으면 사라져야 합니다.
+            기록: /dev/shmem/mini-apps-screen.log
+          files: |
+            dist/fullscreen/MINI-iDrive-Gauges-KO.zip
+
       - name: Publish gauge release
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name != 'pull_request' && !startsWith(github.event.inputs.tag, 'fstest-') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag }}

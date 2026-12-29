@@ -6,6 +6,17 @@
 
 #include "plugin_factory.h"
 #include "deck_base.h"
+#ifdef MINIAPPS_FS
+#include <stdint.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <time.h>
+#include "fs_link.h"
+#include "deck_dir.h"
+#include "diagnostic_worker.h"
+#include "cds_gear.h"
+#endif
 
 #ifdef MINIAPPS
 
@@ -17,6 +28,75 @@ miniapps::SubApp* make_ShiftDeck  (bmw::IDispatcher&, bmw::BasicString<char>, bm
 miniapps::SubApp* make_LaunchDeck (bmw::IDispatcher&, bmw::BasicString<char>, bmw::RHMIInterfaceVersion, const bmw::Bundle&, const bmw::Bundle&);
 miniapps::SubApp* make_EngineCodes(bmw::IDispatcher&, bmw::BasicString<char>, bmw::RHMIInterfaceVersion, const bmw::Bundle&, const bmw::Bundle&);
 }
+
+#ifdef MINIAPPS_FS
+// ---- the full-screen test build: what the decks hand over goes on to mini-apps-screen-qnx (see fs_link.h, fs_state.h) ----
+namespace {
+const unsigned kFsKey = 0x4D465331u;                         // our tick's key ("MFS1"), no deck's
+const unsigned kFsTickMs = 100u, kFsGraceMs = 250u;          // a tab change is "hidden, then visible": no hide in between
+const char kFsProgram[] = DECK_DIR("MINIApps") "mini-apps-screen-qnx";
+const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
+const char kFsCar[] = DECK_DIR("MINIApps") "fs_car.cfg";
+struct FsLink {
+    bmw::PluginApp* host; int fd; struct sockaddr_in to; int tab; bool visible, ticking; pid_t child; unsigned seq; uint64_t hidden_at;
+} g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0};
+uint64_t fsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec / 1000000); }
+void fsRaw(const void* p, unsigned n) {
+    if (g_fs.fd < 0) {
+        g_fs.fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (g_fs.fd < 0) return;
+        fcntl(g_fs.fd, F_SETFL, O_NONBLOCK); fcntl(g_fs.fd, F_SETFD, FD_CLOEXEC);
+        memset(&g_fs.to, 0, sizeof g_fs.to);
+#ifdef __QNX__
+        g_fs.to.sin_len = sizeof g_fs.to;
+#endif
+        g_fs.to.sin_family = AF_INET; g_fs.to.sin_port = htons(FS_PORT); g_fs.to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    }
+    sendto(g_fs.fd, p, n, 0, reinterpret_cast<const struct sockaddr*>(&g_fs.to), sizeof g_fs.to);
+}
+void fsShow(bool visible) {
+    struct fs_show s; memset(&s, 0, sizeof s);
+    s.magic = FS_MAGIC; s.type = FS_SHOW; s.tab = static_cast<uint8_t>(g_fs.tab); s.visible = visible ? 1 : 0; s.seq = ++g_fs.seq;
+    fsRaw(&s, sizeof s);
+}
+void fsProgram() {                                           // one copy; it ends by itself 15 s after the last packet
+    if (g_fs.child > 0) {
+        const pid_t ended = waitpid(g_fs.child, 0, WNOHANG);
+        if (ended == g_fs.child || (ended < 0 && errno == ECHILD && kill(g_fs.child, 0) != 0 && errno == ESRCH)) g_fs.child = -1;
+    }
+    if (g_fs.child > 0) return;
+    const char* const args[] = {kFsProgram, kFsPack, kFsCar, 0};
+    g_fs.child = launch(args, -1);
+}
+void fsPostTick() {
+    if (!g_fs.host) return;
+    bmw::Parcel data;
+    data.writeUInt32(kFsKey);
+    g_fs.host->post(bmw::Message(0x40000003u, data), kFsTickMs);
+    g_fs.ticking = true;
+}
+// reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
+bool fsMayShow() { return cdsgear::g_gear != 2u; }
+void fsTick() {
+    g_fs.ticking = false;
+    if (g_fs.visible) { fsProgram(); fsShow(fsMayShow()); fsPostTick(); return; }
+    if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
+    fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
+}
+}  // namespace
+extern "C" {
+void fsl_visible(int tab, int visible) {
+    if (visible) { g_fs.tab = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
+    else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
+}
+void fsl_send(const void* packet, unsigned size) {
+    if (size < 8 || size > 1024) return;
+    unsigned char b[1024]; memcpy(b, packet, size);
+    const uint32_t magic = FS_MAGIC; memcpy(b, &magic, 4);    // the decks fill type and values; the magic is put in here
+    fsRaw(b, size);
+}
+}
+#endif
 
 namespace {
 
@@ -45,6 +125,10 @@ public:
         deck_[3] = make_EngineCodes(disp_, name_, version_, cfg_, res_);
         for (int i = 0; i < 4; ++i)
             if (deck_[i]) { deck_[i]->attachHost(this, (unsigned)i); deck_[i]->onInit(); }
+#ifdef MINIAPPS_FS
+        g_fs.host = this;
+        cdsgear::start(this);
+#endif
         return true;
     }
 
@@ -52,11 +136,18 @@ public:
     virtual bool onFinalize() {
         for (int i = 0; i < 4; ++i)
             if (deck_[i]) deck_[i]->onFinalize();
+#ifdef MINIAPPS_FS
+        g_fs.visible = false; g_fs.hidden_at = 0; fsShow(false); g_fs.host = 0;
+        if (g_fs.child > 0) kill(g_fs.child, SIGTERM);
+#endif
         return true;   // 단독 덱들과 같게(기본 onFinalize 는 부르지 않음)
     }
 
     // 각 덱의 poll 메시지는 덱마다 고유 키 — 키 맞는 덱이 처리. 아무 덱 것도 아니면 프레임워크 기본 처리로(단독 앱 때와 같음).
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
+#ifdef MINIAPPS_FS
+        if (key == kFsKey) { fsTick(); return true; }
+#endif
         for (int i = 0; i < 4; ++i)
             if (deck_[i] && deck_[i]->invokeDataUpdate(key, data)) return true;
         return bmw::PluginApp::invokeDataUpdate(key, data);

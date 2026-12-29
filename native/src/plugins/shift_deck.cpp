@@ -1,5 +1,6 @@
 #include "plugin_factory.h"
 #include "deck_base.h"
+#include "fs_link.h"
 #include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "diagnostic_gateway.h"
@@ -184,6 +185,14 @@ class ShiftDeck : public DECK_BASE {
             updateModel(57u,bmw::ImageID(shift ? kShiftOn : kShiftOff));
             shift_=shift;
         }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        {   // the same values for the full-screen picture
+            struct fs_shift f; memset(&f,0,sizeof f); f.type=FS_SHIFT; f.kmh=metric_ ? 1 : 0;
+            f.rpm=displayed_rpm; f.speed=kph<0 ? -1 : metric_ ? kph : (kph*621371+500000)/1000000; f.limit=target;
+            { const unsigned g=cdsgear::g_gear; if (g>=5 && g<=13) snprintf(f.gear,sizeof f.gear,"%u",g-4); else if (g>=1 && g<=3) snprintf(f.gear,sizeof f.gear,"%s",g==1 ? "N" : g==2 ? "R" : "P"); }
+            fsl_send(&f,sizeof f);
+        }
+#endif
         readGear(now);
         const unsigned gi=gearImage(now);
         if (gi!=gear_shown_) {
@@ -195,6 +204,7 @@ class ShiftDeck : public DECK_BASE {
         bool show;
         if (!event.readBool(show) || show==visible_) return true;
         visible_=show;
+        fsl_visible(FS_TAB_SHIFT,show);
         frame_.sampled_ms=0;
         rpm_started_=0;
         if (show) retry_at_=0;

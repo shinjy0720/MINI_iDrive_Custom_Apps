@@ -181,6 +181,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True, help="원작 zip 들을 풀어둔 트리")
     ap.add_argument("--out", required=True, help="출력 폴더")
+    ap.add_argument("--fullscreen", help="풀스크린 시험판도 만든다: fs_pack.bin 이 있는 폴더(tools/fullscreen/pack.py 출력). 결과는 <out>/fullscreen/ 아래 같은 이름의 zip")
     args = ap.parse_args()
     src, out = Path(args.src), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -241,6 +242,25 @@ def main():
             % (label, len(picked), ", ".join(picked)), encoding="utf-8")
         write_sums(ko)
         zipdir(ko, out / zip_name)
+        if args.fullscreen:
+            # 12/30 풀스크린 시험판(테스트카 전용, 따로 올림): 같은 패키지에서 프로그램만 시험판(-DMINIAPPS_FS)으로 바꾸고,
+            # 화면 프로그램과 그림 묶음을 MINIApps 폴더에 더한다. 화면 XML·이미지 묶음·작업 프로그램은 일반판과 같다.
+            fs_src = Path(args.fullscreen)
+            for need in (NATIVE_OUT / "fs" / "libMINIApps.so", NATIVE_OUT / "mini-apps-screen-qnx", fs_src / "fs_pack.bin"):
+                if not need.is_file():
+                    raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(need))
+            shutil.copyfile(NATIVE_OUT / "fs" / "libMINIApps.so", ko / "MINIApps" / "libMINIApps.so")
+            shutil.copyfile(NATIVE_OUT / "mini-apps-screen-qnx", ko / "MINIApps" / "mini-apps-screen-qnx")
+            (ko / "MINIApps" / "mini-apps-screen-qnx").chmod(0o755)
+            shutil.copyfile(fs_src / "fs_pack.bin", ko / "MINIApps" / "fs_pack.bin")
+            (ko / "README-KO.md").write_text(
+                "# MINI APPS 풀스크린 시험판 (테스트카 전용)\n\n"
+                "일반 MINI APPS 와 같은 앱에, 화면 전체에 직접 그리는 창(mini-apps-screen-qnx)을 더한 시험판입니다. 실차에서 확인된 적이 없습니다.\n"
+                "앱을 열면 덱 화면 위에 전체 화면 그림이 뜨고, 앱을 나가거나 후진 기어를 넣으면 사라져야 합니다.\n"
+                "기록: /dev/shmem/mini-apps-screen.log\n", encoding="utf-8")
+            write_sums(ko)
+            (out / "fullscreen").mkdir(exist_ok=True)
+            zipdir(ko, out / "fullscreen" / zip_name)
         built.append(ko)
 
     for sub in [en] + built:

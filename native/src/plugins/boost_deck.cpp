@@ -2,6 +2,7 @@
 // Network diagnostics run in the separate collector process, never in HmiMain3D.
 #include "plugin_factory.h"
 #include "deck_base.h"
+#include "fs_link.h"
 #include "deck_dir.h"
 #include "deck_accent.h"
 #include "gauge_core.h"
@@ -369,6 +370,7 @@ bool BoostDeck::gaugeVisibility(const bmw::Parcel& event) {
     bool visible;
     if (!event.readBool(visible) || gauges_visible_==visible) return true;
     gauges_visible_=visible;
+    fsl_visible(FS_TAB_BOOST,visible);
     if (visible) g_shown_style=-1;
     if (!visible) { settingsButtonVisible(this,false); g_show_settings_at=0; g_click_at=0; g_was_hidden=true; }
     else {
@@ -697,6 +699,9 @@ void BoostDeck::refresh() {
         updateModel(680u,bmw::ImageID(circular ? 57000u : 56301u));
         updateModel(681u,bmw::ImageID(circular ? 56302u : 57000u));
     }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    struct fs_boost fsb; memset(&fsb,0,sizeof fsb); fsb.type=FS_BOOST;   // the same values for the full-screen picture
+#endif
     for (unsigned i=0;i<kBarCount;++i) {
         const unsigned signal=signals_[diesel_][i];
         // MINI(MOST, 12/24 실차 영상): 값마다 2.5~3.5 초보다 늦게 와서 숫자와 '--' 가 번갈아 깜빡임 →
@@ -706,6 +711,22 @@ void BoostDeck::refresh() {
              elapsed<kMostHoldMs && frame_.age_ms[signal]<kMostHoldMs-elapsed));
         const double value=fresh ? frame_.value[signal] : 0;
         const unsigned units=preferences_.units(signal);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        {
+            struct fs_cellv& c=fsb.c[i<9 ? i : 8];
+            c.signal=static_cast<uint8_t>(signal);
+            if (fresh) {
+                double r=bd_display_selected(signal,value,units);
+                if (signal==BD_BOOST && fabs(r)<0.05) r=0;
+                const int dec=signal==BD_BATTERY || signal==BD_LAMBDA_TARGET ? 2 : signal==BD_RPM || signal==BD_RAIL || signal==BD_ETHANOL ? 0 : 1;
+                snprintf(c.val,sizeof c.val,"%.*f",dec,r);
+                snprintf(c.unit,sizeof c.unit,"%s",bd_unit_selected(signal,units));
+                const int fill=bd_bar(signal,value);
+                c.frac=static_cast<uint8_t>(fill<0 ? 0 : fill>1000 ? 100 : fill/10);
+                c.flags=1;
+            }
+        }
+#endif
         Shown& shown=shown_[i];
         if (shown.valid && shown.fresh==fresh && shown.circular==circular && shown.signal==signal &&
             shown.units==units && shown.value==value) continue;
@@ -752,6 +773,9 @@ void BoostDeck::refresh() {
             strcpy(labels_[i],label);
         }
     }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    fsl_send(&fsb,sizeof fsb);
+#endif
 }
 
 extern "C" {

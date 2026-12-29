@@ -52,12 +52,23 @@ done
   out/m/BoostDeck.o out/m/ShiftDeck.o out/m/LaunchDeck.o out/m/EngineCodes.o out/m/mini_apps.o \
   out/core.o out/launch_timer.o out/rt.o out/rt_s.o "${L[@]}"
 
-ls -l out/*.so
+# 12/30: 풀스크린 시험판 — 같은 소스를 -DMINIAPPS -DMINIAPPS_FS 로 한 번 더(out/f/). 덱이 자기 값을 mini-apps-screen-qnx 에 넘긴다.
+# 일반 libMINIApps.so 는 그대로(이 스위치가 없으면 넘기는 코드는 빈 함수).
+FXX=("${CXX[@]}" -Isrc/most -Isrc/fullscreen -DMINIAPPS -DMINIAPPS_FS)
+mkdir -p out/f
+for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes mini_apps:mini_apps; do
+  "${FXX[@]}" -c src/plugins/${p%%:*}.cpp -o out/f/${p##*:}.o
+done
+mkdir -p out/fs
+"${LD[@]}" -soname libMINIApps.so -o out/fs/libMINIApps.so \
+  out/f/BoostDeck.o out/f/ShiftDeck.o out/f/LaunchDeck.o out/f/EngineCodes.o out/f/mini_apps.o \
+  out/core.o out/launch_timer.o out/rt.o out/rt_s.o "${L[@]}"
+ls -l out/*.so out/fs/*.so
 # 12/24: 각 .so 에 남은 '없는 이름'(정의 안 된 심볼)이 헤드유닛 라이브러리(스텁이 흉내 낸 이름)에 없는 것이면 멈춤 — 실차에서는
 # 그런 .so 가 로드되지 않아 앱이 메뉴에서 통째로 빠진다(MINI APPS 0.8.0/0.8.1: make_* 를 C++ 이름으로 찾아 안 뜸).
 NM=$(command -v llvm-nm-18 || command -v llvm-nm)
 HAVE=$($NM -D --defined-only out/stubs/lib*.so* 2>/dev/null | awk 'NF==3{print $3}' | sort -u)
-for so in out/*.so; do
+for so in out/*.so out/fs/*.so; do
   MISS=$($NM -D -u "$so" | awk '{print $NF}' | sort -u | grep -vxF -e "$HAVE" | grep -v -e '^__aeabi_' -e '^__udivmoddi4$' -e '^__divmoddi4$' -e '^__cxa_pure_virtual$' -e '^__dso_handle$' -e '^_ITM_' -e '^__gmon_start__$' || true)
   if [ -n "$MISS" ]; then echo "정의 안 된 이름이 남은 $so:"; echo "$MISS" | head -20; exit 1; fi
 done
