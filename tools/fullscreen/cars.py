@@ -2,27 +2,28 @@ from PIL import Image, ImageFilter
 import numpy as np, json, os
 HERE=os.path.dirname(os.path.abspath(__file__))
 from scipy import ndimage as ndi
-src=np.array(Image.open(os.path.join(HERE,'art','mini_topviews.png')).convert('L'))
-bands={'f56':(128,296),'f55':(322,490),'f57':(516,686),'f54':(712,880),'f60':(904,1098)}
-K=4
+src=np.array(Image.open(os.path.join(HERE,'art','mini_topviews_v2.png')).convert('L'))
+bands={'f56':(262,596),'f55':(654,986),'f57':(1044,1376),'f54':(1432,1767),'f60':(1826,2198)}   # the finer drawing (the user, 12/30)
+K=2
 PAINTS=json.load(open(os.path.join(HERE,'art','hud_colors.json')))
-def half(m):
-    """the upper half of the car (the clean side), front to the left, x4; mirrored below to make the whole car"""
-    y0,y1=bands[m]; a=src[y0:y1,170:700]; dark=a<140
-    cnt=dark.sum(1); ground=np.where(cnt>0.55*dark.shape[1])[0]; ground=ground[ground>0.7*len(cnt)].min()
-    xs=np.nonzero(dark[:ground-2].any(0))[0]; x0,x1=xs.min(),xs.max()
-    span=np.array([ (np.ptp(np.nonzero(r[x0:x1+1])[0]) if r[x0:x1+1].any() else 0) for r in dark])
-    top=np.where(span>0.5*(x1-x0))[0].min()            # the body's upper edge (the mirror stands above it)
-    axis=(top+ground)/2.0
-    ytop=max(0,np.nonzero(dark.any(1))[0].min()-2)
-    h=a[ytop:int(round(axis))+1, max(0,x0-4):x1+5]
-    return np.array(Image.fromarray(h).resize((h.shape[1]*K,h.shape[0]*K),Image.LANCZOS))
+BODY={}
 def whole(m):
-    h=half(m); g=np.vstack([h,h[::-1][1:]]); return g
+    """the car as drawn (both sides, nothing mirrored - the user, 12/30), front to the left, x2; the body's axis on the middle row"""
+    y0,y1=bands[m]; a=src[y0:y1,300:1500]; dark=a<140
+    xs=np.nonzero(dark.any(0))[0]; x0,x1=xs.min(),xs.max()
+    span=np.array([ (np.ptp(np.nonzero(r[x0:x1+1])[0]) if r[x0:x1+1].any() else 0) for r in dark])
+    body=np.where(span>0.5*(x1-x0))[0]; top,bot=body.min(),body.max()      # the body's edges (the mirrors stand outside them)
+    ys=np.nonzero(dark.any(1))[0]; axis=(top+bot)/2.0
+    hh=int(max(axis-ys.min(),ys.max()-axis))+3; c=int(round(axis))
+    pad=np.full((a.shape[0]+2*hh,a.shape[1]),255,np.uint8); pad[hh:hh+a.shape[0]]=a
+    h=pad[c:c+2*hh+1, max(0,x0-4):x1+5]
+    BODY[m]=((top-c+hh)/float(h.shape[0]),(bot-c+hh)/float(h.shape[0]))     # the body's side edges, as fractions of the height
+    return np.array(Image.fromarray(h).resize((h.shape[1]*K,h.shape[0]*K),Image.LANCZOS))
+def half(m): return whole(m)
 def shade(c,f): return tuple(int(max(0,min(255,v*f))) for v in c)
 ROOFS={'black':(20,21,24),'white':(236,236,232),'silver':(176,180,186),'red':(214,22,38)}
 STRIPES={'white':(240,240,236),'black':(22,23,26),'silver':(176,180,186),'red':(214,22,38)}
-INTERIOR=True
+INTERIOR=False   # the finer drawing shows the cabin through the glass by itself
 _TPL=None
 def interior_template():
     global _TPL
@@ -35,10 +36,12 @@ def interior_template():
         _TPL=(f,g)
         if keep is not None: LAST=keep
     return _TPL
-def paint(m,rgb,roof=None,stripe=None):
+def paint(m,rgb,roof=None,stripe=None,spoiler=None):
     g=whole(m); H,W=g.shape; line=g<150
     # no emblem: the bonnet's badge area cleared
     bx0,bx1,by0,by1=int(W*0.028),int(W*0.068),int(H*0.455),int(H*0.545); line[by0:by1,bx0:bx1]=False
+    if m=='f55':                                          # the lower tail lamp's outline has a gap in the drawing: closed here
+        box=np.zeros_like(line); box[int(H*0.70):,int(W*0.88):]=True; line=line|(ndi.binary_dilation(line,iterations=1)&box)
     lab,n=ndi.label(~line)
     outside=np.zeros(n+1,bool); outside[np.unique(np.concatenate([lab[0],lab[-1],lab[:,0],lab[:,-1]]))]=True; outside[0]=False
     sil=ndi.binary_fill_holes(~outside[lab] | line) & ~ndi.binary_dilation(outside[lab],iterations=1) | (line & ~outside[lab])
@@ -70,12 +73,19 @@ def paint(m,rgb,roof=None,stripe=None):
     if ws is not None:
         t=touching(lab==ws+1); green|={i for i in inner if t[i+1] and cx[i]<0.45 and i!=roof}; green.add(ws)
     if m=='f57': green|={i for i in inner if 0.27<cx[i]<0.90 and 0.16<cy[i]<0.84}
-    special={}
+    special={}; roof2=None
     if roof is not None:
         ctr=sorted([i for i in inner if i!=roof and cx[i]>cx[roof]+0.12 and abs(cy[i]-0.5)<0.03 and area[i]>0.005*H*W],key=lambda i:cx[i])
         for i in ctr: green.discard(i)
-        if ctr: special[ctr[0]]=PILLAR                 # the roof spoiler: black (every model)
-        if len(ctr)>1: special[ctr[1]]=GLASS           # the rear window
+        roof2=None
+        if m=='f60' and len(ctr)>1: roof2=ctr[0]; ctr=ctr[1:]      # Countryman: the panel with the aerial is roof, the spoiler comes after it
+        if ctr:                                        # the roof spoiler: black, or the body's / the roof's colour (the user, 12/30)
+            special[ctr[0]]=PILLAR if spoiler in (None,'black') else tuple(rgb) if spoiler=='body' else roofc if spoiler=='roof' else tuple(spoiler)
+        if ctr:                                        # behind the spoiler: the rear window's panes, small pieces by it are trim
+            t=touching(lab==ctr[0]+1)
+            for i in inner:
+                if t[i+1] and i not in (roof,ctr[0]) and cx[i]>cx[ctr[0]]-0.02:
+                    green.discard(i); special[i]=GLASS if area[i]>0.003*H*W else PILLAR
         if m=='f54':                                   # Clubman (the user, 12/30, by the numbered picture)
             for i in inner:
                 sd=min(cy[i],1-cy[i])
@@ -101,13 +111,32 @@ def paint(m,rgb,roof=None,stripe=None):
         if outside[i+1]: continue
         side=min(cy[i],1-cy[i])
         if area[i]<700 and side<0.095 and 0.45<cx[i]<0.78: special[i]=PILLAR                       # door handles
-        if 600<area[i]<3200 and side<0.11 and 0.79<cx[i]<0.86:
-            if cy[i]<0.5: special[i]=PILLAR                                                          # fuel filler flap (the car's right side)
-            else: line=line&~ndi.binary_dilation(lab==i+1,iterations=7)                             # its mirror twin: not there
+        if 600<area[i]<3200 and side<0.13 and 0.74<cx[i]<0.88:
+            ys_,xs_=np.nonzero(lab==i+1)
+            if np.ptp(xs_)<4.5*max(1,np.ptp(ys_)): special[i]=PILLAR                                 # fuel filler flap (where the drawing has it)
+    # whatever lies inside the cabin's outline and is still unnamed (wipers, cowl, slivers between two lines): dark trim
+    gm=np.isin(lab,[i+1 for i in green]+[i+1 for i in special]+([roof+1] if roof is not None else []))
+    hull=ndi.binary_fill_holes(ndi.binary_closing(gm,iterations=8))
+    inhull=ndi.sum(hull,lab,idx)
+    for i in inner:
+        if i not in green and i not in special and i!=roof and inhull[i]>0.6*area[i] and area[i]<0.004*H*W: special[i]=PILLAR
+    if m=='f60' and roof is not None:                  # Countryman: behind the sunroof the roof is one panel
+        for i in list(green):
+            if 0.655<cx[i]<bx1+0.2 and by0<cy[i]<by1 and (roof2 is None or cx[i]<cx[roof2]+0.06) and area[i]<0.004*H*W: special[i]=roofc
+    if roof is not None:                               # roof rails: long thin pieces on the roof
+        for i in list(green):
+            if bx0<cx[i]<bx1 and by0<cy[i]<by1:
+                ys_,xs_=np.nonzero(lab==i+1)
+                if np.ptp(xs_)>8*max(1,np.ptp(ys_)): special[i]=PILLAR
     cabin=sorted(green)
     tc=[i for i in range(n) if not outside[i+1] and cx[i]>0.895 and 0.23<abs(cy[i]-0.5)<0.40 and area[i]<0.006*H*W]
     tmaxx=max([cx[i] for i in tc if area[i]>=300]) if tc else 0
     tails={i for i in tc if cx[i]>=tmaxx-0.036}           # the rear-most pieces: the lamp itself, not the trim by the rear window
+    if m in ('f55','f56'):                                # the thin strip by the rear window is trim, not a lamp (the user, 12/30)
+        for i in [i for i in tails if abs(cy[i]-0.5)<0.30]: tails.discard(i); special[i]=PILLAR
+    b0,b1=BODY[m]; rows=np.arange(H)[:,None]/float(H)
+    beyond=ndi.sum(((rows<b0+0.004)|(rows>b1-0.004))&np.ones((H,W),bool),lab,idx)
+    caps={i for i in range(n) if not outside[i+1] and 0.3<cx[i]<0.48 and 150<area[i]<4000 and (cy[i]<b0+0.03 or cy[i]>b1-0.03)}   # the mirrors stand at the body's side edge
     col=np.zeros((n+1,3),np.float32); col[:]=rgb
     for i in range(n):
         if outside[i+1]: continue
@@ -115,13 +144,12 @@ def paint(m,rgb,roof=None,stripe=None):
         if i in green:
             big=area[i]>(0.0022 if m=='f54' else 0.006)*H*W   # Clubman: the third side windows are small pieces
             c=(SEAT if m=='f57' and 0.40<cx[i]<0.80 else GLASS) if big else PILLAR
-        if i==roof: c=roofc
+        if i==roof or (roof is not None and i==roof2): c=roofc
         if i in special: c=special[i]
         if cx[i]<0.15 and abs(cy[i]-0.5)>0.22 and area[i]<0.03*H*W: c=LAMP
         if cx[i]<0.11 and abs(cy[i]-0.5)<0.12 and area[i]<0.02*H*W: c=DARK
         if i in tails: c=TAIL
-        if cy[i]<0.09 and 0.25<cx[i]<0.5 and area[i]<0.02*H*W: c=roofc      # mirror caps
-        if cy[i]>0.91 and 0.25<cx[i]<0.5 and area[i]<0.02*H*W: c=roofc
+        if i in caps: c=roofc                                              # mirror caps
         col[i+1]=c
     global LAST
     LAST={'tail':(col[lab]==np.array(TAIL,np.float32)).all(2)&~line, 'head':(col[lab]==np.array(LAMP,np.float32)).all(2)&~line}
