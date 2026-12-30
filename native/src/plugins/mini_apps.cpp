@@ -52,7 +52,7 @@ const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHome
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
 const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
-const unsigned kFsLogLines = 700u;
+const unsigned kFsLogLines = 1200u;
 unsigned g_fs_log_lines = 0;
 uint64_t fsNow();
 void fsLog(const char* fmt, ...) {
@@ -156,6 +156,10 @@ void fsService() {                                           // one read; it end
 // (wanted: the tile last chosen).
 struct FsButtons { int n; unsigned id[16]; } g_btn[7];
 bool g_btn_parked = false; uint64_t g_btn_show_at = 0; int g_btn_show_slot = -1;
+// 0.9.16: when the open screen got the focus. Cursor notices in the first half second are the left screen's buttons being
+// hidden under the cursor (log 12/30 21:08: tab 1..5 within 6 ms of 'focus 0 on' after leaving the service screen): the
+// picture's white cursor went to another tab than iDrive's own cursor, which stands on the open screen's tab.
+uint64_t g_fs_opened_at = 0; const unsigned kFsSettleMs = 500u;
 const unsigned kPropVisibleFs = 3u, kFsBtnShowMs = 600u, kFsBtnFirstMs = 1500u;
 void fsButtonsLoad() {
     memset(g_btn, 0, sizeof g_btn);
@@ -175,6 +179,8 @@ void fsButtonsLoad() {
 }
 void fsButtonsSet(int slot, int only) {                     // only >= 0: that one alone is visible; -1: all of them
     if (!g_fs.host || slot < 0 || slot > 6) return;
+    { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == 6 ? 255 : slot, g_btn[slot].n);
+                                             else fsLog("buttons of screen %d: only %d left", slot == 6 ? 255 : slot, only); } }
     const FsButtons& b = g_btn[slot];
     for (int i = 0; i < b.n; ++i) { bmw::Parcel v(only < 0 || i == only); g_fs.host->setProperty(b.id[i], kPropVisibleFs, v); }
 }
@@ -280,7 +286,7 @@ void fsl_visible(int tab, int visible);
 }
 namespace {
 void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
-    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
+    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
         g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
     else {
         if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
@@ -374,9 +380,12 @@ class MiniApps : public bmw::PluginApp {
     // 0.9.15: counted for each screen, and the count starts again each time that screen is opened, so the lines of the
     // screen in question are there however long the run was (log 12/30: the 60 of the run were used up early).
     static unsigned& cursorCount(int tab) { static unsigned n[7]; return n[tab >= 0 && tab < 6 ? tab : 6]; }
-    static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); if (n < 12u) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == 12u ? " - no more until this screen is opened again" : ""); } }
+    static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); const unsigned cap = tab == 0 ? 200u : 12u; if (n < cap) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == cap ? " - no more until this screen is opened again" : ""); } }
+    static bool settling() { return g_fs.tab != FS_TAB_HOME && g_fs_opened_at && fsNow() - g_fs_opened_at < kFsSettleMs; }
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
-    template <int K> bool tabFocus(const bmw::Parcel&) { cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    template <int K> bool tabFocus(const bmw::Parcel&) {
+        if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
+        cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;
