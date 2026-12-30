@@ -76,7 +76,15 @@ static void h_registry(void *u, const uint16_t *pairs, int n) {
 static void h_up(void *u, uint16_t device) { (void)u; logf_("vehicle block up at %04x", (unsigned)device); g_up = 1; }
 static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n) {
   char hex[200]; size_t i, o = 0; uint16_t v[4]; int k; (void)u;
-  if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP && fkt != F_KM) return;
+  if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP && fkt != F_KM) {
+    /* 0.9.9: the scan answers (see asker): every answer in C00..C1F into the log, a bounded number */
+    static unsigned scanned = 0;
+    if (fkt < 0xC00u || fkt > 0xC1Fu || scanned >= 96u) return;
+    scanned++; hex[0] = 0;
+    for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
+    logf_("scan fkt %03x op %x: %u bytes: %s", (unsigned)fkt, (unsigned)op, (unsigned)n, hex);
+    return;
+  }
   hex[0] = 0;
   for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
   logf_("fkt %03x op %x: %u bytes: %s", (unsigned)fkt, (unsigned)op, (unsigned)n, hex);
@@ -103,6 +111,10 @@ static void *asker(void *arg) {
   while (g_running && getppid() == parent) {
     if (g_km_mode) { if (g_km_done || ++tries > 8) break; if (g_up) dsi_send_fn(VEH_FBLOCK, VEH_INST, F_KM, OP_GET, 0, 0); sleep_ms(500); continue; }
     if (g_up) { dsi_send_fn(VEH_FBLOCK, VEH_INST, F_PRESS, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_TEMP, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_STATUS, OP_GET, 0, 0); }
+    /* 0.9.9 (car 12/30: the factory screen shows 35/36/35/35 psi standing still, C02 and C09 answer ff fe for all four): where does
+       this car keep them? One read (Get, nothing is set) of each function C00..C1F, twice a run, the answers into the log. */
+    if (g_up && tries < 2) { unsigned f; tries++;
+      for (f = 0xC00u; f <= 0xC1Fu && g_running; f++) { if (f == F_STATUS || f == F_PRESS || f == F_TEMP) continue; dsi_send_fn(VEH_FBLOCK, VEH_INST, (uint16_t)f, OP_GET, 0, 0); sleep_ms(40); } }
     publish();                                                           /* "no values" too, so the picture never keeps old ones */
     sleep_ms(1000);
   }
