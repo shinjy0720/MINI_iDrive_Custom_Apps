@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.16-beta.fullscreen** (2026-12-30) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- **지금 릴리스: gauge-v0.9.17-beta.fullscreen** (2026-12-31, iDrive 화면 테마 추가) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)
@@ -15,13 +15,14 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 
 | 화면 | |
 |---|---|
-| 시작 화면 — 여섯 칸 중 골라서 열기 | ![](docs/fullscreen/screen-home.png) |
+| 시작 화면 — 여섯 칸 + 오른쪽 테마 칸 | ![](docs/fullscreen/screen-home.png) |
 | 실시간 게이지 | ![](docs/fullscreen/screen-boost.png) |
 | 변속 (D / S / M + 단수) | ![](docs/fullscreen/screen-shift.png) |
 | 런치 / 가속 타이머 | ![](docs/fullscreen/screen-launch.png) |
 | 엔진 고장 코드 | ![](docs/fullscreen/screen-codes.png) |
 | 타이어 — 바퀴별 공기압 · 온도 | ![](docs/fullscreen/screen-tyres.png) |
 | 정비 주기 (보기만) | ![](docs/fullscreen/screen-service.png) |
+| 테마 — 차의 iDrive 화면 그림 바꾸기 (0.9.17~) | ![](docs/fullscreen/screen-theme.png) |
 
 사진은 차에 들어가는 그리기 코드(`native/src/fullscreen/`)를 PC 에서 돌려 만든 것이고 값은 예시입니다.
 
@@ -69,7 +70,7 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 
 다른 프로젝트(CalgonDD/Custom-ID6-Apps, PolyForm Strict)의 코드 · 그림은 쓰지 않았습니다 — 헤드유닛에 대한 사실(번호 · 형식)만 참고.
 
-## iDrive 화면 테마 (`theme-tool` 브랜치 — 릴리스 전, 실차 미확인)
+## iDrive 화면 테마 (gauge-v0.9.17~, 실차 미확인)
 
 MINI APPS 의 '테마' 화면에서 차의 **iDrive 화면 그림**(바탕 2장, 상태 줄 2장, 아이콘, 색 세계 미리 보기)을 테마로 바꿉니다.
 테마는 여섯: GP, 테일러드, 봄, 여름, 가을, 겨울. 계기판은 바꾸지 않습니다.
