@@ -293,7 +293,7 @@ class MiniApps : public bmw::PluginApp {
         pageShown(Tab, focused);
         return true;
     }
-    template <int N> bool carPick(const bmw::Parcel&) { fsCarPick(N); return true; }
+    template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
     // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.

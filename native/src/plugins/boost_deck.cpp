@@ -517,10 +517,18 @@ bool BoostDeck::invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
 
 void BoostDeck::poll() {
     if (g_show_settings_at && bd_mono_ms()>=g_show_settings_at) { g_show_settings_at=0; settingsButtonVisible(this,true); }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    // Full-screen build: this page is under our picture, the preview this click was made to clear is never seen. And here the
+    // click is a jump to the gauge screen that iDrive did not ask for: the page turns "visible" at other moments than in the
+    // plain build (the start screen's previews, the screens that hang under it), so it could pull the driver out of an option
+    // list (car 12/30: "gauge layout" would not open). Not done.
+    g_click_at=0;
+#else
     if (g_click_at && bd_mono_ms()>=g_click_at) {
         g_click_at=0; g_last_click=bd_mono_ms();
         triggerEvent(preferences_.choice[BOOST_STYLE] ? 9911u : 9910u);
     }
+#endif
     reapCollector();
     reapTone();
     startVisibleCollector();
