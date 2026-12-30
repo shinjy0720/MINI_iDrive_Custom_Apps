@@ -2,7 +2,7 @@
 """The on-car full-screen app's picture pack: static screen backgrounds, tintable masks (bar segments, ring segments), small
 state pictures, the car layers and font atlases -> fs_pack.bin + fs_assets.h (sprite numbers for the C scenes).
 
-    python3 pack.py <out dir> [native/src]      fonts: /tmp/ci/wv/fonts (as tools/gauge/gp2.py)
+    FS_THEMES=<theme folders of tools/theme/make_themes.py> python3 pack.py <out dir> [native/src]      fonts: /tmp/ci/wv/fonts (as tools/gauge/gp2.py)
 """
 import sys, os, re, struct, zlib, math, json
 import numpy as np
@@ -176,9 +176,60 @@ seg_pair("SEG_SVC", 200, 14, 10)
 # ------------------------------------------------------------------ the start screen: six tiles
 s = gp.Scr(-1); s.poly([(40, 26), (58, 26), (46, 58), (28, 58)], fill=RED); s.poly([(64, 26), (74, 26), (62, 58), (52, 58)], fill=(120, 10, 24))
 s.text(92, 42, "MINI APPS", num(30), INK, "lm"); s.text(1240, 42, "돌려서 고르고 눌러서 엽니다", ko(14), DIM, "rm")
-for i in range(6): s.cell(40 + (i % 3) * 408, 88 + (i // 3) * 184, 384, 164, 20, fill=(22, 24, 28), tab=False)
+# 12/31 (the owner: the theme at the right, two tiles high): six tiles 3 x 2, narrower, and one tall theme tile
+for i in range(6): s.cell(40 + (i % 3) * 304, 88 + (i // 3) * 184, 292, 164, 20, fill=(22, 24, 28), tab=False)
+s.cell(952, 88, 288, 348, 20, fill=(22, 24, 28), tab=False)
+s.text(972, 174, "일반", ko(12), DIM, "ld"); s.text(972, 291, "스포츠", ko(12), DIM, "ld")
+s.d.rectangle(s.P(971, 177, 1221, 272), outline=(44, 47, 54), width=S); s.d.rectangle(s.P(971, 294, 1221, 389), outline=(44, 47, 54), width=S)
 add_bg("BG_HOME", s)
-l = Lay(); l.cell(100, 100, 384, 164, 20, fill=(52, 10, 16, 255), outline=RED + (255,), wd=2, hl=False); l.text(100 + 384 - 22, 100 + 164 - 26, "열기 ▶", ko(14, True), RED, "rm"); add_rgba("TILE_ON", l, rel=(100, 100))
+l = Lay(); l.cell(100, 100, 292, 164, 20, fill=(52, 10, 16, 255), outline=RED + (255,), wd=2, hl=False); l.text(100 + 292 - 18, 100 + 164 - 22, "열기 ▶", ko(13, True), RED, "rm"); add_rgba("TILE_ON", l, rel=(100, 100))
+l = Lay(); l.cell(100, 100, 288, 348, 20, fill=(52, 10, 16, 255), outline=RED + (255,), wd=2, hl=False); l.text(100 + 288 - 18, 100 + 22, "열기 ▶", ko(13, True), RED, "rm")
+l.d.rectangle(l.P(119, 189, 369, 284), outline=(120, 30, 40, 255), width=S); l.d.rectangle(l.P(119, 306, 369, 401), outline=(120, 30, 40, 255), width=S)
+l.text(120, 186, "일반", ko(12), SUB + (255,), "ld"); l.text(120, 303, "스포츠", ko(12), SUB + (255,), "ld"); add_rgba("TILE_THEME_ON", l, rel=(100, 100))
+# ------------------------------------------------------------------ 6 테마 (12/31): the iDrive screen themes mini-theme-qnx applies
+THEME_DIR = os.environ.get("FS_THEMES") or (sys.argv[3] if len(sys.argv) > 3 else "")
+if not os.path.isfile(os.path.join(THEME_DIR, "themes.txt")):
+    raise SystemExit("pack.py: the theme folders are needed for the theme screen's small pictures: python3 tools/theme/make_themes.py <dir>, then FS_THEMES=<dir>")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "theme"))
+import make_themes as MT
+THEMES = [("", "순정")] + [tuple(x.split("\t")) for x in open(os.path.join(THEME_DIR, "themes.txt"), encoding="utf-8").read().split("\n") if x]
+assert [k for k, _ in THEMES] == ["", "gp", "tailored", "spring", "summer", "autumn", "winter"], THEMES   # the order fs_scenes.c and mini_apps.cpp name them in
+
+
+def thumb(key, which, w, h):
+    """a theme's background, small. The factory theme has no picture of ours to show (the car's own pictures are not copied
+    into this package): a plain dark card."""
+    if key:
+        return Image.open(os.path.join(THEME_DIR, key, MT.PATHS[which])).convert("RGB").resize((w, h), Image.LANCZOS)
+    im = Image.new("RGB", (w, h), (30, 32, 37) if which == "global" else (16, 17, 20)); d = ImageDraw.Draw(im)
+    for i in range(-h, w, 9): d.line((i, h, i + h, 0), fill=(36, 38, 44) if which == "global" else (21, 22, 26), width=1)
+    f = ImageFont.truetype(gp.F + "Pretendard-Bold.otf", max(11, h // 5)); d.text((w / 2, h / 2), "차의 원래 그림", font=f, fill=(150, 155, 164), anchor="mm")
+    return im
+
+
+def add_bg_with(name, s, pastes):
+    """a background with small pictures set into it after the glow (the glow would wash them out)"""
+    im = bloom(s.im).resize((W, H), Image.LANCZOS)
+    for pic, x, y in pastes: im.paste(pic, (x, y))
+    a = np.asarray(im)[..., ::-1]
+    return add(name, K_RGB, 0, 0, np.dstack([a, np.full((H, W), 255, np.uint8)]).astype(np.uint8))
+
+
+s = gp.Scr(6); s.text(150, 30, "iDrive 화면 테마", ko(22), INK, "lm"); s.text(150, 60, "차의 iDrive 화면 바탕 · 상태 줄 · 아이콘을 바꿉니다. 다시 시동하면 보입니다.", ko(14), DIM, "lm")
+pastes = []
+for i, (key, nm) in enumerate(THEMES):
+    x = 150 + i * 161; s.cell(x, 86, 150, 196, 14, tab=False)
+    pastes += [(thumb(key, "global", 134, 50), x + 8, 96), (thumb(key, "gokart", 134, 50), x + 8, 152)]
+    s.text(x + 75, 226, nm, ko(19), INK, "mm")
+s.cell(150, 300, 1116, 100, 14)
+s.button(150, 414, 200, 44, "이 테마 적용", on=True); s.button(362, 414, 200, 44, "순정으로 되돌리기")
+s.text(582, 436, "순정 그림은 처음 한 번 따로 보관합니다 · 문제가 생기면 스스로 순정으로 돌아갑니다", ko(13), DIM, "lm")
+add_bg_with("BG_THEME", s, pastes)
+l = Lay(); l.cell(100, 100, 150, 196, 14, fill=(0, 0, 0, 0), outline=RED + (255,), wd=2, tab=True, hl=False); add_rgba("CARD_ON", l, rel=(100, 100))
+for i, (key, nm) in enumerate(THEMES):          # the start screen's theme tile shows the applied theme's two backgrounds
+    for which, suf in (("global", "N"), ("gokart", "S")):
+        a = np.asarray(thumb(key, which, 248, 93))[..., ::-1]
+        add("THUMB_%s_%d" % (suf, i), K_RGB, 0, 0, np.ascontiguousarray(np.dstack([a, np.full(a.shape[:2], 255, np.uint8)]).astype(np.uint8)))
 
 
 def icon(k):
@@ -191,13 +242,17 @@ def icon(k):
     if k == 4:
         d.rounded_rectangle(P(X - 15, Y - 32, X + 15, Y + 32), radius=9 * S, outline=255, width=w)
         for q in range(-20, 21, 10): d.line(P(X - 9, Y + q, X + 9, Y + q), fill=255, width=2 * S)
+    if k == 6:      # a painter's palette
+        d.ellipse(P(X - 30, Y - 24, X + 30, Y + 26), outline=255, width=w)
+        for px, py in ((-14, -8), (2, -12), (15, -2)): d.ellipse(P(X + px - 5, Y + py - 5, X + px + 5, Y + py + 5), fill=255)
+        d.ellipse(P(X - 2, Y + 4, X + 14, Y + 18), outline=255, width=w)
     if k == 5: d.arc(P(X - 27, Y - 27, X - 1, Y - 1), 18, 252, fill=255, width=w); d.line(P(X - 6, Y - 6, X + 26, Y + 26), fill=255, width=w); d.ellipse(P(X + 22, Y + 22, X + 30, Y + 30), fill=255)
     add_mask("ICON_%d" % k, l, False, rel=(200, 200))
 
 
-for k in range(6): icon(k)
+for k in range(7): icon(k)
 # where the controller's cursor stands among the side tabs (a white frame over the tab) and on the home label
-l = Lay(); l.cell(100, 100, 112, 54, 12, fill=(0, 0, 0, 0), outline=INK + (255,), wd=2, tab=False, hl=False); add_rgba("TAB_FOCUS", l, rel=(100, 100))
+l = Lay(); l.cell(100, 100, 112, 48, 12, fill=(0, 0, 0, 0), outline=INK + (255,), wd=2, tab=False, hl=False); add_rgba("TAB_FOCUS", l, rel=(100, 100))
 l = Lay(); l.cell(100, 100, 112, 40, 10, fill=(0, 0, 0, 0), outline=INK + (255,), wd=2, tab=False, hl=False); add_rgba("HOME_FOCUS", l, rel=(100, 100))
 mid = lambda a, b: ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
 T_, R_, B_, L_ = mid(O4[0], O4[1]), mid(O4[2], O4[3]), mid(O4[4], O4[5]), mid(O4[6], O4[7]); tyre_counts = []

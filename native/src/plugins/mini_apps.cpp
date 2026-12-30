@@ -45,10 +45,11 @@ const char kFsVehicle[] = DECK_DIR("MINIApps") "mini-most-vehicle-qnx";   // tyr
 const char kFsCarInfo[] = DECK_DIR("MINIApps") "mini-car-info-qnx";       // service intervals, D/S/M (UDS 22, read only)
 struct FsLink {
     bmw::PluginApp* host; int fd; struct sockaddr_in to; int tab; bool visible, ticking; pid_t child; unsigned seq; uint64_t hidden_at;
-    int home_sel, focus;                                     // the cursor: the start screen's tile / the side tab (6 = home, 255 = not known)
+    int home_sel, focus;                                     // the cursor: the start screen's tile / the side tab (7 = home, 10.. = a button inside, 255 = not known)
 } g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
-const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
+const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsTheme = 64003u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
+const unsigned kFsThemePick = 64080u, kFsThemeApply = 64088u, kFsThemeRestore = 64089u;
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
 const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
@@ -152,9 +153,10 @@ void fsService() {                                           // one read; it end
 // a screen opens with the cursor on its first visible button. So the buttons are written in reverse (clockwise = the next one
 // to the eye), and the cursor is put on the wanted button the way the 0.8 realtime page did it for its touch-only buttons
 // (worked on cars): while a screen is not open, all its cursor buttons but the wanted one are hidden (property 3); 0.6 s
-// after it opens they are shown again. Slot 0..5 = the six screens (wanted: the screen's own tab), 6 = the start screen
+// after it opens they are shown again. Slot 0..6 = the seven screens (wanted: the screen's own tab), 7 = the start screen
 // (wanted: the tile last chosen).
-struct FsButtons { int n; unsigned id[16]; } g_btn[7];
+enum { kFsSlots = FS_TABS + 1, kFsHomeSlot = FS_TABS };
+struct FsButtons { int n; unsigned id[24]; } g_btn[kFsSlots];
 bool g_btn_parked = false; uint64_t g_btn_show_at = 0; int g_btn_show_slot = -1;
 // 0.9.16: when the open screen got the focus. Cursor notices in the first half second are the left screen's buttons being
 // hidden under the cursor (log 12/30 21:08: tab 1..5 within 6 ms of 'focus 0 on' after leaving the service screen): the
@@ -169,30 +171,30 @@ void fsButtonsLoad() {
     while (fgets(line, sizeof line, f)) {
         char* p = line; char* e = 0;
         const unsigned long slot = strtoul(p, &e, 10);       // strtoul and fgets: names the picture program already takes from this unit
-        if (e == p || slot > 6) continue;
+        if (e == p || slot >= kFsSlots) continue;
         FsButtons& b = g_btn[slot]; b.n = 0;
-        for (p = e; b.n < 16; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
+        for (p = e; b.n < 24; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
         ++rows;
     }
     fclose(f);
     fsLog("cursor buttons: %d screens", rows);
 }
 void fsButtonsSet(int slot, int only) {                     // only >= 0: that one alone is visible; -1: all of them
-    if (!g_fs.host || slot < 0 || slot > 6) return;
-    { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == 6 ? 255 : slot, g_btn[slot].n);
-                                             else fsLog("buttons of screen %d: only %d left", slot == 6 ? 255 : slot, only); } }
+    if (!g_fs.host || slot < 0 || slot >= kFsSlots) return;
+    { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == kFsHomeSlot ? 255 : slot, g_btn[slot].n);
+                                             else fsLog("buttons of screen %d: only %d left", slot == kFsHomeSlot ? 255 : slot, only); } }
     const FsButtons& b = g_btn[slot];
     for (int i = 0; i < b.n; ++i) { bmw::Parcel v(only < 0 || i == only); g_fs.host->setProperty(b.id[i], kPropVisibleFs, v); }
 }
-int fsSlot(int tab) { return tab == FS_TAB_HOME ? 6 : (tab >= 0 && tab < 6) ? tab : -1; }
+int fsSlot(int tab) { return tab == FS_TAB_HOME ? kFsHomeSlot : (tab >= 0 && tab < FS_TABS) ? tab : -1; }
 void fsButtonsPark(int slot) {
     if (slot < 0 || !g_btn[slot].n) return;
-    int want = slot == 6 ? g_fs.home_sel : slot;
+    int want = slot == kFsHomeSlot ? g_fs.home_sel : slot;
     if (want < 0 || want >= g_btn[slot].n) want = 0;
     fsButtonsSet(slot, want);
 }
 void fsButtonsTick() {                                       // on the app's thread, with every tick and once 1.5 s after the app starts
-    if (!g_btn_parked) { g_btn_parked = true; for (int s = 0; s < 7; ++s) if (s != g_btn_show_slot) fsButtonsPark(s); }
+    if (!g_btn_parked) { g_btn_parked = true; for (int s = 0; s < kFsSlots; ++s) if (s != g_btn_show_slot) fsButtonsPark(s); }
     if (g_btn_show_at && fsNow() >= g_btn_show_at) { g_btn_show_at = 0; fsButtonsSet(g_btn_show_slot, -1); }
 }
 // ---- the car's own values from iDrive (0.9.14): the other way to the numbers
@@ -265,11 +267,104 @@ public:
         delete this;
     }
 };
+// ---- the iDrive screen theme (12/31): chosen on the theme screen, put on the car by mini-theme-qnx (src/tools/mini_theme.c)
+// That tool keeps the factory pictures, checks every write and undoes a failed run; this side only starts it and shows what it
+// answered. The order is fs_state.h's: 0 the car's own pictures, then the six theme folders.
+const char kThemeTool[] = DECK_DIR("MINIApps") "mini-theme-qnx";
+const char kThemeApplied[] = "/var/opt/hmi/data/ID5/MINITheme/applied";   // the tool's own note: the applied theme's file, or "factory"
+const char* const kThemeKey[FS_THEME_COUNT] = {"", "gp", "tailored", "spring", "summer", "autumn", "winter"};
+struct FsTheme { int applied, picked, state, code, doing; pid_t child, aux; unsigned boot_ticks; bool picked_set; } g_theme = {0, 0, 0, 0, 0, -1, -1, 0, false};
+const unsigned kThemeBootKey = 0x4D465332u, kThemeBootMs = 1500u, kThemeBootTicks = 40u;   // "MFS2": 40 x 1.5 s = the minute a start must last
+void fsThemeRead() {
+    int found = 0;
+    FILE* f = fopen(kThemeApplied, "r");
+    if (f) {
+        char line[260]; line[0] = 0;
+        if (fgets(line, sizeof line, f)) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == '/' || line[n - 1] == ' ')) line[--n] = 0;
+            const char* name = line;
+            for (const char* q = line; *q; ++q) if (*q == '/') name = q + 1;
+            n = strlen(name);
+            if (n > 4 && !strcmp(name + n - 4, ".mth")) line[(name - line) + n - 4] = 0;   // the theme file's name without its ending
+            for (int k = 1; k < FS_THEME_COUNT; ++k) if (!strcmp(name, kThemeKey[k])) found = k;
+        }
+        fclose(f);
+    }
+    g_theme.applied = found;
+    if (!g_theme.picked_set) g_theme.picked = found;
+}
+void fsThemeSend() {
+    struct fs_theme t; memset(&t, 0, sizeof t);
+    t.magic = FS_MAGIC; t.type = FS_THEME; t.applied = static_cast<uint8_t>(g_theme.applied); t.picked = static_cast<uint8_t>(g_theme.picked);
+    t.state = static_cast<uint8_t>(g_theme.state); t.code = g_theme.code;
+    fsRaw(&t, sizeof t);
+}
+int fsEnded(pid_t& child, int* code) {                      // 1 = it has ended (code: its exit code, or 1000 + the signal), 0 = still running or none
+    if (child <= 0) return 0;
+    int status = 0;
+    const pid_t c = child, ended = waitpid(c, &status, WNOHANG);
+    if (ended == c) { child = -1; *code = (status & 0x7f) == 0 ? (status >> 8) & 0xff : 1000 + (status & 0x7f); return 1; }
+    if (ended < 0 && errno == ECHILD && kill(c, 0) != 0 && errno == ESRCH) { child = -1; *code = 999; return 1; }   // gone, no status to read
+    return 0;
+}
+void fsThemePoll() {
+    int code = 0;
+    if (fsEnded(g_theme.aux, &code)) fsLog("theme: start check ended with %d%s", code, code == 20 ? " (the factory pictures were put back automatically)" : "");
+    if (!fsEnded(g_theme.child, &code)) return;
+    fsThemeRead();
+    const bool ok = code == 0 || code == 17;                 // 17: done, the partition stayed writable
+    g_theme.state = ok ? (g_theme.doing ? 2 : 3) : 4; g_theme.code = code;
+    if (ok) { g_theme.picked = g_theme.applied; g_theme.picked_set = false; }
+    fsLog("theme: %s ended with %d, applied now %d", g_theme.doing ? kThemeKey[g_theme.doing] : "factory", code, g_theme.applied);
+    fsThemeSend();
+}
+void fsThemeStart(int which) {                               // 0 = the factory pictures back, 1.. = that theme
+    static char dir[160];
+    int code = 0;
+    if (which < 0 || which >= FS_THEME_COUNT) return;
+    if (g_theme.child > 0 && !fsEnded(g_theme.child, &code)) { fsLog("theme: still working, press not taken"); return; }
+    g_theme.doing = which;
+    if (which) {
+        snprintf(dir, sizeof dir, DECK_DIR("MINIApps") "themes/%s.mth", kThemeKey[which]);
+        const char* const args[] = {kThemeTool, "--apply", dir, 0};
+        g_theme.child = launch(args, -1);
+    } else {
+        const char* const args[] = {kThemeTool, "--restore", 0};
+        g_theme.child = launch(args, -1);
+    }
+    fsLog("theme: %s started, pid %d", which ? kThemeKey[which] : "factory", static_cast<int>(g_theme.child));
+    if (g_theme.child > 0) { g_theme.state = 1; g_theme.code = 0; } else { g_theme.state = 4; g_theme.code = 2; }
+    fsThemeSend();
+}
+// Every iDrive start is told to the tool at once; a start that lasts a minute is told too. After a theme change, three starts
+// in a row that did not last make the tool put the factory pictures back by itself (its probation; nothing happens without one).
+void fsThemeBootPost() {
+    if (!g_fs.host) return;
+    bmw::Parcel data;
+    data.writeUInt32(kThemeBootKey);
+    g_fs.host->post(bmw::Message(0x40000003u, data), kThemeBootMs);
+}
+void fsThemeBoot() {
+    const char* const args[] = {kThemeTool, "--started", 0};
+    g_theme.aux = launch(args, -1);
+    g_theme.boot_ticks = 0;
+    fsThemeBootPost();
+}
+void fsThemeBootTick() {
+    int code = 0;
+    if (++g_theme.boot_ticks < kThemeBootTicks) { fsThemeBootPost(); return; }
+    if (fsEnded(g_theme.aux, &code)) fsLog("theme: start check ended with %d%s", code, code == 20 ? " (the factory pictures were put back automatically)" : "");
+    if (g_theme.aux > 0) return;                             // the start check still runs after a minute: leave it alone
+    const char* const args[] = {kThemeTool, "--healthy", 0};
+    g_theme.aux = launch(args, -1);
+}
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::g_gear != 2u; }
 void fsTick() {
     g_fs.ticking = false;
     fsButtonsTick();
+    fsThemePoll();
     if (g_fs.visible) { fsProgram(); fsShow(fsMayShow()); fsPostTick(); return; }
     if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
     fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
@@ -361,6 +456,7 @@ class MiniApps : public bmw::PluginApp {
     static void pageShown(int tab, bool on) {
         fsFocus(tab, on);
         if (on) fsCarSend();                                 // the picture program may have started just now
+        if (on) { fsThemeRead(); fsThemeSend(); }            // the start screen's theme tile and the theme screen
         if (tab == FS_TAB_TYRES) fsTyres(on);
         if (tab == FS_TAB_SERVICE && on) fsService();        // read when the screen opens, and again by its button
     }
@@ -375,11 +471,15 @@ class MiniApps : public bmw::PluginApp {
     }
     template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
+    // the theme screen: a card picks, the two buttons under them do it (nothing is written to the car by a pick)
+    template <int K> bool themePick(const bmw::Parcel&) { fsLog("theme: picked %d", K); g_theme.picked = K; g_theme.picked_set = true; if (g_theme.state != 1) g_theme.state = 0; fsThemeSend(); return true; }
+    bool themeApply(const bmw::Parcel&) { fsLog("theme: apply pressed (picked %d, applied %d)", g_theme.picked, g_theme.applied); fsThemeStart(g_theme.picked); return true; }
+    bool themeRestore(const bmw::Parcel&) { fsLog("theme: back to factory pressed"); g_theme.picked = 0; g_theme.picked_set = true; fsThemeStart(0); return true; }
     // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
     // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.
     // 0.9.15: counted for each screen, and the count starts again each time that screen is opened, so the lines of the
     // screen in question are there however long the run was (log 12/30: the 60 of the run were used up early).
-    static unsigned& cursorCount(int tab) { static unsigned n[7]; return n[tab >= 0 && tab < 6 ? tab : 6]; }
+    static unsigned& cursorCount(int tab) { static unsigned n[FS_TABS + 1]; return n[tab >= 0 && tab < FS_TABS ? tab : FS_TABS]; }
     static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); const unsigned cap = tab == 0 ? 200u : 12u; if (n < cap) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == cap ? " - no more until this screen is opened again" : ""); } }
     static bool settling() { return g_fs.tab != FS_TAB_HOME && g_fs_opened_at && fsNow() - g_fs_opened_at < kFsSettleMs; }
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
@@ -397,6 +497,7 @@ class MiniApps : public bmw::PluginApp {
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_HOME> >;    addHandler(kFsHome, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_TYRES> >;   addHandler(kFsTyres, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_SERVICE> >; addHandler(kFsService, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_THEME> >;   addHandler(kFsTheme, 1u, a);
 #define CP(n) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::carPick<n> >; addHandler(64200u + n, a)
 #define CP10(b) CP(b); CP(b + 1); CP(b + 2); CP(b + 3); CP(b + 4); CP(b + 5); CP(b + 6); CP(b + 7); CP(b + 8); CP(b + 9)
         CP(0); CP(1); CP(2); CP(3); CP(4);                                        // model
@@ -405,15 +506,20 @@ class MiniApps : public bmw::PluginApp {
 #undef CP10
 #undef CP
 #define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)
-        HF(0); HF(1); HF(2); HF(3); HF(4); HF(5);
+        HF(0); HF(1); HF(2); HF(3); HF(4); HF(5); HF(6);
 #undef HF
 #define TF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<k> >; addHandler(kFsTabFocus + k, a)
-        TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6);
+        TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6); TF(7);
 #undef TF
 #define IF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<10 + k> >; addHandler(kFsInnerFocus + k, a)   /* a button inside the screen */
-        IF(0); IF(1); IF(2); IF(3); IF(4);
+        IF(0); IF(1); IF(2); IF(3); IF(4); IF(5); IF(6); IF(7); IF(8);
 #undef IF
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::serviceRead>; addHandler(64040u, a);
+#define TP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themePick<k> >; addHandler(kFsThemePick + k, a)
+        TP(0); TP(1); TP(2); TP(3); TP(4); TP(5); TP(6);
+#undef TP
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeApply>; addHandler(kFsThemeApply, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeRestore>; addHandler(kFsThemeRestore, a);
     }
 #endif
 
@@ -439,6 +545,7 @@ public:
         fsCarLoad();
         fsHandlers();
         fsButtonsLoad();
+        fsThemeBoot();                                       // tells the theme tool of this start (its automatic restore)
         { bmw::Parcel data; data.writeUInt32(kFsKey); post(bmw::Message(0x40000003u, data), kFsBtnFirstMs); }   // the first hiding, once iDrive has built the screens
 #endif
         return true;
@@ -454,6 +561,7 @@ public:
         fsTyres(false);
         if (fsAlive(g_fs_service)) kill(g_fs_service, SIGTERM);
         if (fsAlive(g_fs_km)) kill(g_fs_km, SIGTERM);
+        // the theme tool is never stopped half-way: it ends by itself
 #endif
         return true;   // 단독 덱들과 같게(기본 onFinalize 는 부르지 않음)
     }
@@ -462,6 +570,7 @@ public:
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
 #ifdef MINIAPPS_FS
         if (key == kFsKey) { fsTick(); return true; }
+        if (key == kThemeBootKey) { fsThemeBootTick(); return true; }
 #endif
         for (int i = 0; i < 4; ++i)
             if (deck_[i] && deck_[i]->invokeDataUpdate(key, data)) return true;

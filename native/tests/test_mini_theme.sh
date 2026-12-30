@@ -22,8 +22,30 @@ for th in ("theme1", "theme2"): open(os.path.join(d, th, "files.txt"), "w").writ
 for name, (w, h, ct), rel in (("wrongsize", (65, 24, 6), rels[0]), ("wrongkind", (64, 24, 2), rels[0])):
     p = os.path.join(d, name, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(png(w, h, 50, ct))
     open(os.path.join(d, name, "files.txt"), "w").write(rel + "\n")
+# the icon as the factory has most of them: 8-bit grey + alpha. A theme may bring it as RGBA (colour), not as RGB, not 16-bit.
+def png_any(w, h, depth, ctype):
+    px = {0: 1, 2: 3, 4: 2, 6: 4}[ctype] * depth // 8
+    raw = b"".join(b"\x00" + bytes([90]) * (w * px) for _ in range(h))
+    def chunk(t, b): return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+g = "mini/id6l/assetDB/Main/x/grey.png"
+for base, (depth, ct) in (("live", (8, 4)), ("colour", (8, 6)), ("greyagain", (8, 4)), ("rgb", (8, 2)), ("deep", (16, 6))):
+    p = os.path.join(d, base, g); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(png_any(12, 12, depth, ct))
+    if base != "live": open(os.path.join(d, base, "files.txt"), "w").write(g + "\n")
 os.makedirs(os.path.join(d, "outside"), exist_ok=True); open(os.path.join(d, "outside", "files.txt"), "w").write("bmw/id6l/x/y.png\n")
 os.makedirs(os.path.join(d, "dots"), exist_ok=True); open(os.path.join(d, "dots", "files.txt"), "w").write("mini/../../etc/x.png\n")
+# each theme folder -> one theme file (<name>.mth), the form the tool takes
+for th in os.listdir(d):
+    lst = os.path.join(d, th, "files.txt")
+    if not os.path.isfile(lst): continue
+    out = b"MINITHEME1\n"
+    for rel in open(lst).read().split("\n"):
+        if not rel or rel.startswith("#"): continue
+        pic = os.path.join(d, th, rel); data = open(pic, "rb").read() if os.path.isfile(pic) else png(4, 4, 1)
+        out += rel.encode() + b"\n" + str(len(data)).encode() + b"\n" + data + b"\n"
+    open(os.path.join(d, th + ".mth"), "wb").write(out)
+open(os.path.join(d, "cut.mth"), "wb").write(open(os.path.join(d, "theme1.mth"), "rb").read()[:-40])      # a theme file cut short
+open(os.path.join(d, "other.mth"), "wb").write(b"something else\n")
 PY
 export MINITHEME_TEST_ROOT="$D"
 run() { set +e; "$D/mt" "$@" 2>/dev/null; RC=$?; set -e; }
@@ -32,36 +54,51 @@ A=mini/id6l/widgetasset/deliveries/Background/a/bitmaps/bg_global.png
 C=mini/id6l/assetDB/Main/x/icon.png
 cp -r "$D/live" "$D/orig"
 
-run --check "$D/theme1";    [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" || { echo "check changed something or failed ($RC)"; exit 1; }
-run --apply "$D/wrongsize"; [ $RC = 30 ] && same "$D/live/$A" "$D/orig/$A" || { echo "another size was not refused ($RC)"; exit 1; }
-run --apply "$D/wrongkind"; [ $RC = 30 ] || { echo "another colour type was not refused ($RC)"; exit 1; }
-run --apply "$D/outside";   [ $RC = 12 ] || { echo "a path outside mini/ was not refused ($RC)"; exit 1; }
-run --apply "$D/dots";      [ $RC = 12 ] || { echo "a path with .. was not refused ($RC)"; exit 1; }
+run --check "$D/theme1.mth";    [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" || { echo "check changed something or failed ($RC)"; exit 1; }
+run --apply "$D/wrongsize.mth"; [ $RC = 30 ] && same "$D/live/$A" "$D/orig/$A" || { echo "another size was not refused ($RC)"; exit 1; }
+run --apply "$D/wrongkind.mth"; [ $RC = 30 ] || { echo "another colour type was not refused ($RC)"; exit 1; }
+run --apply "$D/outside.mth";   [ $RC = 12 ] || { echo "a path outside mini/ was not refused ($RC)"; exit 1; }
+run --apply "$D/dots.mth";      [ $RC = 12 ] || { echo "a path with .. was not refused ($RC)"; exit 1; }
+run --apply "$D/cut.mth";     [ $RC = 12 ] && same "$D/live/$A" "$D/orig/$A" || { echo "a theme file cut short was not refused ($RC)"; exit 1; }
+run --apply "$D/other.mth";   [ $RC = 12 ] || { echo "a file that is not a theme was not refused ($RC)"; exit 1; }
+run --apply "$D/theme1";      [ $RC = 12 ] || { echo "a folder was taken as a theme ($RC)"; exit 1; }
 [ ! -e "$D/var/factory" ] || [ -z "$(find "$D/var/factory" -type f)" ] || { echo "a refused theme saved files"; exit 1; }
 
-run --apply "$D/theme1";    [ $RC = 0 ] || { echo "apply failed ($RC)"; exit 1; }
+run --apply "$D/theme1.mth";    [ $RC = 0 ] || { echo "apply failed ($RC)"; exit 1; }
 same "$D/live/$A" "$D/theme1/$A" && same "$D/live/$C" "$D/theme1/$C" || { echo "the theme's pictures are not in place"; exit 1; }
 same "$D/var/factory/$A" "$D/orig/$A" && [ -f "$D/var/probation" ] && grep -q theme1 "$D/var/applied" || { echo "no factory copy, probation or applied note"; exit 1; }
 
 # a second theme over the first: the saved copy stays the factory file
-run --apply "$D/theme2";    [ $RC = 0 ] && same "$D/live/$A" "$D/theme2/$A" && same "$D/var/factory/$A" "$D/orig/$A" || { echo "second theme: wrong live file or the factory copy changed ($RC)"; exit 1; }
+run --apply "$D/theme2.mth";    [ $RC = 0 ] && same "$D/live/$A" "$D/theme2/$A" && same "$D/var/factory/$A" "$D/orig/$A" || { echo "second theme: wrong live file or the factory copy changed ($RC)"; exit 1; }
 [ "$(wc -l < "$D/var/files.txt")" = 3 ] || { echo "the list of replaced files has doubles"; exit 1; }
+
+# a grey + alpha factory icon: a colour (RGBA) picture is taken, RGB and 16-bit are refused; with the colour one in place the
+# kind to fit is still the factory file's (a grey one is taken again, RGB still refused); and a theme that does not name the
+# icon puts its factory copy back
+G=mini/id6l/assetDB/Main/x/grey.png
+run --apply "$D/rgb.mth";       [ $RC = 30 ] && same "$D/live/$G" "$D/orig/$G" || { echo "grey icon: an RGB picture was not refused ($RC)"; exit 1; }
+run --apply "$D/deep.mth";      [ $RC = 30 ] || { echo "grey icon: a 16-bit picture was not refused ($RC)"; exit 1; }
+run --apply "$D/colour.mth";    [ $RC = 0 ] && same "$D/live/$G" "$D/colour/$G" && same "$D/var/factory/$G" "$D/orig/$G" || { echo "grey icon: the colour picture was not taken ($RC)"; exit 1; }
+same "$D/live/$A" "$D/orig/$A" || { echo "a theme that does not name the background left the earlier theme's background"; exit 1; }
+run --apply "$D/rgb.mth";       [ $RC = 30 ] && same "$D/live/$G" "$D/colour/$G" || { echo "grey icon under a colour one: RGB was not refused ($RC)"; exit 1; }
+run --apply "$D/greyagain.mth"; [ $RC = 0 ] && same "$D/live/$G" "$D/greyagain/$G" || { echo "grey icon under a colour one: a grey picture was not taken ($RC)"; exit 1; }
+run --apply "$D/theme1.mth";    [ $RC = 0 ] && same "$D/live/$G" "$D/orig/$G" && same "$D/live/$A" "$D/theme1/$A" || { echo "a theme without the icon did not put its factory copy back ($RC)"; exit 1; }
 
 # a write that fails in the middle: everything back to factory, no probation left
 run --restore; [ $RC = 0 ] || { echo "restore failed ($RC)"; exit 1; }
-MINITHEME_TEST_FAIL_WRITE=2 "$D/mt" --apply "$D/theme1" 2>/dev/null && { echo "a failed write was not reported"; exit 1; } || RC=$?
+MINITHEME_TEST_FAIL_WRITE=2 "$D/mt" --apply "$D/theme1.mth" 2>/dev/null && { echo "a failed write was not reported"; exit 1; } || RC=$?
 [ $RC = 15 ] && same "$D/live/$A" "$D/orig/$A" && same "$D/live/$C" "$D/orig/$C" && [ ! -f "$D/var/probation" ] || { echo "failed write: not all back to factory ($RC)"; exit 1; }
-MINITHEME_TEST_BAD_READBACK=1 "$D/mt" --apply "$D/theme1" 2>/dev/null && { echo "a bad read-back was not reported"; exit 1; } || RC=$?
+MINITHEME_TEST_BAD_READBACK=1 "$D/mt" --apply "$D/theme1.mth" 2>/dev/null && { echo "a bad read-back was not reported"; exit 1; } || RC=$?
 [ $RC = 16 ] && same "$D/live/$A" "$D/orig/$A" || { echo "bad read-back: not back to factory ($RC)"; exit 1; }
-MINITHEME_TEST_FAIL_MOUNT=1 "$D/mt" --apply "$D/theme1" 2>/dev/null && { echo "a partition that stays read-only was not reported"; exit 1; } || RC=$?
+MINITHEME_TEST_FAIL_MOUNT=1 "$D/mt" --apply "$D/theme1.mth" 2>/dev/null && { echo "a partition that stays read-only was not reported"; exit 1; } || RC=$?
 [ $RC = 14 ] && same "$D/live/$A" "$D/orig/$A" && [ ! -f "$D/var/probation" ] || { echo "read-only partition: something changed ($RC)"; exit 1; }
 
 # the probation: three starts that do not last -> the fourth puts the factory pictures back by itself
-run --apply "$D/theme1"; [ $RC = 0 ] || { echo "apply failed ($RC)"; exit 1; }
+run --apply "$D/theme1.mth"; [ $RC = 0 ] || { echo "apply failed ($RC)"; exit 1; }
 for n in 1 2 3; do run --started; [ $RC = 0 ] && same "$D/live/$A" "$D/theme1/$A" || { echo "start $n: restored too early ($RC)"; exit 1; }; done
 run --started; [ $RC = 20 ] && same "$D/live/$A" "$D/orig/$A" && same "$D/live/$C" "$D/orig/$C" && [ ! -f "$D/var/probation" ] || { echo "the automatic restore did not happen ($RC)"; exit 1; }
 # starts that last: after three the probation ends and the theme stays
-run --apply "$D/theme1"; run --started; run --started
+run --apply "$D/theme1.mth"; run --started; run --started
 for n in 1 2 3; do run --started; run --healthy; done
 [ ! -f "$D/var/probation" ] && same "$D/live/$A" "$D/theme1/$A" || { echo "healthy starts did not end the probation"; exit 1; }
 run --started; [ $RC = 0 ] && same "$D/live/$A" "$D/theme1/$A" || { echo "a start after the probation changed something"; exit 1; }

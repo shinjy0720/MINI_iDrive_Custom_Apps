@@ -110,7 +110,7 @@ def check_app(z, app):
                         bad.append(f"탭 버튼 {b.get('id')}: 동작 {b.get('action')} → 없는 화면 {t}")
                     targets.add(t)
         if "64000" in states:
-            # 풀스크린 시험판(tools/gauge/fs_xml.py): 여섯 화면에 탭 7칸(여섯 탭 + 홈), 시작 화면에 칸 여섯. 커서 알림(selectAction)이 전부 있어야 함
+            # 풀스크린 시험판(tools/gauge/fs_xml.py): 일곱 화면에 탭 8칸(일곱 탭 + 홈), 시작 화면에 칸 일곱(12/31 테마). 커서 알림(selectAction)이 전부 있어야 함
             # 부품 번호는 앱 전체에서 하나씩(0.9.0~0.9.7: 탭 번호를 여섯 화면이 같이 써서 실차에서 화면을 넘어갈 때 재부팅)
             seen_ids = {}
             for st in a.iter("hmiState"):
@@ -120,11 +120,31 @@ def check_app(z, app):
             dup_ids = sorted(k for k, v in seen_ids.items() if len(v) > 1)
             if dup_ids:
                 bad.append(f"부품 번호 중복 {len(dup_ids)}개: {dup_ids[:8]} (화면 {seen_ids[dup_ids[0]]})")
-            want = {"64000": 6}
-            want.update({k: 7 for k in per_state if k != "64000"})
+            want = {"64000": 7}
+            want.update({k: 8 for k in per_state if k != "64000"})
             sel_missing = [b.get("id") for st in a.iter("hmiState") for b in st.iter("button") if b.get("imageModel") in tab_models and not b.get("selectAction")]
-            if len(per_state) != 7 or dict(per_state) != want or sel_missing or not (set(per_state) <= targets | {"64000"}):
+            if len(per_state) != 8 or dict(per_state) != want or sel_missing or not (set(per_state) <= targets | {"64000"}):
                 bad.append(f"풀스크린 탭: 화면 {dict(per_state)} / 가는 곳 {sorted(t for t in targets if t)} / 커서 알림 없는 버튼 {sel_missing[:5]}")
+            # 12/31 테마: 도구와 테마 파일 여섯 개(파일 하나 = 테마 하나, 첫 줄 MINITHEME1, 그림 경로는 mini/ 아래 .png 만)
+            names = set(z.namelist())
+            if "MINIApps/mini-theme-qnx" not in names:
+                bad.append("테마: mini-theme-qnx 가 없음")
+            for k in ("gp", "tailored", "spring", "summer", "autumn", "winter"):
+                n = "MINIApps/themes/%s.mth" % k
+                if n not in names:
+                    bad.append("테마: %s 가 없음" % n); continue
+                d = z.read(n); pos = d.find(b"\n") + 1; count = 0
+                if not d.startswith(b"MINITHEME1\n"):
+                    bad.append("테마: %s 의 첫 줄이 다름" % n); continue
+                while pos < len(d):
+                    e1 = d.find(b"\n", pos); e2 = d.find(b"\n", e1 + 1)
+                    rel = d[pos:e1].decode("ascii", "replace"); size = int(d[e1 + 1:e2]) if e1 > 0 and e2 > 0 and d[e1 + 1:e2].isdigit() else -1
+                    pic = d[e2 + 1:e2 + 1 + size]
+                    if size <= 0 or not rel.startswith("mini/") or not rel.endswith(".png") or ".." in rel or pic[:4] != b"\x89PNG" or d[e2 + 1 + size:e2 + 2 + size] != b"\n":
+                        bad.append("테마: %s 의 %d번째 그림이 이상함(%s)" % (n, count + 1, rel[:60])); break
+                    pos = e2 + 2 + size; count += 1
+                if count < 4:
+                    bad.append("테마: %s 에 그림이 %d개뿐" % (n, count))
             entry = a.find("entryButton").get("action")
             if hmi.get(entry) != "64000":
                 bad.append(f"풀스크린: 앱 진입 동작 {entry} 이 시작 화면(64000)을 가리키지 않음")

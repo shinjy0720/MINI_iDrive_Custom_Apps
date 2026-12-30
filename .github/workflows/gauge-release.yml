@@ -69,12 +69,16 @@ jobs:
           (cd native && gcc -std=c99 -Wall -Werror tests/test_gear_estimate.c -lm -o /tmp/tge && /tmp/tge)
           # 풀스크린 시험판의 읽기 도구: 정비 주기 목록 풀기, D/S/M 판단
           (cd native && gcc -std=gnu99 -w -Isrc/most tests/test_car_info.c -o /tmp/tci && /tmp/tci)
+          # 테마 도구: 적용·거부·실패한 쓰기 되돌리기·순정 복구·자동 복구
+          sh native/tests/test_mini_theme.sh
 
       - name: Build gauge packages
         run: |
-          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet --break-system-packages pillow numpy || python3 -m pip install --quiet pillow numpy
+          # iDrive 화면 테마 여섯 개: 바탕·상태 줄은 여기서 그리고, 아이콘·미리 보기는 tools/theme/derived/*.zip 에서
+          python3 tools/theme/make_themes.py dist-themes
           # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/pack/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
-          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/pack
+          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/pack --themes dist-themes
           python3 tools/gauge/check.py dist/MINI-iDrive-Gauges-KO.zip
           python3 tools/gauge/check.py dist/fullscreen/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist

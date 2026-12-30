@@ -4,8 +4,8 @@
 #include <stdint.h>
 #define FS_PORT 42951
 #define FS_MAGIC 0x3153464Du /* "MFS1" */
-enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO };
-enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TABS, FS_TAB_HOME = 255 };
+enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO, FS_THEME };
+enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TAB_THEME, FS_TABS, FS_TAB_HOME = 255 };
 /* gear (0.9.13): iDrive's own value, 0 not known, 1 N, 2 R, 3 P, 4 + n = forward gear n */
 struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; uint8_t gear, pad[3]; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
 struct fs_cellv { char val[8], unit[6]; uint8_t signal, frac, flags, pad; };                /* frac 0..100; flags 1 valid, 2 alert */
@@ -23,5 +23,9 @@ struct fs_svcitem { uint8_t id, frac, soon, month; int32_t km; uint16_t year, pa
 struct fs_service { uint32_t magic; uint8_t type, count, state, pad; int32_t odo_km; char when[8]; struct fs_svcitem it[8]; };   /* state 0 not read 1 reading 2 read 3 no answer */
 /* the car picture of the tyre screen, as chosen in its option list (also kept in a file, read when the program starts) */
 struct fs_carmsg { uint32_t magic; uint8_t type, model, has_stripe, has_under; uint32_t body, stripe, under; uint8_t punit, tunit, pad[2]; };   /* punit 0 bar 1 psi 2 kPa; tunit 0 degC 1 degF */
+/* the iDrive screen theme (12/31). applied, picked: 0 factory, 1 GP, 2 tailored, 3 spring, 4 summer, 5 autumn, 6 winter.
+   state: 0 nothing done yet, 1 working, 2 applied, 3 factory pictures put back, 4 failed (code = mini-theme-qnx's exit code) */
+enum { FS_THEME_COUNT = 7 };
+struct fs_theme { uint32_t magic; uint8_t type, applied, picked, state; int32_t code; };
 struct fs_odo { uint32_t magic; uint8_t type, pad[3]; int32_t km; };   /* the odometer, for the service screen */
 #endif

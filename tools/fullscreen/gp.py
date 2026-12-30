@@ -6,7 +6,7 @@ def num(sz): return ImageFont.truetype(F+"chakra-petch-latin-700-normal.woff", i
 def ko(sz,x=False): return ImageFont.truetype(F+("Pretendard-ExtraBold.otf" if x else "Pretendard-Bold.otf"), int(sz*S))
 RED=(232,18,40); INK=(255,255,255); SUB=(176,181,189); DIM=(112,117,126); FILL=(19,20,24); LINE=(66,70,78); OFF=(50,53,60)
 OKC=(64,214,128); AMB=(255,168,36); BLUE=(96,176,255); GREY=(92,97,104); SILV=(198,202,208); CARB=(26,27,30); SKY=(110,200,255)
-TABS=["실시간","변속","런치","고장 코드","타이어","정비"]
+TABS=["실시간","변속","런치","고장 코드","타이어","정비","테마"]   # 12/31: 일곱 번째 탭(테마) — 간격 64 → 56
 class Scr:
     def __init__(s, tab):
         s.im=Image.new("RGB",(W*S,H*S),(7,8,10)); s.d=ImageDraw.Draw(s.im)
@@ -20,10 +20,10 @@ class Scr:
             s.d.line(s.P(i,0,i-H,H),fill=(10,11,13),width=S)
         if tab<0: return                                # the start screen: no side tabs
         for i,t in enumerate(TABS):
-            y=16+i*64; on=i==tab
-            s.cell(14,y,112,54,12,fill=(52,10,16) if on else (25,27,31),outline=RED if on else LINE,wd=2 if on else 1,tab=on)
-            if on: s.d.rectangle(s.P(14,y+4,18,y+54),fill=RED)
-            s.text(70,y+27,t,ko(16,on),INK if on else SUB,"mm")
+            y=12+i*56; on=i==tab
+            s.cell(14,y,112,48,12,fill=(52,10,16) if on else (25,27,31),outline=RED if on else LINE,wd=2 if on else 1,tab=on)
+            if on: s.d.rectangle(s.P(14,y+4,18,y+48),fill=RED)
+            s.text(70,y+24,t,ko(16,on),INK if on else SUB,"mm")
         s.text(70,440,"◀ 홈",ko(14,True),SUB,"mm")
     def P(s,*a): return [v*S for v in a]
     def poly(s,pts,**k):

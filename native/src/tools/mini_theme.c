@@ -2,11 +2,15 @@
  * The method is ID6 Apps' deck-accent-qnx (inotbarnacle, MIT): save the factory file first, write through a temporary file,
  * read back, undo everything on any failure, and a probation that restores by itself after iDrive starts that do not last.
  * What differs: that tool recolours 14 BMW files it knows by checksum; this one replaces PNG pictures of the MINI screens
- * listed by a theme, and knows a file is safe to replace by its picture header (same width, height, depth and colour type).
+ * listed by a theme, and knows a file is safe to replace by its picture header (same width, height, depth and colour type as
+ * the factory file; one change of kind is let through: an 8-bit grey + alpha factory picture may get an 8-bit RGBA one of the
+ * same size, because grey cannot hold a theme's colour - most of the iDrive's icons are grey + alpha).
  *
- *   mini-theme-qnx --apply <theme dir>   the theme's pictures (its files.txt lists them, one path below .../data/ro a line;
- *                                        the picture is at <theme dir>/<that path>)
- *   mini-theme-qnx --check <theme dir>   would --apply work on this iDrive? changes nothing
+ *   mini-theme-qnx --apply <theme file>  the theme's pictures. A theme is ONE file (tools/theme/make_themes.py: <key>.mth), so
+ *                                        that installing six themes is six uploads, not four thousand:
+ *                                          "MINITHEME1\n", then for each picture "<path below .../data/ro>\n<bytes>\n",
+ *                                          the PNG file itself, "\n"
+ *   mini-theme-qnx --check <theme file>  would --apply work on this iDrive? changes nothing
  *   mini-theme-qnx --restore             every file this tool ever replaced, back to the saved factory copy
  *   mini-theme-qnx --started             iDrive started: counts it; after 3 starts in a row that did not last a minute, restores
  *   mini-theme-qnx --healthy             this start has lasted a minute
@@ -18,7 +22,9 @@
  *     written again, so it stays the factory file whatever is applied later;
  *   - the probation file is written before the first system file;
  *   - each write: temporary file beside it, fsync, rename, read back, compare; /fs/sda0 writable only for the writes;
- *   - a write that fails or does not read back puts every file of this run back.
+ *   - a write that fails or does not read back puts every file of this run back;
+ *   - a theme is the factory screen plus its own pictures: a file an earlier theme replaced and this one does not name gets
+ *     its factory copy back in the same run.
  * The iDrive reads these files when it starts: a theme shows after the next start.
  *
  * Exit codes: 0 done (or nothing to change) · 2 bad arguments · 12 the theme folder or its list cannot be read ·
@@ -61,8 +67,11 @@ static char kFactory[360], kProbation[360], kList[360], kApplied[360], kLog[360]
 
 static unsigned char g_a[MAX_FILE + 1], g_b[MAX_FILE + 1];
 static char g_rel[MAX_FILES][MAX_REL];
+static char g_old[MAX_FILES][MAX_REL];   /* every file ever replaced (the list restore reads), as it was before this run */
+static int g_oldn;
 static int g_n;
 static int g_write_no;
+static long g_tsize[MAX_FILES];
 
 static void say(const char *fmt, const char *a, const char *b) {
   FILE *f = fopen(kLog, "a");
@@ -127,6 +136,12 @@ static int png_kind(const unsigned char *d, long n, unsigned char kind[10]) {
   return 1;
 }
 
+/* may a picture of kind b take the place of a factory picture of kind a? the same kind, or 8-bit grey + alpha -> 8-bit RGBA */
+static int kind_fits(const unsigned char a[10], const unsigned char b[10]) {
+  if (memcmp(a, b, 10) == 0) return 1;
+  return memcmp(a, b, 8) == 0 && a[8] == 8 && b[8] == 8 && a[9] == 4 && b[9] == 6;
+}
+
 static int rel_ok(const char *rel) {
   size_t n = strlen(rel);
   if (n < 10 || n >= MAX_REL || memcmp(rel, "mini/", 5) != 0 || strstr(rel, "..") || strstr(rel, "//")) return 0;
@@ -140,6 +155,65 @@ static void make_folders(const char *path) {
   snprintf(p, sizeof p, "%s", path);
   for (i = 1; p[i]; ++i)
     if (p[i] == '/') { p[i] = 0; mkdir(p, 0755); p[i] = '/'; }
+}
+
+/* ---- a theme file, read from its start to its end (pictures are asked for in rising order; going back opens it again) ---- */
+static char g_tpath[300];
+static unsigned char g_tbuf[8192];
+static int g_tfd = -1, g_tlen, g_tpos, g_tcur;
+static int t_byte(void) {
+  if (g_tpos == g_tlen) {
+    long n = g_tfd < 0 ? 0 : (long)read(g_tfd, g_tbuf, sizeof g_tbuf);
+    g_tpos = 0; g_tlen = n > 0 ? (int)n : 0;
+    if (!g_tlen) return -1;
+  }
+  return g_tbuf[g_tpos++];
+}
+static int t_line(char *out, int cap) {                       /* a line's length, -1 at the end of the file or when it is too long */
+  int n = 0, c;
+  while ((c = t_byte()) >= 0 && c != '\n') { if (n >= cap - 1) return -1; out[n++] = (char)c; }
+  out[n] = 0;
+  return (c < 0 && n == 0) ? -1 : n;
+}
+static int t_open(void) {
+  char head[32];
+  if (g_tfd >= 0) close(g_tfd);
+  g_tfd = open(g_tpath, O_RDONLY); g_tlen = g_tpos = g_tcur = 0;
+  return (g_tfd >= 0 && t_line(head, sizeof head) > 0 && !strcmp(head, "MINITHEME1")) ? 0 : -1;
+}
+/* the next picture: its path and size read, its bytes into dst (0: passed over). The size, or -1. */
+static long t_next(char *rel, int cap, unsigned char *dst) {
+  char num[24];
+  long size = -1, got = 0;
+  if (t_line(rel, cap) <= 0 || t_line(num, sizeof num) <= 0 || sscanf(num, "%ld", &size) != 1 || size <= 0 || size > MAX_FILE) return -1;
+  while (got < size) { const int c = t_byte(); if (c < 0) return -1; if (dst) dst[got] = (unsigned char)c; ++got; }
+  if (t_byte() != '\n') return -1;
+  ++g_tcur;
+  return size;
+}
+/* the theme's pictures: g_rel, g_n. The count; 0 or less when the file is not a theme or names a path a theme may not name. */
+static int theme_list(const char *path) {
+  char rel[400];
+  snprintf(g_tpath, sizeof g_tpath, "%s", path);
+  g_n = 0;
+  if (t_open() != 0) return -1;
+  for (;;) {
+    long size;
+    if (t_byte() < 0) break;                                  /* the end of the file, between two pictures */
+    --g_tpos;                                                 /* (that byte is read again as the path's first) */
+    size = t_next(rel, sizeof rel, 0);
+    if (size < 0) return -1;
+    if (!rel_ok(rel) || g_n >= MAX_FILES) { say("not a path a theme may name: %s%s", rel, 0); return -2; }
+    g_tsize[g_n] = size; snprintf(g_rel[g_n++], MAX_REL, "%s", rel);
+  }
+  return g_n;
+}
+/* picture i of the theme into dst. Its size, or -1. */
+static long theme_picture(int i, unsigned char *dst) {
+  char rel[400];
+  if (i < g_tcur && t_open() != 0) return -1;
+  while (g_tcur < i) if (t_next(rel, sizeof rel, 0) < 0) return -1;
+  { const long size = t_next(rel, sizeof rel, dst); return (size > 0 && !strcmp(rel, g_rel[i])) ? size : -1; }
 }
 
 static int read_list(const char *file) {
@@ -226,7 +300,7 @@ static int put_back(void) {
 
 int main(int argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : 0, *theme = argc > 2 ? argv[2] : 0, *t = TEST_ENV("MINITHEME_TEST_ROOT");
-  char p[700], s[700], src[700];
+  char p[700], s[700];
   int i, result = 0, automatic = 0, changed = 0, was_rw;
   guard_state guard;
   if (t) { snprintf(kRoot, sizeof kRoot, "%s/live", t); snprintf(kDir, sizeof kDir, "%s/var", t); }
@@ -263,18 +337,19 @@ int main(int argc, char **argv) {
   }
   if ((strcmp(mode, "--apply") && strcmp(mode, "--check")) || !theme) return 2;
 
-  snprintf(src, sizeof src, "%s/files.txt", theme);
-  if (read_list(src) <= 0) { say("the theme's list cannot be read: %s%s", src, 0); return 12; }
+  if (theme_list(theme) <= 0) { say("not a theme file: %s%s", theme, 0); return 12; }
 
   /* 1. every picture must fit this iDrive - nothing is changed while this runs */
   for (i = 0; i < g_n; ++i) {
     unsigned char ka[10], kb[10];
     long na, nb;
-    live_path(p, sizeof p, i); snprintf(src, sizeof src, "%s/%s", theme, g_rel[i]);
-    na = read_file(p, g_a); nb = read_file(src, g_b);
+    live_path(p, sizeof p, i);
+    na = read_file(p, g_a); nb = theme_picture(i, g_b);
     if (nb <= 0) { say("missing in the theme: %s%s", g_rel[i], 0); return 12; }
     if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture: %s%s", g_rel[i], 0); return 30; }
-    if (!png_kind(g_b, nb, kb) || memcmp(ka, kb, 10) != 0) { say("another size or kind of picture than this iDrive's: %s%s", g_rel[i], 0); return 30; }
+    saved_path(s, sizeof s, i);                             /* the kind to fit is the factory file's: its saved copy once an earlier theme is in its place */
+    { long ns = read_file(s, g_a); unsigned char ks[10]; if (ns > 0 && png_kind(g_a, ns, ks)) memcpy(ka, ks, 10); }
+    if (!png_kind(g_b, nb, kb) || !kind_fits(ka, kb)) { say("another size or kind of picture than this iDrive's: %s%s", g_rel[i], 0); return 30; }
   }
   if (!strcmp(mode, "--check")) return 0;
 
@@ -290,25 +365,25 @@ int main(int argc, char **argv) {
   }
   /* the list of everything ever replaced: the earlier list's lines kept, this theme's added (restore reads it) */
   {
-    static char old[MAX_FILES][MAX_REL];
-    int oldn = 0, j;
+    int j;
+    g_oldn = 0;
     FILE *f = fopen(kList, "r");
     char line[400], tmp[420];
     if (f) {
-      while (oldn < MAX_FILES && fgets(line, sizeof line, f)) {
+      while (g_oldn < MAX_FILES && fgets(line, sizeof line, f)) {
         size_t n = strlen(line);
         while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
-        if (rel_ok(line)) snprintf(old[oldn++], MAX_REL, "%s", line);
+        if (rel_ok(line)) snprintf(g_old[g_oldn++], MAX_REL, "%s", line);
       }
       fclose(f);
     }
     snprintf(tmp, sizeof tmp, "%s.new", kList);
     f = fopen(tmp, "w");
     if (!f) return 13;
-    for (j = 0; j < oldn; ++j) fprintf(f, "%s\n", old[j]);
+    for (j = 0; j < g_oldn; ++j) fprintf(f, "%s\n", g_old[j]);
     for (i = 0; i < g_n; ++i) {
-      for (j = 0; j < oldn; ++j) if (!strcmp(old[j], g_rel[i])) break;
-      if (j == oldn) fprintf(f, "%s\n", g_rel[i]);
+      for (j = 0; j < g_oldn; ++j) if (!strcmp(g_old[j], g_rel[i])) break;
+      if (j == g_oldn) fprintf(f, "%s\n", g_rel[i]);
     }
     if (fclose(f) != 0 || rename(tmp, kList) != 0) { unlink(tmp); return 13; }
   }
@@ -320,10 +395,23 @@ int main(int argc, char **argv) {
   /* 4. the writes */
   was_rw = partition_writable();
   if (!was_rw && run_mount("-uw") != 0) { unlink(kProbation); return 14; }
+  {                                                          /* what an earlier theme replaced and this one does not name: factory again */
+    int j, k;
+    for (j = 0; j < g_oldn && result == 0; ++j) {
+      long n;
+      for (k = 0; k < g_n; ++k) if (!strcmp(g_old[j], g_rel[k])) break;
+      if (k < g_n) continue;
+      snprintf(p, sizeof p, "%s/%s", kRoot, g_old[j]); snprintf(s, sizeof s, "%s/%s", kFactory, g_old[j]);
+      n = read_file(s, g_a);
+      if (n <= 0 || same_contents(p, g_a, n)) continue;
+      if (replace_file(p, g_a, n, 1) != 0 || !same_contents(p, g_a, n)) { say("putting the factory file back failed: %s%s", g_old[j], 0); result = 19; }
+      else ++changed;
+    }
+  }
   for (i = 0; i < g_n && result == 0; ++i) {
     long n;
-    live_path(p, sizeof p, i); snprintf(src, sizeof src, "%s/%s", theme, g_rel[i]);
-    n = read_file(src, g_b);
+    live_path(p, sizeof p, i);
+    n = theme_picture(i, g_b);
     if (n <= 0) { result = 15; break; }
     if (same_contents(p, g_b, n)) continue;
     if (replace_file(p, g_b, n, 1) != 0) result = 15;
@@ -345,7 +433,11 @@ int main(int argc, char **argv) {
     FILE *f = fopen(kApplied, "w");
     if (f) { fprintf(f, "%s\n", theme); fclose(f); }
     if (!changed) unlink(kProbation);                        /* nothing new on the car: nothing to prove */
-  } else if (result == 15 || result == 16) unlink(kProbation);
+  } else if (result == 15 || result == 16) {                 /* all put back: the car shows its factory pictures */
+    FILE *f = fopen(kApplied, "w");
+    if (f) { fprintf(f, "factory\n"); fclose(f); }
+    unlink(kProbation);
+  }
   say("mini-theme " GAUGE_TAG ": apply %s -> %s", theme, result == 0 ? "done" : result == 17 ? "done, partition stayed writable" : "failed, see code");
   return result;
 }

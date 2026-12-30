@@ -182,6 +182,7 @@ def main():
     ap.add_argument("--src", required=True, help="원작 zip 들을 풀어둔 트리")
     ap.add_argument("--out", required=True, help="출력 폴더")
     ap.add_argument("--fullscreen", help="풀스크린 시험판도 만든다: fs_pack.bin 이 있는 폴더(tools/fullscreen/pack.py 출력). 결과는 <out>/fullscreen/ 아래 같은 이름의 zip")
+    ap.add_argument("--themes", help="풀스크린 시험판에 넣을 iDrive 화면 테마: tools/theme/make_themes.py 의 출력 폴더(<테마>.mth 여섯 개 + themes.txt)")
     args = ap.parse_args()
     src, out = Path(args.src), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -256,7 +257,24 @@ def main():
             for tool in ("mini-car-info-qnx", "mini-most-vehicle-qnx"):   # 읽기 전용 도구: 정비 주기·D/S/M, 타이어
                 shutil.copyfile(NATIVE_OUT / tool, ko / "MINIApps" / tool)
                 (ko / "MINIApps" / tool).chmod(0o755)
-            # 화면 정의에 시작 화면·타이어·정비 화면, 탭 7칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)
+            # 12/31 iDrive 화면 테마: 테마 화면이 부르는 도구(mini-theme-qnx)와 테마 파일(테마 하나 = 파일 하나)
+            if not args.themes:
+                raise SystemExit("풀스크린 시험판에는 --themes <tools/theme/make_themes.py 출력 폴더> 가 필요합니다")
+            th_src = Path(args.themes)
+            keys = [l.split("\t")[0] for l in (th_src / "themes.txt").read_text(encoding="utf-8").splitlines() if l]
+            if keys != ["gp", "tailored", "spring", "summer", "autumn", "winter"]:   # 프로그램(mini_apps.cpp kThemeKey)·화면(fs_scenes.c)과 같은 순서
+                raise SystemExit("테마 순서가 프로그램과 다릅니다: %s" % keys)
+            if not (NATIVE_OUT / "mini-theme-qnx").is_file():
+                raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(NATIVE_OUT / "mini-theme-qnx"))
+            shutil.copyfile(NATIVE_OUT / "mini-theme-qnx", ko / "MINIApps" / "mini-theme-qnx")
+            (ko / "MINIApps" / "mini-theme-qnx").chmod(0o755)
+            (ko / "MINIApps" / "themes").mkdir(exist_ok=True)
+            for k in keys:
+                data = (th_src / (k + ".mth")).read_bytes()
+                if not data.startswith(b"MINITHEME1\nmini/") or len(data) > 6 * 1024 * 1024:
+                    raise SystemExit("테마 파일이 이상합니다: " + k)
+                (ko / "MINIApps" / "themes" / (k + ".mth")).write_bytes(data)
+            # 화면 정의에 시작 화면·타이어·정비·테마 화면, 탭 8칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)
             import fs_xml
             import xml.etree.ElementTree as _ET
             _t = _ET.parse(str(ko / "MINIApps" / "MINIApps.xml")); fs_xml.add_fullscreen(_t.getroot())
@@ -267,7 +285,11 @@ def main():
                 "# MINI APPS 풀스크린 시험판 (테스트카 전용)\n\n"
                 "일반 MINI APPS 와 같은 앱에, 화면 전체에 직접 그리는 창(mini-apps-screen-qnx)을 더한 시험판입니다. 실차에서 확인된 적이 없습니다.\n"
                 "앱을 열면 덱 화면 위에 전체 화면 그림이 뜨고, 앱을 나가거나 후진 기어를 넣으면 사라져야 합니다.\n"
-                "기록: /dev/shmem/mini-apps-screen.log\n", encoding="utf-8")
+                "기록: /dev/shmem/mini-apps-screen.log\n\n"
+                "## iDrive 화면 테마 (12/31)\n\n"
+                "MINI APPS 의 '테마' 화면에서 고르면 mini-theme-qnx 가 차의 iDrive 그림(바탕·상태 줄·아이콘)을 themes/<테마>.mth 의 그림으로 바꿉니다.\n"
+                "차의 원래 그림은 /var/opt/hmi/data/ID5/MINITheme/factory/ 에 처음 한 번 보관하고, '순정으로 되돌리기'가 그것을 되돌려 놓습니다.\n"
+                "기록: /var/opt/hmi/data/ID5/MINITheme/log.txt\n", encoding="utf-8")
             write_sums(ko)
             (out / "fullscreen").mkdir(exist_ok=True)
             zipdir(ko, out / "fullscreen" / zip_name)

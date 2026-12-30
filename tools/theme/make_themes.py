@@ -1,11 +1,14 @@
-"""The MINI APPS iDrive themes as folders mini-theme-qnx can apply (native/src/tools/mini_theme.c).
-   python3 tools/theme/make_themes.py <out dir>      -> <out>/<theme>/files.txt + the pictures at their head-unit paths,
-                                                        <out>/<theme>/name.txt, <out>/themes.txt (the order of the screen)
+"""The MINI APPS iDrive themes as files mini-theme-qnx can apply (native/src/tools/mini_theme.c).
+   python3 tools/theme/make_themes.py <out dir> [--no-icons]
+        -> <out>/<theme>.mth                 the theme as the tool takes it: one file with every picture
+           <out>/<theme>/files.txt + the pictures at their head-unit paths, <out>/<theme>/name.txt (to look at, and for the
+           small pictures of the app's theme screen: tools/fullscreen/pack.py), <out>/themes.txt (the order of the screen)
+   The icons and colour-world previews come from tools/theme/derived/<theme>.zip (see tools/theme/icons/README.md).
    Every picture here is our own drawing (no factory picture is copied or recoloured): the two backgrounds and the two
    status-bar strips of each theme. They are saved in the factory files' own format - 8-bit RGBA, not interlaced - because the
    tool refuses a picture whose header differs from the one on the car.
    Six themes (owner 12/30): GP, tailored (four-colour fan), spring, summer, autumn, winter."""
-import sys, os, math
+import sys, os, math, zipfile, struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,19 +96,34 @@ def save(img, folder, rel):
     d = open(p, "rb").read()
     assert d[24] == 8 and d[25] == 6 and d[28] == 0, rel
 
-def main(out):
+def main(out, icons=True):
     os.makedirs(out, exist_ok=True); total = 0
     for key, name, normal, sport, cols in THEMES:
         B.rng = np.random.default_rng(7)                                    # the same drawing every build
         folder = os.path.join(out, key)
         pics = {"global": normal(), "gokart": sport(), "bar_global": bar(cols, False), "bar_gokart": bar(cols, True)}
         for k, img in pics.items(): save(img, folder, PATHS[k])
-        open(os.path.join(folder, "files.txt"), "w", encoding="utf-8").write("\n".join(PATHS[k] for k in pics) + "\n")
+        rels = [PATHS[k] for k in pics]
+        derived = os.path.join(os.path.dirname(os.path.abspath(__file__)), "derived", key + ".zip")
+        if icons and os.path.isfile(derived):
+            with zipfile.ZipFile(derived) as z:
+                for n in sorted(z.namelist()):
+                    d = z.read(n)
+                    if not (n.startswith("mini/") and n.endswith(".png") and ".." not in n and "//" not in n and n not in rels): raise SystemExit("derived %s: %s" % (key, n))
+                    if d[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">BBBBB", d[24:29])[0] != 8 or d[28] != 0: raise SystemExit("derived %s: not an 8-bit PNG: %s" % (key, n))
+                    p = os.path.join(folder, n); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(d); rels.append(n)
+        open(os.path.join(folder, "files.txt"), "w", encoding="utf-8").write("\n".join(rels) + "\n")
+        with open(os.path.join(out, key + ".mth"), "wb") as f:                # the one file the tool reads
+            f.write(b"MINITHEME1\n")
+            for rel in rels:
+                d = open(os.path.join(folder, rel), "rb").read(); assert 0 < len(d) <= 4 * 1024 * 1024, rel
+                f.write(rel.encode("ascii") + b"\n" + str(len(d)).encode() + b"\n" + d + b"\n")
         open(os.path.join(folder, "name.txt"), "w", encoding="utf-8").write(name + "\n")
-        size = sum(os.path.getsize(os.path.join(folder, PATHS[k])) for k in pics); total += size
-        print("%-9s %s  %d files  %.2f MB" % (key, name, len(pics), size / 1e6))
+        size = os.path.getsize(os.path.join(out, key + ".mth")); total += size
+        print("%-9s %s  %d files  %.2f MB" % (key, name, len(rels), size / 1e6))
     open(os.path.join(out, "themes.txt"), "w", encoding="utf-8").write("".join("%s\t%s\n" % (k, n) for k, n, *_ in THEMES))
     print("all themes: %.2f MB" % (total / 1e6))
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "out/themes")
+    a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    main(a[0] if a else "out/themes", icons="--no-icons" not in sys.argv)

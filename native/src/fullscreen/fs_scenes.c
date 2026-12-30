@@ -1,4 +1,4 @@
-/* The start screen and the six screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어 · 정비), drawn from what the plugin last sent.
+/* The start screen and the seven screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어 · 정비 · 테마), drawn from what the plugin last sent.
  * The same numbers as tools/fullscreen/pack.py (which draws the fixed parts) and the simulator (tools/fullscreen/sim). */
 #include <stdio.h>
 #include <time.h>
@@ -20,7 +20,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; int host_gear; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_car car; int odo_km; int host_gear; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -274,17 +274,21 @@ static void scene_service(void) {
   }
 }
 
-/* the start screen: six tiles, each with its picture, name and one live line */
+/* the iDrive screen themes (12/31): 0 the car's own pictures, then the six of tools/theme/make_themes.py, in that order */
+static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "봄", "여름", "가을", "겨울"};
+static int theme_applied(void) { return A.theme.magic && A.theme.applied < FS_THEME_COUNT ? A.theme.applied : 0; }
+
+/* the start screen: six tiles, each with its picture, name and one live line, and at the right the tall theme tile (sel 6) */
 static void scene_home(int sel) {
   static const char *nm[6] = {"실시간", "변속", "런치", "고장 코드", "타이어", "정비"};
   static const char *wheel[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
   char t[96];
   fs_bg(S_BG_HOME);
   for (int i = 0; i < 6; i++) {
-    const int x = 40 + (i % 3) * 408, y = 88 + (i / 3) * 184, on = i == sel; uint32_t c = SUB;
+    const int x = 40 + (i % 3) * 304, y = 88 + (i / 3) * 184, on = i == sel; uint32_t c = SUB;
     if (on) fs_put(S_TILE_ON, x, y, 0, 255);
-    fs_put(S_ICON_0 + i, x + 62, y + 78, on ? INK : SUB, 255);
-    fs_text(1, 26, x + 128, y + 46, nm[i], on ? INK : 0xD8DBE0u, 0, 1);
+    fs_put(S_ICON_0 + i, x + 50, y + 80, on ? INK : SUB, 255);
+    fs_text(1, 24, x + 100, y + 60, nm[i], on ? INK : 0xD8DBE0u, 0, 1);
     t[0] = 0;
     switch (i) {
     case 0: if (A.boost.magic && (A.boost.c[0].flags & 1)) snprintf(t, sizeof t, "%s %s", A.boost.c[0].val, A.boost.c[0].unit); break;
@@ -295,14 +299,62 @@ static void scene_home(int sel) {
         if (n > 1) { snprintf(t, sizeof t, "%d개 바퀴 낮음", n); c = RED; } else if (n) { snprintf(t, sizeof t, "%s 낮음", wheel[f]); c = RED; } else { snprintf(t, sizeof t, "모두 정상"); c = OKC; } } break;
     default: if (A.svc.magic && A.svc.state == 2) { const struct fs_svcitem *nx = svc_next(); if (nx) { char k[24]; if (nx->km >= 0) { km_text(k, sizeof k, nx->km); snprintf(t, sizeof t, "%s %s", svc_name(nx->id), k); } else snprintf(t, sizeof t, "%s %d년 %d월", svc_name(nx->id), (int)nx->year, (int)nx->month); c = nx->soon ? AMB : SUB; } } break;
     }
-    fs_text(1, 17, x + 128, y + 92, t[0] ? t : "—", t[0] ? c : DIM, 0, 1);
+    fs_text(1, 15, x + 100, y + 98, t[0] ? t : "—", t[0] ? c : DIM, 0, 1);
   }
+  { const int x = 952, y = 88, on = sel == 6, ap = theme_applied();
+    if (on) fs_put(S_TILE_THEME_ON, x, y, 0, 255);
+    fs_put(S_ICON_6, x + 46, y + 42, on ? INK : SUB, 255);
+    fs_text(1, 24, x + 92, y + 32, "테마", on ? INK : 0xD8DBE0u, 0, 1);
+    fs_text(1, 13, x + 92, y + 58, "iDrive 화면 테마", SUB, 0, 1);
+    fs_put(S_THUMB_N_0 + 2 * ap, x + 20, y + 90, 0, 255); fs_put(S_THUMB_N_0 + 2 * ap + 1, x + 20, y + 207, 0, 255);
+    fs_dot((x + 27) * 16, (y + 324) * 16, 6 * 16, OKC); fs_text(1, 20, x + 44, y + 324, kThemeName[ap], INK, 0, 1);
+    fs_text(1, 13, x + 268, y + 324, "적용됨", OKC, 2, 1);
+  }
+}
+
+/* the theme screen: seven cards (the pictures are in the background), which is applied, which is picked, and what the last press did */
+static void scene_theme(void) {
+  static const char *const about[FS_THEME_COUNT] = {
+    "차가 처음부터 가지고 있던 그림으로 되돌립니다.",
+    "검정 바탕에 빨강. 상태 줄과 아이콘도 빨강으로 맞춥니다.",
+    "네 가지 색 부채꼴 바탕. 상태 줄과 아이콘도 같은 네 색으로 맞춥니다.",
+    "분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.",
+    "청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.",
+    "주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.",
+    "푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.",
+  };
+  const struct fs_theme *th = &A.theme;
+  const int ap = theme_applied(), pk = th->magic && th->picked < FS_THEME_COUNT ? th->picked : ap, st = th->magic ? th->state : 0;
+  const char *l1 = "", *l2 = ""; uint32_t col = INK; char t[160];
+  fs_bg(S_BG_THEME);
+  for (int i = 0; i < FS_THEME_COUNT; i++) {
+    const int x = 150 + i * 161;
+    if (i == pk) fs_put(S_CARD_ON, x, 86, 0, 255);
+    if (i == ap) { fs_dot((x + 46) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 58, 258, "적용됨", OKC, 0, 1); }
+    else if (i == pk) fs_text(1, 13, x + 75, 258, "고름", RED, 1, 1);
+  }
+  if (st == 1) { snprintf(t, sizeof t, "바꾸는 중…"); l1 = "그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요."; col = AMB; }
+  else if (st == 2) { snprintf(t, sizeof t, "%s 테마를 적용했습니다", kThemeName[ap]); l1 = "시동을 껐다 켜면 새 그림이 보입니다."; l2 = "차의 원래 그림은 보관해 두었습니다. 화면이 제대로 켜지지 않으면 스스로 순정으로 돌아갑니다."; col = OKC; }
+  else if (st == 3) { snprintf(t, sizeof t, "순정으로 되돌렸습니다"); l1 = "시동을 껐다 켜면 차의 원래 그림이 보입니다."; col = OKC; }
+  else if (st == 4) {
+    col = RED;
+    if (th->code == 30) { snprintf(t, sizeof t, "이 차의 iDrive 버전에는 맞지 않습니다"); l1 = "그림 파일이 이 테마와 달라서 아무것도 바꾸지 않았습니다."; }
+    else if (th->code == 19) { snprintf(t, sizeof t, "일부 그림을 되돌리지 못했습니다 (코드 19)"); l1 = "'순정으로 되돌리기'를 한 번 더 눌러 주세요."; }
+    else if (th->code == 18) { snprintf(t, sizeof t, "보관해 둔 순정 그림 일부가 없습니다 (코드 18)"); l1 = "남아 있는 그림만 되돌렸습니다."; }
+    else if (th->code == 14) { snprintf(t, sizeof t, "차의 저장 공간에 쓸 수 없습니다 (코드 14)"); l1 = "아무것도 바꾸지 않았습니다."; }
+    else { snprintf(t, sizeof t, "바꾸지 못했습니다 (코드 %d)", (int)th->code); l1 = "차의 그림은 그대로입니다."; }
+  } else {
+    snprintf(t, sizeof t, "%s", kThemeName[pk]); l1 = about[pk];
+    l2 = pk == ap ? "지금 적용되어 있습니다." : pk ? "'이 테마 적용'을 누르면 바꿉니다. 다시 시동하면 보입니다." : "'순정으로 되돌리기'를 누르면 되돌립니다. 다시 시동하면 보입니다.";
+  }
+  fs_text(1, 20, 168, 328, t, col, 0, 1); fs_text(1, 15, 168, 358, l1, SUB, 0, 1); fs_text(1, 14, 168, 381, l2, DIM, 0, 1);
 }
 
 static void fs_render(int tab, int sel) {
   switch (tab) {
   case FS_TAB_HOME: scene_home(sel); break;
   case FS_TAB_SERVICE: scene_service(); break;
+  case FS_TAB_THEME: scene_theme(); break;
   case FS_TAB_BOOST: scene_boost(); break;
   case FS_TAB_SHIFT: scene_shift(); break;
   case FS_TAB_LAUNCH: scene_launch(); break;
@@ -310,18 +362,20 @@ static void fs_render(int tab, int sel) {
   case FS_TAB_TYRES: scene_tyres(); break;
   default: scene_home(sel); break;
   }
-  /* inside a screen, sel is where the controller's cursor stands: 0..5 a side tab, 6 the home label (the open tab is already red) */
+  /* inside a screen, sel is where the controller's cursor stands: 0..6 a side tab, 7 the home label (the open tab is already red) */
   if (tab < FS_TABS && sel != tab) {
-    if (sel >= 0 && sel < FS_TABS) fs_put(S_TAB_FOCUS, 14, 16 + sel * 64, 0, 255);
-    else if (sel == 6) fs_put(S_HOME_FOCUS, 14, 420, 0, 255);
-    else if (sel >= 10 && sel < 15) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
-      static const short kInner[FS_TABS][5][4] = {
+    if (sel >= 0 && sel < FS_TABS) fs_put(S_TAB_FOCUS, 14, 12 + sel * 56, 0, 255);
+    else if (sel == FS_TABS) fs_put(S_HOME_FOCUS, 14, 420, 0, 255);
+    else if (sel >= 10 && sel < 19) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
+      static const short kInner[FS_TABS][9][4] = {
         {{0}},
         {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
         {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
         {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
         {{0}},
         {{462, 396, 180, 40}},
+        {{150, 86, 150, 196}, {311, 86, 150, 196}, {472, 86, 150, 196}, {633, 86, 150, 196}, {794, 86, 150, 196}, {955, 86, 150, 196}, {1116, 86, 150, 196},
+         {150, 414, 200, 44}, {362, 414, 200, 44}},   /* the theme screen: seven cards, apply, back to factory */
       };
       const short *r = kInner[tab][sel - 10];
       if (r[2]) {
