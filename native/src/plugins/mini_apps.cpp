@@ -242,8 +242,10 @@ class MiniApps : public bmw::PluginApp {
     }
     template <int N> bool carPick(const bmw::Parcel&) { fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
-    template <int K> bool homeFocus(const bmw::Parcel&) { g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
-    template <int K> bool tabFocus(const bmw::Parcel&) { g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
+    // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.
+    template <int K> bool homeFocus(const bmw::Parcel&) { fsLog("cursor: start screen tile %d", K); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    template <int K> bool tabFocus(const bmw::Parcel&) { fsLog("cursor: %s %d (screen %d)", K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;

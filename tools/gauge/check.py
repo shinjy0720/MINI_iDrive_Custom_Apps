@@ -111,6 +111,15 @@ def check_app(z, app):
                     targets.add(t)
         if "64000" in states:
             # 풀스크린 시험판(tools/gauge/fs_xml.py): 여섯 화면에 탭 7칸(여섯 탭 + 홈), 시작 화면에 칸 여섯. 커서 알림(selectAction)이 전부 있어야 함
+            # 부품 번호는 앱 전체에서 하나씩(0.9.0~0.9.7: 탭 번호를 여섯 화면이 같이 써서 실차에서 화면을 넘어갈 때 재부팅)
+            seen_ids = {}
+            for st in a.iter("hmiState"):
+                for c in st.iter():
+                    if c is not st and c.tag != "property" and c.get("id"):
+                        seen_ids.setdefault(c.get("id"), []).append(st.get("id"))
+            dup_ids = sorted(k for k, v in seen_ids.items() if len(v) > 1)
+            if dup_ids:
+                bad.append(f"부품 번호 중복 {len(dup_ids)}개: {dup_ids[:8]} (화면 {seen_ids[dup_ids[0]]})")
             want = {"64000": 6}
             want.update({k: 7 for k in per_state if k != "64000"})
             sel_missing = [b.get("id") for st in a.iter("hmiState") for b in st.iter("button") if b.get("imageModel") in tab_models and not b.get("selectAction")]

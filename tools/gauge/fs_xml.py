@@ -20,7 +20,11 @@ CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨
 CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
 CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
 INNER_FOCUS = 64070   # +0..4: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸)에 커서
-BTN = 64050           # 버튼 부품 번호: 화면마다 같은 번호를 다시 씀(부품 번호는 화면 안에서만 안 겹치면 됨)
+HOME_BTN, SVC_BTN = 64060, 64057   # 시작 화면의 칸 +0..5 / 정비 '다시 읽기'
+# 탭·홈 버튼의 부품 번호 = BTN + 화면 * 10 + 칸(화면 0~5, 칸 0~6 → 64400~64456). 부품 번호는 앱 전체에서 하나씩이어야 한다:
+# 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
+# iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
+BTN = 64400
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
 TAB_RECT = lambda i: (14, 16 + i * 64, 112, 54)
 HOME_RECT = (14, 420, 112, 40)
@@ -62,9 +66,9 @@ def add_fullscreen(root):
             v = el.get(k)
             if v and v.isdigit():
                 used.add(int(v))
-    clash = sorted(i for i in used if 64000 <= i <= 64399)
+    clash = sorted(i for i in used if 64000 <= i <= 64499)
     if clash:
-        raise SystemExit("fs_xml: 64000~64399 번호가 이미 쓰임: %s" % clash[:8])
+        raise SystemExit("fs_xml: 64000~64499 번호가 이미 쓰임: %s" % clash[:8])
 
     tab_models = {m.get("id"): int(m.get("imageId")) for m in models if m.tag == "imageIdModel" and int(m.get("imageId")) in TAB_IMAGES}
     off_model = next(k for k, v in sorted(tab_models.items()) if v == 60020)        # 밑에 깔리는 버튼의 그림(보이지 않음)
@@ -98,11 +102,11 @@ def add_fullscreen(root):
         for b in [b for b in comps if b.tag == "button" and b.get("imageModel") in tab_models]:
             comps.remove(b)
         # 지금 탭은 맨 앞(들어오면 커서가 거기)·동작 없음(자기 화면을 또 쌓지 않음), 나머지 탭과 '홈'은 그 뒤
-        _button(comps, BTN + d, TAB_RECT(d), off_model, select=TAB_FOCUS + d, first=True)
+        _button(comps, BTN + d * 10 + d, TAB_RECT(d), off_model, select=TAB_FOCUS + d, first=True)
         for i in range(6):
             if i != d:
-                _button(comps, BTN + i, TAB_RECT(i), off_model, action=GO + i, select=TAB_FOCUS + i)
-        _button(comps, BTN + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6)
+                _button(comps, BTN + d * 10 + i, TAB_RECT(i), off_model, action=GO + i, select=TAB_FOCUS + i)
+        _button(comps, BTN + d * 10 + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6)
         # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
         if d < len(INNER_RECTS):
             inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]
@@ -124,7 +128,7 @@ def add_fullscreen(root):
         ET.SubElement(st, "components")
         strip(st, d)
         if sid == SERVICE:
-            _button(st.find("components"), BTN + 7, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
+            _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
     # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)
     import json, os
     paints = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullscreen", "all_paints.json"), encoding="utf-8"))
@@ -152,7 +156,7 @@ def add_fullscreen(root):
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     for k in range(6):
-        _button(comps, BTN + 10 + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k)
+        _button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k)
     # 앱에 들어오면 시작 화면부터
     entry = app.find("entryButton").get("action")
     ea = next(a for a in actions.iter("hmiAction") if a.get("id") == entry)
@@ -162,7 +166,18 @@ def add_fullscreen(root):
     return root
 
 
+def check_unique(root):
+    seen = {}
+    for st in root.iter("hmiState"):
+        for c in st.iter():
+            if c is not st and c.tag != "property" and c.get("id"):
+                seen.setdefault(c.get("id"), []).append(st.get("id"))
+    dup = sorted(k for k, v in seen.items() if len(v) > 1)
+    if dup:
+        raise SystemExit("fs_xml: 부품 번호가 겹침 %d개: %s (화면 %s)" % (len(dup), dup[:8], seen[dup[0]]))
+
+
 if __name__ == "__main__":
     import sys
-    t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+    t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); check_unique(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
     print("fs_xml: ok ->", sys.argv[2])
