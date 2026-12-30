@@ -48,9 +48,11 @@ def _button(parent, bid, rect, image_model, action=None, select=None, first=Fals
         at["selectAction"] = str(select)
     b = ET.Element("button", at)
     parent.insert(0, b) if first else parent.append(b)
+    # 0.9.10: 자리(20·21)·크기(9·10)를 주지 않는다 — iDrive 가 보통 목록처럼 스스로 늘어놓게.
+    # 실차 12/30(0.9.8): 자리를 준 버튼은 돌리는 방향이 순정과 반대였다(시계 방향 = 앞 버튼, 첫 버튼에서 시계 방향은 반응 없음).
+    # 자리를 안 준 글자 버튼(옵션 목록)은 순정과 같은 방향으로 돈다. 버튼은 우리 그림 밑에 깔려 안 보이므로 자리는 뜻이 없다.
     pr = ET.SubElement(b, "properties")
-    x, y, w, h = rect
-    for pid, val in (("20", x), ("21", y), ("9", w), ("10", h), ("2", "true"), ("3", "true")):
+    for pid, val in (("2", "true"), ("3", "true")):
         ET.SubElement(pr, "property", id=pid, value=str(val))
     return b
 
@@ -115,10 +117,11 @@ def add_fullscreen(root):
             for k, (b, rect) in enumerate(zip(inner, INNER_RECTS[d])):
                 comps.remove(b); comps.append(b)
                 b.set("selectAction", str(INNER_FOCUS + k))
-                for pr in b.find("properties"):
-                    v = dict(zip(("20", "21", "9", "10"), rect)).get(pr.get("id"))
-                    if v is not None:
-                        pr.set("value", str(v))
+                props = b.find("properties")
+                for pr in [q for q in props if q.get("id") in ("20", "21", "9", "10")]:   # 0.9.10: 안쪽 버튼도 자리·크기 없이(위 _button 참고)
+                    props.remove(pr)
+                if len(props) == 0:
+                    b.remove(props)
 
     for d, st in enumerate(decks):
         strip(st, d)

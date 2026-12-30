@@ -193,7 +193,14 @@ static int lm_show(void) {
     if (lmc(0, 0, "set surface %u source region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H) != 0 ||
         lmc(0, 0, "set surface %u destination region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H) != 0 ||
         lmc(0, 0, "set surface %u opacity 1.0", FSW_SURFACE) != 0 ||
-        lmc(0, 0, "set surface %u accept 0 input events from devices 7", FSW_SURFACE) != 0) return -1;
+        0) return -1;
+    /* 0.9.10 ("take the touch out"): the window gives up the keyboard and the pointer (devices 1 + 2) and keeps touch (4) for
+       itself, where nothing reads it: a finger on the picture no longer presses the iDrive buttons under it. The controller
+       stays with iDrive as before. If the unit refuses this mask, all three are given up as until now (devices 7). */
+    if (lmc(0, 0, "set surface %u accept 0 input events from devices 3", FSW_SURFACE) != 0) {
+      logf_("input: mask 3 refused, giving up all input");
+      if (lmc(0, 0, "set surface %u accept 0 input events from devices 7", FSW_SURFACE) != 0) return -1;
+    } else logf_("input: touch stays with the picture");
     g_configured = 1; logf_("surface set up");
   }
   n = order_read(ids, FSW_MAX_ORDER);
