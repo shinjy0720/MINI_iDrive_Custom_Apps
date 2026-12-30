@@ -4,7 +4,7 @@ name: Build iDrive gauge release
 #  - EN: 전체(무변경)  MINI-iDrive-ID6Apps-EN.zip
 #  - KO: 4종 MINI GP 한글판 — MINI-iDrive-Gauges-KO.zip (바탕·칸 투명, 테마 하나)
 #        (화면 XML: tools/gauge/gp_xml.py, 이미지: tools/gauge/art/<테마>/ — gp_art.py 로 만든 것, 원작 v0.7.20 번호 기준)
-# 를 만들어 이 레포(MINI_iDrive_Deck)의 gauge-* 릴리스로 발행한다. (2026-12-19 설치 앱 레포에서 옮겨 옴)
+# 를 만들어 이 레포(MINI_iDrive_Custom_Apps)의 gauge-* 릴리스로 발행한다. (2026-12-19 설치 앱 레포에서 옮겨 옴)
 # 앱의 'iDrive 게이지' 탭이 gauge-* 최신 릴리스에서 받아 설치한다.
 on:
   # 12/22: a pull request to main builds and checks the packages the same way and publishes nothing (merge when it is green)
@@ -71,12 +71,20 @@ jobs:
           python3 tools/gauge/check.py dist/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist
 
+      # 12/30 (사용자): 릴리스 이름 = 레포 이름 + v<버전> (태그 gauge-v0.9.4-beta.fullscreen → "MINI_iDrive_Custom_Apps v0.9.4-beta.fullscreen")
+      - name: Release title
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          V="${TAG#gauge-}"; V="${V#v}"
+          echo "REL_TITLE=MINI_iDrive_Custom_Apps v$V" >> "$GITHUB_ENV"
       - name: Publish gauge release
         if: ${{ github.event_name != 'pull_request' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag }}
-          name: iDrive 게이지 ${{ github.event.inputs.tag }}
+          name: ${{ env.REL_TITLE }}
           body: |
             BMW/MINI NBT Evo iDrive 센터 화면용 게이지(ID6 Apps). 앱의 'iDrive 게이지' 탭이 여기서 받아 설치합니다.
 
