@@ -171,6 +171,7 @@ void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its
 // ---- the car picture of the tyre screen: chosen in that screen's option list, kept in a file, told to the picture
 // stripe 0 none 1 white 2 black 3 red; under 0 bluish white 1 red 2 body 3 off; punit 0 bar 1 psi 2 kPa; tunit 0 degC 1 degF
 struct FsCar { int model, paint, stripe, under, punit, tunit; } g_car = {0, 0, 0, 0, 0, 0};
+bool g_car_unit_chosen = false;     // a unit read from the file or picked in the list: the picture's own guess stops (fs_carmsg pad[0])
 void fsCarSend() {
     static const unsigned kStripe[4] = {0, 0xF0F0ECu, 0x16171Au, 0xD61626u};
     const unsigned body = kFsPaints[g_car.paint >= 0 && g_car.paint < FS_PAINT_COUNT ? g_car.paint : 0];
@@ -179,6 +180,7 @@ void fsCarSend() {
     c.has_stripe = g_car.stripe ? 1 : 0; c.stripe = kStripe[g_car.stripe & 3];
     c.has_under = g_car.under != 3; c.under = g_car.under == 1 ? 0xE81228u : g_car.under == 2 ? body : 0x96BEFFu;
     c.punit = static_cast<uint8_t>(g_car.punit); c.tunit = static_cast<uint8_t>(g_car.tunit);
+    c.pad[0] = g_car_unit_chosen ? 1 : 0;
     fsRaw(&c, sizeof c);
 }
 void fsCarLoad() {
@@ -187,7 +189,7 @@ void fsCarLoad() {
     int m = 0, p = 0, s = 0, u = 0, pu = 0, tu = 0, ver = 0;
     // "v1 model paint stripe under", from 12/30 "v2 ... pressure-unit temperature-unit" (a v1 file keeps bar and degC)
     const int got = fscanf(f, "v%d %d %d %d %d %d %d", &ver, &m, &p, &s, &u, &pu, &tu);
-    if (got >= 7 && ver >= 2 && pu >= 0 && pu < 3 && tu >= 0 && tu < 2) { g_car.punit = pu; g_car.tunit = tu; }
+    if (got >= 7 && ver >= 2 && pu >= 0 && pu < 3 && tu >= 0 && tu < 2) { g_car.punit = pu; g_car.tunit = tu; g_car_unit_chosen = true; }
     if (got >= 5 && m >= 0 && m < 5 && p >= 0 && p < FS_PAINT_COUNT && s >= 0 && s < 4 && u >= 0 && u < 4) { g_car.model = m; g_car.paint = p; g_car.stripe = s; g_car.under = u; }
     fclose(f);
 }
@@ -196,7 +198,7 @@ void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 
     else if (n >= 10 && n < 10 + FS_PAINT_COUNT) g_car.paint = n - 10;
     else if (n >= 80 && n < 84) g_car.stripe = n - 80;
     else if (n >= 90 && n < 94) g_car.under = n - 90;
-    else if (n >= 94 && n < 97) g_car.punit = n - 94;        // bar, psi, kPa
+    else if (n >= 94 && n < 97) { g_car.punit = n - 94; g_car_unit_chosen = true; }   // bar, psi, kPa
     else if (n >= 97 && n < 99) g_car.tunit = n - 97;        // degC, degF
     FILE* f = fopen(kFsCar, "w");
     if (f) { fprintf(f, "v2 %d %d %d %d %d %d\n", g_car.model, g_car.paint, g_car.stripe, g_car.under, g_car.punit, g_car.tunit); fclose(f); }

@@ -19,7 +19,7 @@
 #define SKY 0x6EC8FFu
 #define GOLD 0xFFC83Cu
 
-struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit; };   /* only the body takes a colour */
+struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen; };   /* only the body takes a colour */
 static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
@@ -167,7 +167,8 @@ static void scene_tyres(void) {
   static const unsigned rings[4] = {S_RING_FL, S_RING_FR, S_RING_RL, S_RING_RR};
   static const int rn[4] = {N_RING_FL, N_RING_FR, N_RING_RL, N_RING_RR};
   static const char *const nm[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
-  const int cx = 600, cy = 236, have = ty->have & 1, pu = car->punit >= 0 && car->punit < 3 ? car->punit : 0, tu = car->tunit ? 1 : 0;
+  const int cx = 600, cy = 236, have = ty->have & 1, pu = (!car->unit_chosen && have && ty->pad[0] == 1) ? 1   /* nothing chosen yet: the unit the car itself is set to */
+      : car->punit >= 0 && car->punit < 3 ? car->punit : 0, tu = car->tunit ? 1 : 0;
   int low[4], nlow = 0, first = -1, mn = 9999, tsum = 0;
   uint32_t col[4];
   char t[96];
@@ -194,7 +195,9 @@ static void scene_tyres(void) {
   for (int k = 0; k < 4; k++) {
     const int x = cellx[k], y = celly[k], w = 262;
     if (low[k]) { fs_put(S_TYRE_LOW, x, y, 0, 255); fs_text(1, 17, x + 16, y + 16, nm[k], SUB, 0, 0); fs_text(1, 17, x + w - 16, y + 16, "낮음", RED, 2, 0); }
-    if (have) press_text(t, sizeof t, ty->press[k], pu); else snprintf(t, sizeof t, "--");
+    if (!have) snprintf(t, sizeof t, "--");
+    else if (pu == 1 && ty->pad[0] == 1) snprintf(t, sizeof t, "%d", (int)ty->raw[k] / 10);   /* the car's own psi, cut as its screen cuts it (355 -> 35) */
+    else press_text(t, sizeof t, ty->press[k], pu);
     { const int big = pu == 2 ? 62 : 78;   /* kPa is three digits: a smaller size keeps the unit clear of the temperature */
       const int e = fs_text(0, big, x + 16, y + 44 + (78 - big) * 4 / 5, t, INK, 0, 0); fs_text(1, 19, e + 6, y + 118, kPressUnit[pu], SUB, 0, 2); }
     if (have && (ty->have & 2)) temp_text(t, sizeof t, (int)ty->temp[k] - 40, tu); else snprintf(t, sizeof t, "--%s", tu ? "°F" : "°C");

@@ -13,7 +13,10 @@ struct fs_shift { uint32_t magic; uint8_t type, kmh, pad[2]; int32_t rpm, speed,
 struct fs_launch { uint32_t magic; uint8_t type, state, mode, pad; int32_t ms, speed10, best_ms, rec_ms[3]; };  /* state 0 ready 1 running 2 done 3 best */
 struct fs_coderow { char code[8]; uint8_t st, pad[3]; char desc[116]; };                    /* st 1 현재 2 대기 3 저장됨 */
 struct fs_codes { uint32_t magic; uint8_t type, count, nrows, pad; char status[80]; struct fs_coderow row[4]; };
-struct fs_tyres { uint32_t magic; uint8_t type, have, pad[2]; uint16_t press[4], temp[4]; };   /* raw: bar x 10, degC + 40; FL FR RL RR */
+/* press: bar x 10 (limits and colours), temp: degC + 40; FL FR RL RR. 0.9.10: the car gives the pressure in the unit its own screen is
+   set to, times ten (car 12/30, set to psi: 355 362 355 355 where its screen showed 35 36 35 35) - pad[0] = that unit (0 bar, 1 psi),
+   raw = the car's own numbers, so that the same unit is shown as the car shows it. */
+struct fs_tyres { uint32_t magic; uint8_t type, have, pad[2]; uint16_t press[4], temp[4], raw[4]; };
 /* Service intervals as the car gives them (read only). km: remaining distance, -1 = none; year 0 = no date; frac 0..10 = how much is left; soon = due */
 struct fs_svcitem { uint8_t id, frac, soon, month; int32_t km; uint16_t year, pad; };
 struct fs_service { uint32_t magic; uint8_t type, count, state, pad; int32_t odo_km; char when[8]; struct fs_svcitem it[8]; };   /* state 0 not read 1 reading 2 read 3 no answer */

@@ -95,9 +95,13 @@ static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t
     return;
   }
   if (fkt == F_PRESS && four_values(p, n, v)) {
-    int ok = 1;
-    for (k = 0; k < 4; k++) ok &= v[k] < 0xFFFEu && v[k] <= 60;         /* up to 6.0 bar: anything else is not a tyre pressure */
-    if (ok) { memcpy(g_t.press, v, sizeof v); g_t.have |= 1; } else g_t.have &= (uint8_t)~1u;
+    /* bar x 10 (up to 6.0 bar) or, on a car whose screen is set to psi, psi x 10 (15.0 .. 70.0 psi): all four in one range */
+    int bar = 1, psi = 1;
+    for (k = 0; k < 4; k++) { bar &= v[k] >= 5 && v[k] <= 60; psi &= v[k] >= 150 && v[k] <= 700; }
+    if (bar) { memcpy(g_t.press, v, sizeof v); memcpy(g_t.raw, v, sizeof v); g_t.pad[0] = 0; g_t.have |= 1; }
+    else if (psi) { for (k = 0; k < 4; k++) g_t.press[k] = (uint16_t)(((unsigned)v[k] * 689u + 5000u) / 10000u);   /* 1 psi = 0.0689 bar */
+      memcpy(g_t.raw, v, sizeof v); g_t.pad[0] = 1; g_t.have |= 1; }
+    else g_t.have &= (uint8_t)~1u;
   } else if (fkt == F_TEMP && four_values(p, n, v)) {
     int ok = 1;
     for (k = 0; k < 4; k++) ok &= v[k] < 0xFFFEu && v[k] <= 190;        /* -40 .. 150 degrees */
