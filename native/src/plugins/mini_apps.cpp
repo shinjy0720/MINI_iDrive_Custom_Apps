@@ -96,9 +96,24 @@ bool fsAlive(pid_t& child) {
 // the next try waits kFsLongGapMs.
 const unsigned kFsStartGapMs = 2000u, kFsQuickMs = 5000u, kFsQuickMax = 5u, kFsLongGapMs = 60000u;
 uint64_t g_fs_started_at = 0; unsigned g_fs_quick = 0; bool g_fs_running = false;
+// the picture program's own end, with how it ended (0.9.6: on the first car it ended within 2 s of every start and nothing said why)
+bool fsProgramAlive() {
+    if (g_fs.child <= 0) return false;
+    int status = 0;
+    const pid_t child = g_fs.child, ended = waitpid(child, &status, WNOHANG);
+    if (ended == child) {
+        g_fs.child = -1;
+        if ((status & 0x7f) == 0) fsLog("picture program %d ended: exit code %d", static_cast<int>(child), (status >> 8) & 0xff);
+        else fsLog("picture program %d ended: signal %d (status 0x%x)", static_cast<int>(child), status & 0x7f, status);
+    } else if (ended < 0 && errno == ECHILD && kill(child, 0) != 0 && errno == ESRCH) {
+        g_fs.child = -1;
+        fsLog("picture program %d is gone (no exit status to read)", static_cast<int>(child));
+    }
+    return g_fs.child > 0;
+}
 void fsProgram() {
     const uint64_t now = fsNow();
-    if (fsAlive(g_fs.child)) return;
+    if (fsProgramAlive()) return;
     if (g_fs_running) {                                      // its end is seen here, once
         g_fs_running = false;
         g_fs_quick = now - g_fs_started_at < kFsQuickMs ? g_fs_quick + 1 : 0;

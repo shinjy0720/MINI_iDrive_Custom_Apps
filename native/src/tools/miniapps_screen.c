@@ -94,6 +94,17 @@ static void logf_(const char *fmt, ...) {
   if (f) { fprintf(f, "%ld [%d] %s\n", now_ms(), (int)getpid(), b); fclose(f); }
 }
 
+/* 12/30, second car test: every copy wrote its first line and was gone within 2 s without another line, so it did not give up
+ * (each way of giving up logs) but was ended by a signal. From 0.9.6 the step being done is kept in g_stage, each step leaves a
+ * line, and a fatal signal writes its number and that step before the program ends. */
+static const char *volatile g_stage = "start";
+static void stage(const char *what) { g_stage = what; logf_("step: %s", what); }
+static void on_signal(int n) {
+  static volatile int once;
+  if (!once) { once = 1; logf_("ended by signal %d during: %s", n, g_stage); }
+  exit(128 + n);
+}
+
 /* one layer-manager command: its exit status (0 = it worked); what it printed (cut to the buffer) comes back */
 static int lmc(char *out, size_t size, const char *fmt, ...) {
   char cmd[700]; va_list ap; FILE *p; size_t n = 0; int k, rc;
@@ -112,12 +123,12 @@ static int lmc(char *out, size_t size, const char *fmt, ...) {
 
 /* does the layer manager have a surface for our window yet */
 static int lm_bound(void) {
-  char out[1024]; const char *k; unsigned long long id;
+  char out[1024]; const char *k; unsigned long id;
   lmc(out, sizeof out, "get surface %u", FSW_SURFACE);
   k = strstr(out, "native surface:");
   if (!k) return 0;
-  id = strtoull(k + strlen("native surface:"), 0, 10);
-  return id && id < 4294967295ULL;
+  id = strtoul(k + strlen("native surface:"), 0, 10);         /* 4294967295 (or more: strtoul stops there) = none */
+  return id != 0 && id != 4294967295UL;
 }
 
 /* the layer's surfaces as the layer manager prints them; -1 = not readable (then nothing is changed) */
@@ -186,8 +197,10 @@ static int lm_show(void) {
 static int bind_screen(void) {
   static const char *const paths[] = {"libscreen.so.1", "/fs/sda0/lib/libscreen.so.1", "/lib/libscreen.so.1", "/usr/lib/libscreen.so.1", 0};
   void *h = 0; int i;
-  for (i = 0; paths[i] && !h; i++) h = dlopen(paths[i], RTLD_NOW);
+  stage("screen library");
+  for (i = 0; paths[i] && !h; i++) h = dlopen(paths[i], RTLD_LAZY);   /* lazy, as a program linked against it would bind */
   if (!h) { logf_("libscreen not found"); return 0; }
+  logf_("screen library: %s", paths[i - 1]);
 #define SYM(field, name) do { *(void **)&S.field = dlsym(h, name); if (!S.field) { logf_("no %s", name); return 0; } } while (0)
   SYM(create_context, "screen_create_context"); SYM(destroy_context, "screen_destroy_context");
   SYM(create_window_type, "screen_create_window_type"); SYM(create_window_group, "screen_create_window_group");
@@ -210,29 +223,33 @@ static void window_destroy(void) {
 static int window_make(void) {
   int usage = 1 | 4, format = F_RGBA8888, size[2] = {FS_W, FS_H}, pos[2] = {0, 0}, count = 0, i; char id[16]; const char *step;
   if (g_win) return 1;
-  if (!S.post && !bind_screen()) return 0;
+  stage("layer manager: is our number free");                   /* asked first, before the screen library is loaded (as the original does) */
   for (i = 0; lm_bound(); i++) {                                /* a surface of this number from an earlier window: give it a moment */
     if (i == 4) { logf_("surface %u is already there", FSW_SURFACE); return 0; }
     usleep(100000);
   }
-  step = "context";
+  if (!S.post && !bind_screen()) return 0;
+#define STEP(name) do { step = name; stage(name); } while (0)
+  STEP("context");
   if (S.create_context(&g_ctx, 0) != 0 || !g_ctx) goto fail;
-  step = "window";
+  STEP("window");
   if (S.create_window_type(&g_win, g_ctx, 0) != 0 || !g_win) goto fail;
+  STEP("display count");
   if (S.ctx_iv(g_ctx, P_DISPLAY_COUNT, &count) == 0 && count > 0 && count <= 16) {
     void *displays[16]; memset(displays, 0, sizeof displays);
-    step = "display";
+    STEP("display");
     if (S.ctx_pv(g_ctx, P_DISPLAYS, displays) == 0 && displays[0] && S.set_pv(g_win, P_DISPLAY, displays) != 0) goto fail;
   }
   snprintf(id, sizeof id, "%u", FSW_SURFACE);
-  step = "group"; if (S.create_window_group(g_win, FSW_GROUP) != 0) goto fail;
-  step = "id"; if (S.set_cv(g_win, P_ID_STRING, (int)strlen(id), id) != 0) goto fail;
-  step = "usage"; if (S.set_iv(g_win, P_USAGE, &usage) != 0) goto fail;
-  step = "format"; if (S.set_iv(g_win, P_FORMAT, &format) != 0) goto fail;
-  step = "position"; if (S.set_iv(g_win, P_POSITION, pos) != 0) goto fail;
-  step = "size"; if (S.set_iv(g_win, P_SOURCE_SIZE, size) != 0) goto fail;
-  step = "buffers"; if (S.create_window_buffers(g_win, 2) != 0 || S.get_pv(g_win, P_RENDER_BUFFERS, g_bufs) != 0) goto fail;
-  step = "buffer memory";
+  STEP("group"); if (S.create_window_group(g_win, FSW_GROUP) != 0) goto fail;
+  STEP("id"); if (S.set_cv(g_win, P_ID_STRING, (int)strlen(id), id) != 0) goto fail;
+  STEP("usage"); if (S.set_iv(g_win, P_USAGE, &usage) != 0) goto fail;
+  STEP("format"); if (S.set_iv(g_win, P_FORMAT, &format) != 0) goto fail;
+  STEP("position"); if (S.set_iv(g_win, P_POSITION, pos) != 0) goto fail;
+  STEP("size"); if (S.set_iv(g_win, P_SOURCE_SIZE, size) != 0) goto fail;
+  STEP("buffers"); if (S.create_window_buffers(g_win, 2) != 0 || S.get_pv(g_win, P_RENDER_BUFFERS, g_bufs) != 0) goto fail;
+  STEP("buffer memory");
+#undef STEP
   for (i = 0; i < 2; i++) {
     int measured = 0;
     if (!g_bufs[i] || S.buf_pv(g_bufs[i], P_POINTER, &g_px[i]) != 0 || !g_px[i]) goto fail;
@@ -300,9 +317,14 @@ int main(int argc, char **argv) {
   union { uint32_t magic; struct { uint32_t magic; uint8_t type; } h; unsigned char raw[1024]; } m;
   memset(&show, 0, sizeof show);
   logf_("mini-apps-screen " GAUGE_TAG);
+  { static const int fatal[] = {4 /* ILL */, 6 /* ABRT */, 8 /* FPE */, 10 /* BUS */, 11 /* SEGV */, 12 /* SYS */, 13 /* PIPE */, 15 /* TERM */};
+    unsigned i; for (i = 0; i < sizeof fatal / sizeof fatal[0]; i++) signal(fatal[i], on_signal); }
+  stage("picture pack");
   if (argc < 2 || !(pack = file_all(argv[1], &size))) { logf_("no picture pack"); return 2; }
   if (!fs_open(pack, (unsigned long)size, unz, g_fb)) { logf_("picture pack not usable"); return 2; }
+  logf_("picture pack: %ld bytes", size);
   car_cfg(argc > 2 ? argv[2] : 0);
+  stage("socket");
   sock = socket(AF_INET, SOCK_DGRAM, 0);
   memset(&a, 0, sizeof a);
 #ifdef __QNX__
@@ -312,6 +334,7 @@ int main(int argc, char **argv) {
   /* no SO_REUSEADDR: a second copy must fail to bind (UDP needs no address reuse), or two programs would draw the same window */
   if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof a) != 0) { logf_("port %d taken", FS_PORT); return 3; }   /* another copy runs: leave it to that one */
   t_any = now_ms();
+  stage("waiting for the plugin");
   for (;;) {
     long now; int want; ssize_t n;
     while ((n = recvfrom(sock, m.raw, sizeof m.raw, MSG_DONTWAIT, 0, 0)) > 0) {
@@ -343,15 +366,18 @@ int main(int argc, char **argv) {
         shows[shows_i] = now; shows_i = (shows_i + 1) % FSW_MAX_SHOWS; if (shows_n < FSW_MAX_SHOWS) shows_n++;
       }
       if (!window_make()) { failed = 1; continue; }             /* no window on this unit: stay out of the way for good */
+      if (!waits) stage("first picture");
       fs_render(show.tab, show.sel);
+      if (!waits) stage("first post");
       if (!window_post()) { failed = 1; window_destroy(); continue; }
+      if (!waits) stage("layer manager: show");
       r = lm_show();
       if (r < 0 || (r == 0 && ++waits >= FSW_BIND_TRIES)) {
         failed = 1; logf_(r < 0 ? "could not come to the front" : "the layer manager made no surface for the window");
         lm_hide(); window_destroy(); continue;
       }
       if (r == 0) { usleep(60000); continue; }
-      waits = 0; shown = 1; dirty = 0; t_draw = now; logf_("shown, tab %d", (int)show.tab);
+      waits = 0; shown = 1; dirty = 0; t_draw = now; g_stage = "shown"; logf_("shown, tab %d", (int)show.tab);
     } else if (!want && shown) {
       lm_hide(); shown = 0; waits = 0; t_hidden = now; logf_("hidden");
     } else if (shown && (dirty || now - t_draw >= 500) && now - t_draw >= FSW_FRAME_MS) {
