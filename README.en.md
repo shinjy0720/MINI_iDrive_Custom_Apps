@@ -30,6 +30,16 @@ and in `docs/fullscreen/`.
 - Code (on the `fullscreen-gp` branch, PR #37, until it has been verified on a car): `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
   `tools/fullscreen/`, `tools/gauge/fs_xml.py`. No code or art from other projects' restricted-licence apps was used — facts about the head unit only.
 
+## iDrive screen themes (`theme-tool` branch — not released, not verified on a car)
+
+The MINI APPS "theme" screen replaces the car's own iDrive pictures (two backgrounds, two status-bar strips, icons, the
+colour-world previews) with one of six themes: GP, tailored, spring, summer, autumn, winter. The instrument cluster is not touched.
+`mini-theme-qnx` (`native/src/tools/mini_theme.c`) does the writing: the factory picture is saved once, every write goes
+through a temporary file and is read back, any failure puts everything back, and three iDrive starts in a row that do not
+last a minute after a change restore the factory pictures by themselves (the method of ID6 Apps' deck-accent-qnx, MIT).
+A picture of another size or kind than the car's is refused before anything is written. One theme is one file
+(`themes/<theme>.mth`, made by `tools/theme/make_themes.py`). Test: `sh native/tests/test_mini_theme.sh`.
+
 ## Apps up to 0.8 (4 gauges + ambient, iDrive widgets)
 - Live gauges (BoostDeck)
 - Shift gauge (ShiftDeck)

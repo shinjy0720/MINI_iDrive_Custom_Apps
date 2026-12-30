@@ -69,6 +69,21 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 
 다른 프로젝트(CalgonDD/Custom-ID6-Apps, PolyForm Strict)의 코드 · 그림은 쓰지 않았습니다 — 헤드유닛에 대한 사실(번호 · 형식)만 참고.
 
+## iDrive 화면 테마 (`theme-tool` 브랜치 — 릴리스 전, 실차 미확인)
+
+MINI APPS 의 '테마' 화면에서 차의 **iDrive 화면 그림**(바탕 2장, 상태 줄 2장, 아이콘, 색 세계 미리 보기)을 테마로 바꿉니다.
+테마는 여섯: GP, 테일러드, 봄, 여름, 가을, 겨울. 계기판은 바꾸지 않습니다.
+
+- 카드를 눌러 고르고 **'이 테마 적용'** 을 누르면 바뀝니다. 다시 시동하면 보입니다. **'순정으로 되돌리기'** 로 원래대로.
+- 바꾸는 일은 `mini-theme-qnx`(`native/src/tools/mini_theme.c`)가 합니다: 차의 원래 그림을 처음 한 번
+  `/var/opt/hmi/data/ID5/MINITheme/factory/` 에 보관 → 임시 파일에 쓰고 다시 읽어 비교 → 하나라도 실패하면 전부 되돌림.
+  테마를 바꾼 뒤 iDrive 시작이 세 번 잇달아 1분을 못 버티면 스스로 순정으로 되돌립니다(방식은 원작 ID6 Apps 의 deck-accent-qnx, MIT).
+- 차에 있는 그림과 크기·종류가 다르면 아무것도 바꾸지 않습니다(다른 iDrive 버전은 파일 이름이 달라 여기에 걸립니다).
+  받는 바뀜은 하나: 순정이 회색+알파인 아이콘 자리에 같은 크기의 RGBA 그림(색을 담으려면 필요).
+- 테마 하나 = 파일 하나(`themes/<테마>.mth`, `tools/theme/make_themes.py`). 바탕·상태 줄은 직접 그린 그림,
+  아이콘·미리 보기는 순정 그림을 바탕으로 만든 것(`tools/theme/derived/`, 만든 방법 `tools/theme/icons/README.md`).
+- 시험: `sh native/tests/test_mini_theme.sh`
+
 ## 0.8 판까지의 앱 (게이지 4종 + 엠비언트, iDrive 위젯 방식)
 - 실시간 게이지 (BoostDeck)
 - 변속 게이지 (ShiftDeck)
