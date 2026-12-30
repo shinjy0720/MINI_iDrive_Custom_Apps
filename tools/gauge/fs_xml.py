@@ -48,11 +48,10 @@ def _button(parent, bid, rect, image_model, action=None, select=None, first=Fals
         at["selectAction"] = str(select)
     b = ET.Element("button", at)
     parent.insert(0, b) if first else parent.append(b)
-    # 0.9.10: 자리(20·21)·크기(9·10)를 주지 않는다 — iDrive 가 보통 목록처럼 스스로 늘어놓게.
-    # 실차 12/30(0.9.8): 자리를 준 버튼은 돌리는 방향이 순정과 반대였다(시계 방향 = 앞 버튼, 첫 버튼에서 시계 방향은 반응 없음).
-    # 자리를 안 준 글자 버튼(옵션 목록)은 순정과 같은 방향으로 돈다. 버튼은 우리 그림 밑에 깔려 안 보이므로 자리는 뜻이 없다.
+    # 0.9.10 은 자리·크기를 뺐었다: 실차에서 방향은 그대로였고 화면 안에서 다이얼이 안 먹음 → 0.9.11 에서 되돌림.
     pr = ET.SubElement(b, "properties")
-    for pid, val in (("2", "true"), ("3", "true")):
+    x, y, w, h = rect
+    for pid, val in (("20", x), ("21", y), ("9", w), ("10", h), ("2", "true"), ("3", "true")):
         ET.SubElement(pr, "property", id=pid, value=str(val))
     return b
 
@@ -99,29 +98,43 @@ def add_fullscreen(root):
     for k in range(5):
         ET.SubElement(actions, "raAction", id=str(INNER_FOCUS + k))
 
+    # 돌리는 순서(0.9.11). 실차 12/30: 이 iDrive 는 **시계 방향 = 화면 정의에서 앞에 적힌 버튼**, 끝에서 넘어가지 않고, 화면에 들어오면
+    # 커서는 보이는 버튼 중 맨 앞 것. 그래서 버튼을 '눈에 보이는 순서의 거꾸로' 적는다(시계 방향 = 눈으로 다음 칸).
+    # 들어올 때 커서를 원하는 칸에 두는 것은 플러그인 몫: 화면을 떠날 때 그 칸만 남기고 숨겼다가(속성 3) 들어온 0.6초 뒤 다시 보임
+    # (0.8 의 실시간 화면이 터치 전용 버튼에 쓰던, 실차에서 된 방식). order[화면] = 눈에 보이는 순서의 버튼 번호 → fs_buttons.txt.
+    order = {}
+
     def strip(st, d):
         comps = st.find("components")
         for b in [b for b in comps if b.tag == "button" and b.get("imageModel") in tab_models]:
             comps.remove(b)
-        # 지금 탭은 맨 앞(들어오면 커서가 거기)·동작 없음(자기 화면을 또 쌓지 않음), 나머지 탭과 '홈'은 그 뒤
-        _button(comps, BTN + d * 10 + d, TAB_RECT(d), off_model, select=TAB_FOCUS + d, first=True)
+        # 눈에 보이는 순서: 탭 0~5 → 홈 → 안쪽 버튼. 지금 탭은 동작 없음(자기 화면을 또 쌓지 않음).
+        made = []
         for i in range(6):
-            if i != d:
-                _button(comps, BTN + d * 10 + i, TAB_RECT(i), off_model, action=GO + i, select=TAB_FOCUS + i)
-        _button(comps, BTN + d * 10 + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6)
+            made.append(_button(comps, BTN + d * 10 + i, TAB_RECT(i), off_model, action=None if i == d else GO + i, select=TAB_FOCUS + i))
+        made.append(_button(comps, BTN + d * 10 + 6, HOME_RECT, off_model, action=GO + 6, select=TAB_FOCUS + 6))
         # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
         if d < len(INNER_RECTS):
             inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]
             if len(inner) != len(INNER_RECTS[d]):
                 raise SystemExit("fs_xml: 화면 %s 의 안쪽 버튼이 %d개(기대 %d개) — 화면 정의가 바뀌었으면 INNER_RECTS 를 맞출 것" % (st.get("id"), len(inner), len(INNER_RECTS[d])))
             for k, (b, rect) in enumerate(zip(inner, INNER_RECTS[d])):
-                comps.remove(b); comps.append(b)
                 b.set("selectAction", str(INNER_FOCUS + k))
-                props = b.find("properties")
-                for pr in [q for q in props if q.get("id") in ("20", "21", "9", "10")]:   # 0.9.10: 안쪽 버튼도 자리·크기 없이(위 _button 참고)
-                    props.remove(pr)
-                if len(props) == 0:
-                    b.remove(props)
+                for pr in b.find("properties"):
+                    v = dict(zip(("20", "21", "9", "10"), rect)).get(pr.get("id"))
+                    if v is not None:
+                        pr.set("value", str(v))
+                made.append(b)
+        finish(st, d, made)
+
+    def finish(st, d, made):        # 버튼들을 거꾸로 순서로 화면 끝에 다시 적고, 눈에 보이는 순서를 기록
+        comps = st.find("components")
+        for b in made:
+            if b in list(comps):
+                comps.remove(b)
+        for b in reversed(made):
+            comps.append(b)
+        order[d] = [int(b.get("id")) for b in made]
 
     for d, st in enumerate(decks):
         strip(st, d)
@@ -131,7 +144,9 @@ def add_fullscreen(root):
         ET.SubElement(st, "components")
         strip(st, d)
         if sid == SERVICE:
-            _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
+            sb = _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
+            made = [b for b in st.find("components") if b.tag == "button" and b is not sb]
+            finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
     # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)
     import json, os
     paints = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullscreen", "all_paints.json"), encoding="utf-8"))
@@ -158,8 +173,9 @@ def add_fullscreen(root):
             ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text=text)
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
-    for k in range(6):
-        _button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k)
+    tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k) for k in range(6)]
+    finish(home, 6, tiles)
+    add_fullscreen.buttons = ("".join("%d %s\n" % (k, " ".join(str(i) for i in order[k])) for k in sorted(order)))
     # 앱에 들어오면 시작 화면부터
     entry = app.find("entryButton").get("action")
     ea = next(a for a in actions.iter("hmiAction") if a.get("id") == entry)
@@ -181,6 +197,8 @@ def check_unique(root):
 
 
 if __name__ == "__main__":
+    import os
     import sys
     t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); check_unique(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+    open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), "fs_buttons.txt"), "w").write(add_fullscreen.buttons)
     print("fs_xml: ok ->", sys.argv[2])

@@ -261,6 +261,8 @@ def main():
             import xml.etree.ElementTree as _ET
             _t = _ET.parse(str(ko / "MINIApps" / "MINIApps.xml")); fs_xml.add_fullscreen(_t.getroot())
             _t.write(str(ko / "MINIApps" / "MINIApps.xml"), encoding="utf-8", xml_declaration=True)
+            # 커서 버튼 번호(화면마다 눈에 보이는 순서) — 플러그인이 읽어, 화면에 들어올 때 커서를 원하는 칸에 둔다
+            (ko / "MINIApps" / "fs_buttons.txt").write_text(fs_xml.add_fullscreen.buttons, encoding="ascii")
             (ko / "README-KO.md").write_text(
                 "# MINI APPS 풀스크린 시험판 (테스트카 전용)\n\n"
                 "일반 MINI APPS 와 같은 앱에, 화면 전체에 직접 그리는 창(mini-apps-screen-qnx)을 더한 시험판입니다. 실차에서 확인된 적이 없습니다.\n"

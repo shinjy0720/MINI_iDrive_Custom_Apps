@@ -99,7 +99,7 @@ def check_app(z, app):
                 if b.get("imageModel") in tab_models:
                     per_state[st.get("id")] += 1
                     if b.get("action") is None:   # 지금 탭: 동작 없음, 맨 앞
-                        if st.find("components")[0] is not b:
+                        if "64000" not in states and st.find("components")[0] is not b:   # 풀스크린(0.9.11~): 버튼은 거꾸로 순서, 커서는 플러그인이 놓음
                             bad.append(f"탭 버튼 {b.get('id')}: 지금 탭이 맨 앞이 아님(포커스)")
                         targets.add(st.get("id"))
                         continue

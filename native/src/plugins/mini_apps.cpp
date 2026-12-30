@@ -40,6 +40,7 @@ const unsigned kFsTickMs = 100u, kFsGraceMs = 250u;          // a tab change is 
 const char kFsProgram[] = DECK_DIR("MINIApps") "mini-apps-screen-qnx";
 const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
 const char kFsCar[] = "/var/opt/hmi/data/ID5/MINIApps.car";      // the tyre screen's settings: "v2 model paint stripe under pressure-unit temperature-unit" (kept where the decks keep theirs)
+const char kFsButtons[] = DECK_DIR("MINIApps") "fs_buttons.txt";   // the cursor buttons of each screen, in the order the eye reads them (tools/gauge/fs_xml.py)
 const char kFsVehicle[] = DECK_DIR("MINIApps") "mini-most-vehicle-qnx";   // tyres (MOST 05/00, read only)
 const char kFsCarInfo[] = DECK_DIR("MINIApps") "mini-car-info-qnx";       // service intervals, D/S/M (UDS 22, read only)
 struct FsLink {
@@ -145,10 +146,53 @@ void fsService() {                                           // one read; it end
     const char* const km[] = {kFsVehicle, "--km", 0};         // the odometer, from the car's own vehicle block; ends by itself
     if (!fsAlive(g_fs_km)) g_fs_km = launch(km, -1);
 }
+// ---- where the cursor stands when a screen opens (0.9.11)
+// The car of 12/30: on this iDrive, clockwise goes to the button written EARLIER in the screen definition, nothing wraps round, and
+// a screen opens with the cursor on its first visible button. So the buttons are written in reverse (clockwise = the next one
+// to the eye), and the cursor is put on the wanted button the way the 0.8 realtime page did it for its touch-only buttons
+// (worked on cars): while a screen is not open, all its cursor buttons but the wanted one are hidden (property 3); 0.6 s
+// after it opens they are shown again. Slot 0..5 = the six screens (wanted: the screen's own tab), 6 = the start screen
+// (wanted: the tile last chosen).
+struct FsButtons { int n; unsigned id[16]; } g_btn[7];
+bool g_btn_parked = false; uint64_t g_btn_show_at = 0; int g_btn_show_slot = -1;
+const unsigned kPropVisibleFs = 3u, kFsBtnShowMs = 600u, kFsBtnFirstMs = 1500u;
+void fsButtonsLoad() {
+    memset(g_btn, 0, sizeof g_btn);
+    FILE* f = fopen(kFsButtons, "r");
+    if (!f) { fsLog("cursor buttons: no list (%s)", kFsButtons); return; }
+    char line[256]; int rows = 0;
+    while (fgets(line, sizeof line, f)) {
+        char* p = line; char* e = 0;
+        const unsigned long slot = strtoul(p, &e, 10);       // strtoul and fgets: names the picture program already takes from this unit
+        if (e == p || slot > 6) continue;
+        FsButtons& b = g_btn[slot]; b.n = 0;
+        for (p = e; b.n < 16; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
+        ++rows;
+    }
+    fclose(f);
+    fsLog("cursor buttons: %d screens", rows);
+}
+void fsButtonsSet(int slot, int only) {                     // only >= 0: that one alone is visible; -1: all of them
+    if (!g_fs.host || slot < 0 || slot > 6) return;
+    const FsButtons& b = g_btn[slot];
+    for (int i = 0; i < b.n; ++i) { bmw::Parcel v(only < 0 || i == only); g_fs.host->setProperty(b.id[i], kPropVisibleFs, v); }
+}
+int fsSlot(int tab) { return tab == FS_TAB_HOME ? 6 : (tab >= 0 && tab < 6) ? tab : -1; }
+void fsButtonsPark(int slot) {
+    if (slot < 0 || !g_btn[slot].n) return;
+    int want = slot == 6 ? g_fs.home_sel : slot;
+    if (want < 0 || want >= g_btn[slot].n) want = 0;
+    fsButtonsSet(slot, want);
+}
+void fsButtonsTick() {                                       // on the app's thread, with every tick and once 1.5 s after the app starts
+    if (!g_btn_parked) { g_btn_parked = true; for (int s = 0; s < 7; ++s) if (s != g_btn_show_slot) fsButtonsPark(s); }
+    if (g_btn_show_at && fsNow() >= g_btn_show_at) { g_btn_show_at = 0; fsButtonsSet(g_btn_show_slot, -1); }
+}
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::g_gear != 2u; }
 void fsTick() {
     g_fs.ticking = false;
+    fsButtonsTick();
     if (g_fs.visible) { fsProgram(); fsShow(fsMayShow()); fsPostTick(); return; }
     if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
     fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
@@ -165,8 +209,13 @@ void fsl_visible(int tab, int visible);
 }
 namespace {
 void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
-    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
-    else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
+    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
+        g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
+    else {
+        if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
+        if (g_btn_show_slot == fsSlot(tab)) { g_btn_show_at = 0; g_btn_show_slot = -1; }
+        fsButtonsPark(fsSlot(tab));                             // left: only the wanted button stays, for the next time it opens
+    }
 }
 // ---- the car picture of the tyre screen: chosen in that screen's option list, kept in a file, told to the picture
 // stripe 0 none 1 white 2 black 3 red; under 0 bluish white 1 red 2 body 3 off; punit 0 bar 1 psi 2 kPa; tunit 0 degC 1 degF
@@ -302,6 +351,8 @@ public:
         cdsgear::start(this);
         fsCarLoad();
         fsHandlers();
+        fsButtonsLoad();
+        { bmw::Parcel data; data.writeUInt32(kFsKey); post(bmw::Message(0x40000003u, data), kFsBtnFirstMs); }   // the first hiding, once iDrive has built the screens
 #endif
         return true;
     }
