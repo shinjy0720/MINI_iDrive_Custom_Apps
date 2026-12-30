@@ -10,6 +10,7 @@ static int did_multi_ok, nreq, multi_seen;
 enum most_open_rc most_open(int t) { (void)t; return MOST_UP; }
 void most_set_running(const volatile sig_atomic_t *r) { (void)r; }
 int most_close(void) { return 0; }
+int most_refusal_code(void) { return -1; }
 static void put2(uint8_t *p, unsigned v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 enum most_rc most_request_wait(uint8_t ecu, const uint8_t *rq, size_t n, uint8_t *resp, size_t cap, size_t *len, unsigned to)
 {
