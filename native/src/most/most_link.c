@@ -307,8 +307,25 @@ enum most_open_rc most_open(int timeout_ms)
 /* The code of the tunnel's last refusal (the byte after 7F 31; 0x100 = none given), -1 before any. For logs only. */
 int most_refusal_code(void) { return g_refusal; }
 
+static enum most_rc request_once(uint8_t ecu, const uint8_t *uds, size_t uds_len,
+                                 uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms);
+/* 0.9.12: the tunnel answers 7F 31 21 (busy, repeat the request) while a request of another program is still in it - ours
+   (a reader that was just stopped) or the head unit's own. Car 12/30: sixteen requests in a row came back so within 40 ms and
+   the reader then left every value alone for two minutes. Busy is now waited out: up to 15 tries 100 ms apart. */
 enum most_rc most_request_wait(uint8_t ecu, const uint8_t *uds, size_t uds_len,
                                uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms)
+{
+    int tries;
+    enum most_rc rc = MOST_CLOSED;
+    for (tries = 0; tries < 15; tries++) {
+        rc = request_once(ecu, uds, uds_len, resp, resp_cap, resp_len, timeout_ms);
+        if (rc != MOST_NOROUTE || g_refusal != 0x21 || stopping()) break;
+        { struct timespec t; t.tv_sec = 0; t.tv_nsec = 100000000L; nanosleep(&t, 0); }
+    }
+    return rc;
+}
+static enum most_rc request_once(uint8_t ecu, const uint8_t *uds, size_t uds_len,
+                                 uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms)
 {
     struct most_ctx *m = &g_most;
     uint8_t frame[FRAME_MAX];
