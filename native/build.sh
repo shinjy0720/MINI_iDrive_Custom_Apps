@@ -83,7 +83,9 @@ clang "${T[@]}" -c crt_start.S -o out/crt_start.o
 # 12/30: 풀스크린 시험판의 읽기 전용 도구 둘 — mini-car-info-qnx(정비 주기 22 10 01, D/S/M 구분), mini-most-vehicle-qnx(타이어 공기압·온도, MOST 05/00 Get)
 "${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/car_info.c -o out/mci_car_info.o
 "${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/most_vehicle.c -o out/mmv_vehicle.o
-U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/crt_start.o out/rt.o out/rt_s.o)
+# 12/31: mini-theme-qnx — 테마 그림을 순정 화면 그림 자리에 넣고 되돌리는 도구(순정 파일 백업·쓰기 검사·부팅 실패 시 자동 복구; 방식은 ID6 Apps deck-accent, MIT)
+"${CC[@]}" -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/mini_theme.c -o out/mth_theme.o
+U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/mth_theme.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/mth_theme.o out/crt_start.o out/rt.o out/rt_s.o)
 printf '.text\n' > out/stubs/c2.s
 for s in $(echo "$U2" | awk 'NF==2{print $2}' | sort -u); do
   case $s in __aeabi_*|__udivmoddi4|__divmoddi4|main) continue;; esac
@@ -101,7 +103,9 @@ for t in mci_car_info:mini-car-info-qnx mmv_vehicle:mini-most-vehicle-qnx; do
   ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
     -o out/${t##*:} out/crt_start.o out/${t%%:*}.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
 done
-ls -l out/mini-car-info-qnx out/mini-most-vehicle-qnx
+ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+  -o out/mini-theme-qnx out/crt_start.o out/mth_theme.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libc.so.3
+ls -l out/mini-car-info-qnx out/mini-most-vehicle-qnx out/mini-theme-qnx
 # 12/30: mini-apps-screen-qnx — MINI APPS 풀스크린 그림 프로그램(화면 창 하나, 플러그인이 UDP 로 값을 넘김). 같은 _start·스텁, 화면·압축 라이브러리는
 # 실행 때 dlopen 으로 연다. 그림 묶음 fs_pack.bin 은 tools/fullscreen/pack.py 가 만든다(릴리스 워크플로).
 "${CC[@]}" -Isrc/fullscreen -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/miniapps_screen.c -o out/mas_screen.o
