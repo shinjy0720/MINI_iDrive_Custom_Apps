@@ -50,7 +50,7 @@ FILE *popen(const char *, const char *); int pclose(FILE *); int fseek(FILE *, l
 double strtod(const char *, char **); long strtol(const char *, char **, int); unsigned long strtoul(const char *, char **, int);
 unsigned long long strtoull(const char *, char **, int); long long strtoll(const char *, char **, int); int atoi(const char *);
 void *malloc(size_t); void free(void *); void *calloc(size_t, size_t); void *realloc(void *, size_t); int mkstemp(char *);
-char *getenv(const char *); void abort(void); void exit(int);
+char *getenv(const char *); void abort(void); void exit(int); int system(const char *);
 static inline int abs(int x) { return x < 0 ? -x : x; }
 /* string */
 void *memcpy(void *, const void *, size_t); void *memmove(void *, const void *, size_t); void *memset(void *, int, size_t);

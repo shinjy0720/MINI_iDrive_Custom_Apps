@@ -40,6 +40,7 @@
 #include <unistd.h>
 #include <time.h>
 #include <sys/socket.h>
+#include <fcntl.h>
 #include <dlfcn.h>
 #include "fs_scenes.c"
 
@@ -105,19 +106,29 @@ static void on_signal(int n) {
   exit(128 + n);
 }
 
-/* one layer-manager command: its exit status (0 = it worked); what it printed (cut to the buffer) comes back */
+/* 12/30, the reason found for "ends right after its first line": the original's ready-built program (same head unit family)
+ * takes neither popen/pclose nor usleep nor calloc from libc.so.3 — its popen is built in (it imports pipe, spawn, fdopen,
+ * pathfind_r, confstr instead), so the head unit's libc.so.3 most likely has no popen to give. Ours asked the loader for popen
+ * at its first layer-manager command and was ended there. This program now uses only what that program or our own working
+ * tools are known to get from the head unit: system() with the answer in a file, nanosleep, malloc. */
+#ifndef FSW_TMP
+#define FSW_TMP "/dev/shmem/mini-apps-lmc.out"
+#endif
+static void sleep_ms(long ms) { struct timespec t; t.tv_sec = ms / 1000; t.tv_nsec = (ms % 1000) * 1000000L; nanosleep(&t, 0); }
+
+/* one layer-manager command: 0 = it worked; what it printed (cut to the buffer) comes back */
 static int lmc(char *out, size_t size, const char *fmt, ...) {
-  char cmd[700]; va_list ap; FILE *p; size_t n = 0; int k, rc;
+  char cmd[760]; va_list ap; size_t n = 0; int k, rc, fd;
   k = snprintf(cmd, sizeof cmd, "%s ", FSW_LMC);
-  va_start(ap, fmt); k += vsnprintf(cmd + k, sizeof cmd - (size_t)k - 16, fmt, ap); va_end(ap);
-  snprintf(cmd + k, sizeof cmd - (size_t)k, " 2>/dev/null");
+  va_start(ap, fmt); k += vsnprintf(cmd + k, sizeof cmd - (size_t)k - 60, fmt, ap); va_end(ap);
+  snprintf(cmd + k, sizeof cmd - (size_t)k, " > %s 2>/dev/null", FSW_TMP);
   if (out && size) out[0] = 0;
-  p = popen(cmd, "r");
-  if (!p) { logf_("lmc cannot run: %s", cmd); return -1; }
-  if (out && size) { size_t r; while (n + 1 < size && (r = fread(out + n, 1, size - 1 - n, p)) > 0) n += r; out[n] = 0; }
-  { char sink[128]; while (fread(sink, 1, sizeof sink, p) > 0) {} }
-  rc = pclose(p);
-  if (rc != 0) logf_("lmc failed (%d): %s", rc, cmd);
+  rc = system(cmd);
+  if (rc != 0) { logf_("lmc failed (%d): %s", rc, cmd); }
+  if (out && size && (fd = open(FSW_TMP, O_RDONLY)) >= 0) {
+    ssize_t r; while (n + 1 < size && (r = read(fd, out + n, size - 1 - n)) > 0) n += (size_t)r;
+    out[n] = 0; close(fd);
+  }
   return rc;
 }
 
@@ -226,7 +237,7 @@ static int window_make(void) {
   stage("layer manager: is our number free");                   /* asked first, before the screen library is loaded (as the original does) */
   for (i = 0; lm_bound(); i++) {                                /* a surface of this number from an earlier window: give it a moment */
     if (i == 4) { logf_("surface %u is already there", FSW_SURFACE); return 0; }
-    usleep(100000);
+    sleep_ms(100);
   }
   if (!S.post && !bind_screen()) return 0;
 #define STEP(name) do { step = name; stage(name); } while (0)
@@ -289,13 +300,16 @@ static int unz(unsigned char *d, unsigned long *n, const unsigned char *s, unsig
   return un(d, n, s, m);
 }
 
-static unsigned char *file_all(const char *path, long *size) {
-  FILE *f = fopen(path, "rb"); unsigned char *p; long n;
+static unsigned char *file_all(const char *path, long *size) {   /* open / read: what the original's program also takes from libc */
+  FILE *f = fopen(path, "rb"); unsigned char *p; long n, got = 0; int fd;
   if (!f) return 0;
-  fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+  fseek(f, 0, SEEK_END); n = ftell(f); fclose(f);
   p = n > 0 ? (unsigned char *)malloc((size_t)n) : 0;
-  if (p && fread(p, 1, (size_t)n, f) != (size_t)n) { free(p); p = 0; }
-  fclose(f); *size = n; return p;
+  if (!p || (fd = open(path, O_RDONLY)) < 0) { free(p); return 0; }
+  while (got < n) { ssize_t r = read(fd, p + got, (size_t)(n - got)); if (r <= 0) break; got += r; }
+  close(fd);
+  if (got != n) { free(p); return 0; }
+  *size = n; return p;
 }
 
 static void car_cfg(const char *path) {
@@ -376,7 +390,7 @@ int main(int argc, char **argv) {
         failed = 1; logf_(r < 0 ? "could not come to the front" : "the layer manager made no surface for the window");
         lm_hide(); window_destroy(); continue;
       }
-      if (r == 0) { usleep(60000); continue; }
+      if (r == 0) { sleep_ms(60); continue; }
       waits = 0; shown = 1; dirty = 0; t_draw = now; g_stage = "shown"; logf_("shown, tab %d", (int)show.tab);
     } else if (!want && shown) {
       lm_hide(); shown = 0; waits = 0; t_hidden = now; logf_("hidden");
@@ -387,7 +401,7 @@ int main(int argc, char **argv) {
     }
     if (!want && !shown && g_win && now - t_hidden >= FSW_RELEASE_MS) { if (waits) lm_hide(); waits = 0; window_destroy(); }   /* a tab change comes back within this */
     if (now - t_any > FSW_IDLE_MS) { if (shown || waits) lm_hide(); logf_("no plugin, ending"); break; }
-    usleep(shown ? 15000 : 60000);
+    sleep_ms(shown ? 15 : 60);
   }
   window_destroy();
   return 0;

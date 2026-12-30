@@ -20,7 +20,8 @@ static int fs_open(const unsigned char *file, unsigned long size, fs_unpack unpa
   if (h[0] != 0x5053464Du || h[1] != 1) return 0;   /* "MFSP" */
   F.file = file, F.n = h[2], F.nf = h[3], F.ent = (const fs_ent *)(file + 20), F.font = (const fs_font *)(file + 20 + 24 * F.n);
   F.glyph = (const fs_glyph *)((const unsigned char *)F.font + 20 * F.nf), F.blob = (const unsigned char *)F.glyph + h[4];
-  F.raw = (unsigned char **)calloc(F.n, sizeof *F.raw), F.unpack = unpack, F.fb = fb;
+  F.raw = (unsigned char **)malloc((F.n ? F.n : 1) * sizeof *F.raw), F.unpack = unpack, F.fb = fb;   /* no calloc: see miniapps_screen.c */
+  if (F.raw) memset(F.raw, 0, (F.n ? F.n : 1) * sizeof *F.raw);
   return F.raw != 0;
 }
 static const unsigned char *fs_raw(unsigned id) {
