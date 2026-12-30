@@ -12,6 +12,7 @@ enum most_open_rc { MOST_UP = 0 };
 #include <signal.h>
 static enum most_open_rc most_open(int t) { (void)t; return MOST_UP; }
 static int most_close(void) { return 0; }
+static int most_refusal_code(void) { return -1; }
 static void most_set_running(const volatile sig_atomic_t *r) { (void)r; }
 static enum most_rc most_request_wait(uint8_t e, const uint8_t *u, size_t ul, uint8_t *r, size_t rc, size_t *rl, unsigned t) { (void)e; (void)u; (void)ul; (void)r; (void)rc; (void)rl; (void)t; return MOST_TIMEOUT; }
 #include "../src/tools/car_info.c"

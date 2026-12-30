@@ -94,11 +94,22 @@ static int run_service(void) {
   for (i = 0; i < 3 && g_running; i++) {
     size_t n = 0; const enum most_rc rc = most_request_wait(ecus[i], req, sizeof req, resp, sizeof resp, &n, 3000);
     if (rc == MOST_REPLY) { hex(line, sizeof line, resp, n > 200 ? 200 : n); logf_("ecu %02x: %u bytes: %s", ecus[i], (unsigned)n, line); answered += svc_parse(resp, n, &v) >= 0 && n >= 3 && resp[0] == 0x62; }
-    else logf_("ecu %02x: no answer (%d)", ecus[i], (int)rc);
+    else logf_("ecu %02x: no answer (%d%s, tunnel code %x)", ecus[i], (int)rc, rc == MOST_NOROUTE ? " = the tunnel refused" : rc == MOST_TIMEOUT ? " = silence" : "", (unsigned)most_refusal_code());
     if (rc == MOST_CLOSED) break;
   }
   alarm(5); most_close(); alarm(0);
   v.state = answered ? 2 : 3;
+  /* 0.9.11 (car 12/30, engine running: the tunnel refuses every request to the engine (12) within 40 ms, the instrument cluster
+     and DSC answer): which modules does this car's tunnel pass? One read of the standard identification (22 F1 50) from each,
+     once a run of the plugin, into the log. Read only. */
+  { static const uint8_t who[] = {0x12, 0x18, 0x5E, 0x10, 0x40, 0x60, 0x29, 0x63, 0x07, 0x13, 0x30, 0x56}, id[3] = {0x22, 0xF1, 0x50};
+    const int fd = open("/dev/shmem/miniapps-probe-done", O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd >= 0) { unsigned k; close(fd);
+      for (k = 0; k < sizeof who && g_running; k++) {
+        size_t n = 0; const enum most_rc rc = most_request_wait(who[k], id, sizeof id, resp, 32, &n, 1500);
+        if (rc == MOST_REPLY) { hex(line, sizeof line, resp, n > 16 ? 16 : n); logf_("probe %02x: %s", who[k], line); }
+        else logf_("probe %02x: %s (tunnel code %x)", who[k], rc == MOST_NOROUTE ? "refused by the tunnel" : rc == MOST_TIMEOUT ? "silence" : "closed", (unsigned)most_refusal_code());
+      } } }
   t = time(0) + 9 * 3600;                                               /* the head unit's clock runs in UTC; Korean time */
   snprintf(v.when, sizeof v.when, "%02d:%02d", (int)(t / 3600 % 24), (int)(t / 60 % 60));
   logf_("items %d, state %d", (int)v.count, (int)v.state);

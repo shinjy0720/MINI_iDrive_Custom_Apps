@@ -192,7 +192,7 @@ static int ask_ecu(uint8_t ecu, const unsigned char *rq, size_t n, unsigned char
     dt = now_ms() - t0;
     ++st_req; st_ms_sum += dt; if (dt > st_ms_max) st_ms_max = dt;
     if (r == MOST_CLOSED) return -1;
-    if (r != MOST_REPLY) { ++st_silent; return 0; }
+    if (r != MOST_REPLY) { ++st_silent; snprintf(st_last, sizeof st_last, "%s ecu %02x %02x%02x (tunnel code %x)", r == MOST_NOROUTE ? "refused" : "silence", ecu, rq[0], n > 1 ? rq[1] : 0, (unsigned)most_refusal_code()); return 0; }
     if (*len >= 3 && resp[0] == 0x7f) {
         ++st_nrc;
         snprintf(st_last, sizeof st_last, "NRC %02x on %02x %02x%02x", resp[2], rq[0], n > 1 ? rq[1] : 0, n > 2 ? rq[2] : 0);
