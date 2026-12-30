@@ -6,7 +6,8 @@
 #define FS_MAGIC 0x3153464Du /* "MFS1" */
 enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO };
 enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TABS, FS_TAB_HOME = 255 };
-struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
+/* gear (0.9.13): iDrive's own value, 0 not known, 1 N, 2 R, 3 P, 4 + n = forward gear n */
+struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; uint8_t gear, pad[3]; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
 struct fs_cellv { char val[8], unit[6]; uint8_t signal, frac, flags, pad; };                /* frac 0..100; flags 1 valid, 2 alert */
 struct fs_boost { uint32_t magic; uint8_t type, pad[3]; struct fs_cellv c[9]; };            /* c[8] = the tall cell (RPM by default); pad[0] 1 = warnings all off, pad[1] = warnings on now (1 coolant 2 oil temp 4 oil pressure) */
 struct fs_shift { uint32_t magic; uint8_t type, kmh, pad[2]; int32_t rpm, speed, limit; char gear[4]; };

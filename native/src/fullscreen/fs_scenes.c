@@ -20,7 +20,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_car car; int odo_km; int host_gear; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -42,9 +42,12 @@ static void scene_boost(void) {
   for (int i = 0; i < N_RING_BOOST; i++) ring(S_RING_BOOST, i, i < lit, rpm_col(i, N_RING_BOOST, 86));
   fs_text(1, 14, cx, cy - 112, kKoGaugeNames[hero->signal < 32 ? hero->signal : 11][0], DIM, 1, 1);
   fs_text(0, 84, cx, cy - 52, (hero->flags & 1) ? hero->val : "--", INK, 1, 1);
-  fs_text(0, 46, cx - 70, cy + 70, A.shift.gear[0] ? A.shift.gear : "--", RED, 1, 1);
-  { char t[12]; const int have = A.shift.magic && A.shift.speed >= 0;   /* -1 = no value yet (0.9.8 drew "-1") */
-    if (have) snprintf(t, sizeof t, "%d", (int)A.shift.speed); fs_text(0, 46, cx + 62, cy + 66, have ? t : "--", INK, 1, 1); }
+  { char g[8]; const int c = A.host_gear;                 /* 0.9.13: the gear from iDrive itself, the speed from this screen's own reader */
+    if (c == 1) snprintf(g, sizeof g, "N"); else if (c == 2) snprintf(g, sizeof g, "R"); else if (c == 3) snprintf(g, sizeof g, "P");
+    else if (c >= 5 && c <= 14) snprintf(g, sizeof g, "%d", c - 4); else snprintf(g, sizeof g, "--");
+    fs_text(0, 46, cx - 70, cy + 70, g, RED, 1, 1); }
+  { char t[12]; const int have = b->pad[2] != 0;
+    if (have) snprintf(t, sizeof t, "%d", (int)b->pad[2] - 1); fs_text(0, 46, cx + 62, cy + 66, have ? t : "--", INK, 1, 1); }
   int alert = 0;
   for (int i = 0; i < 8; i++) {
     const struct fs_cellv *c = &b->c[i];

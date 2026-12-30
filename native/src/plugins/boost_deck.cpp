@@ -178,6 +178,10 @@ public:
     virtual bool onFinalize() { shutdown(); return true; }
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data);
     bool gaugeVisibility(const bmw::Parcel&);
+    bool shown(bool);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    virtual void fsShown(bool on) { shown(on); }
+#endif
     bool changeDctTemperature(const bmw::Parcel&) {
         const bool saved=toggleDctTemperature();
         if (saved) restartCollector();
@@ -368,7 +372,15 @@ template <class A> static void settingsButtonVisible(A* app, bool on) {
 
 bool BoostDeck::gaugeVisibility(const bmw::Parcel& event) {
     bool visible;
-    if (!event.readBool(visible) || gauges_visible_==visible) return true;
+    if (!event.readBool(visible)) return true;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    return true;                     // the host decides (fsShown)
+#else
+    return shown(visible);
+#endif
+}
+bool BoostDeck::shown(bool visible) {
+    if (gauges_visible_==visible) return true;
     gauges_visible_=visible;
     fsl_visible(FS_TAB_BOOST,visible);
     if (visible) g_shown_style=-1;
@@ -403,6 +415,9 @@ void BoostDeck::startVisibleCollector() {
     for (unsigned i=0;i<3;++i)
         if (preferences_.choice[BOOST_COOLANT_ALERT+i]) mask |= 1u<<kAlertSignals[i];
     if (preferences_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= 1u<<BD_RPM;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    mask |= 1u<<BD_SPEED;            // the speed under the gear in the full-screen picture (the shift screen's reader is off here)
+#endif
     char selected[16];
     snprintf(selected,sizeof selected,"%u",mask);
     const char *args[]={kCollector,"--host",gateway.host(),"--session","--signals",selected,
@@ -785,6 +800,11 @@ void BoostDeck::refresh() {
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
     fsb.pad[0]=(alert_mask_ & 0x10u) ? 1 : 0;                  // all three warnings switched off
     fsb.pad[1]=static_cast<uint8_t>(alert_mask_ & 7u);        // which warnings are on now: 1 coolant, 2 oil temperature, 4 oil pressure
+    {   // pad[2]: the speed, km/h + 1 (0 = none)
+        const bool have=received_ && (frame_.valid & (1u<<BD_SPEED)) && elapsed<kMostHoldMs && frame_.age_ms[BD_SPEED]<kMostHoldMs-elapsed;
+        const double v=have ? frame_.value[BD_SPEED] : -1;
+        fsb.pad[2]=static_cast<uint8_t>(v<0 ? 0 : v>253 ? 254 : static_cast<int>(v+.5)+1);
+    }
     fsl_send(&fsb,sizeof fsb);
 #endif
 }

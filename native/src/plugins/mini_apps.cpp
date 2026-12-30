@@ -83,6 +83,7 @@ void fsShow(bool visible) {
     struct fs_show s; memset(&s, 0, sizeof s);
     s.magic = FS_MAGIC; s.type = FS_SHOW; s.tab = static_cast<uint8_t>(g_fs.tab); s.visible = visible ? 1 : 0; s.seq = ++g_fs.seq;
     s.sel = static_cast<uint8_t>(g_fs.tab == FS_TAB_HOME ? g_fs.home_sel : g_fs.focus);
+    s.gear = static_cast<uint8_t>(cdsgear::g_gear < 256u ? cdsgear::g_gear : 0u);   // iDrive's own gear value, for the realtime screen
     fsRaw(&s, sizeof s);
 }
 bool fsAlive(pid_t& child) {
@@ -291,6 +292,7 @@ class MiniApps : public bmw::PluginApp {
         if (!event.readBool(focused)) return true;
         fsLog("focus %d %s", Tab, focused ? "on" : "off");
         pageShown(Tab, focused);
+        for (int k = 0; k < 4; ++k) if (deck_[k]) deck_[k]->fsShown(focused && k == Tab);   // one reader at a time: the open screen's
         return true;
     }
     template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }

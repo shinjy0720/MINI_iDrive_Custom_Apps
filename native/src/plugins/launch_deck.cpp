@@ -193,7 +193,18 @@ class LaunchDeck : public DECK_BASE {
 
     bool visibility(const bmw::Parcel& event) {
         bool show;
-        if (!event.readBool(show) || show == visible_) return true;
+        if (!event.readBool(show)) return true;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        return true;                 // the host decides (fsShown)
+#else
+        return shown(show);
+#endif
+    }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    virtual void fsShown(bool on) { shown(on); }
+#endif
+    bool shown(bool show) {
+        if (show == visible_) return true;
         visible_ = show;
         fsl_visible(FS_TAB_LAUNCH, show);
         memset(&frame_, 0, sizeof frame_);

@@ -73,7 +73,9 @@ class EngineCodes : public DECK_BASE {
 
     void startCodes(bool clear);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
-    bool pageVisible(const bmw::Parcel& event) { bool show; if (event.readBool(show)) { fsl_visible(FS_TAB_CODES,show); if (show) sendFs(0,0); } return true; }
+    bool pageVisible(const bmw::Parcel&) { return true; }   // the host decides (fsShown)
+    bool fs_shown_;
+    virtual void fsShown(bool show) { if (show==fs_shown_) return; fs_shown_=show; fsl_visible(FS_TAB_CODES,show); if (show) sendFs(0,0); }
     void sendFs(unsigned lines,const char* line);
 #endif
     void pollCodes();
@@ -103,7 +105,11 @@ public:
                 const char* worker=kEngineWorker)
         : DECK_BASE(dispatcher,name,major,minor,version,config,resources),
           worker_(worker), codes_pid_(-1), codes_fd_(-1), code_size_(0),
-          code_page_(0), poll_generation_(0) {}
+          code_page_(0), poll_generation_(0) {
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        fs_shown_=false;
+#endif
+    }
 
     virtual ~EngineCodes() { stopWorker(); }
     virtual bool onInit() {

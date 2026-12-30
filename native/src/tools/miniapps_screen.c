@@ -401,7 +401,7 @@ int main(int argc, char **argv) {
       t_any = now_ms();
 #define TAKE(T, dst) if ((size_t)n >= sizeof(T)) { memcpy(&(dst), m.raw, sizeof(T)); dirty = 1; }
       switch (m.h.type) {
-      case FS_SHOW: if ((size_t)n >= sizeof show) { struct fs_show s; memcpy(&s, m.raw, sizeof s); if (s.tab != show.tab || s.sel != show.sel || s.visible != show.visible) dirty = 1; show = s; if (s.visible) t_show = t_any; } break;
+      case FS_SHOW: if ((size_t)n >= sizeof show) { struct fs_show s; memcpy(&s, m.raw, sizeof s); if (s.tab != show.tab || s.sel != show.sel || s.visible != show.visible || s.gear != show.gear) dirty = 1; show = s; A.host_gear = s.gear; if (s.visible) t_show = t_any; } break;
       case FS_BOOST: TAKE(struct fs_boost, A.boost) break;
       case FS_SHIFT: TAKE(struct fs_shift, A.shift) break;
       case FS_LAUNCH: TAKE(struct fs_launch, A.launch) break;

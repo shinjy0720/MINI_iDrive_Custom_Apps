@@ -150,7 +150,7 @@ static int run_gear(void) {
         if (fd >= 0) { write(fd, b, strlen(b)); close(fd); }
         if (lever * 16 + g.sm != last && said < 80) { said++; last = lever * 16 + g.sm; logf_("lever %02x egs %d -> %d", lever, egs, g.sm); }   /* each change, a bounded number */
       } else if (silent < 5) { silent++; logf_("lever: no answer"); }
-      sleep_ms(lever == 2 || lever == 7 || lever == 8 ? 300 : 700);     /* seldom: the shift page's own reader shares the tunnel */
+      sleep_ms(lever == 2 || lever == 7 || lever == 8 ? 500 : 1500);    /* seldom: the shift page's own reader shares the tunnel (0.9.13: half as often) */
     }
     alarm(5); most_close(); alarm(0);
   }

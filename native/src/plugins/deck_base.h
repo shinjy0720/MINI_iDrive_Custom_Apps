@@ -77,6 +77,12 @@ public:
 
     // --- 덱이 오버라이드하는 것(호스트가 넘겨 줌) ---
     virtual bool onInit() { return true; }
+#if defined(MINIAPPS_FS)
+    // Full-screen build (0.9.13): the host tells each deck whether its screen is the one open. iDrive's own "visible"
+    // (event 11) is not used there: it also comes for the start screen's previews and stays on for the realtime page while
+    // another screen is open (car 12/30), so two or three readers shared the car's link and the RPM came and went.
+    virtual void fsShown(bool) {}
+#endif
     virtual bool onFinalize() { return true; }   // 덱의 작업 프로세스 정리 — 호스트 onFinalize 가 넘겨 줌
     virtual bool invokeDataUpdate(unsigned, const bmw::Parcel&) { return false; }   // false = 내 키 아님
 };

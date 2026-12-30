@@ -180,8 +180,15 @@ class ShiftDeck : public DECK_BASE {
         }
     }
     void draw(uint64_t now) {
+        // Full-screen build: the last RPM and speed stay 2.5 s (the realtime page keeps its numbers 10 s on MOST; here the
+        // original's 0.75 s made them come and go on the car of 12/30, whose link answers slower than that at times).
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        const unsigned kStale=2500u;
+#else
+        const unsigned kStale=DRIVE_STALE_MS;
+#endif
         bool live=visible_ && frame_.sampled_ms && frame_.sampled_ms<=now &&
-                  now-frame_.sampled_ms<DRIVE_STALE_MS;
+                  now-frame_.sampled_ms<kStale;
         int rpm=live ? frame_.rpm : -1;
         int kph=live ? frame_.kph : -1;
         int target=static_cast<int>(kShiftTargets[target_]);
@@ -247,7 +254,18 @@ class ShiftDeck : public DECK_BASE {
     }
     bool visibility(const bmw::Parcel& event) {
         bool show;
-        if (!event.readBool(show) || show==visible_) return true;
+        if (!event.readBool(show)) return true;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        return true;                 // the host decides (fsShown)
+#else
+        return shown(show);
+#endif
+    }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    virtual void fsShown(bool on) { shown(on); }
+#endif
+    bool shown(bool show) {
+        if (show==visible_) return true;
         visible_=show;
         fsl_visible(FS_TAB_SHIFT,show);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
