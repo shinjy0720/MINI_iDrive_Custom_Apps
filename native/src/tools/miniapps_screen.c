@@ -114,6 +114,12 @@ static void on_signal(int n) {
 #ifndef FSW_TMP
 #define FSW_TMP "/dev/shmem/mini-apps-lmc.out"
 #endif
+#ifndef FSW_FIT
+#define FSW_FIT 94
+#endif
+#ifndef FSW_FIT_FILE
+#define FSW_FIT_FILE "/var/opt/hmi/data/ID5/MINIApps.fit"
+#endif
 static void sleep_ms(long ms) { struct timespec t; t.tv_sec = ms / 1000; t.tv_nsec = (ms % 1000) * 1000000L; nanosleep(&t, 0); }
 
 /* one layer-manager command: 0 = it worked; what it printed (cut to the buffer) comes back */
@@ -276,12 +282,43 @@ fail:
 }
 
 /* the frame into the buffer that is drawn next, and on to the screen */
+/* 0.9.9 (car, 12/30: "the layout is cut off a little"): the picture is drawn at FSW_FIT percent of the screen, centred, black
+   around it. A file FSW_FIT_FILE with a number 80..100 overrides it. Bilinear, 8-bit weights; 100 = the plain copy. */
+static int g_fit = FSW_FIT;
+static void fit_load(void) {
+  char b[16]; const int fd = open(FSW_FIT_FILE, O_RDONLY); long n;
+  if (fd < 0) return;
+  n = read(fd, b, sizeof b - 1); close(fd);
+  if (n > 0) { int v = 0, i; b[n] = 0; for (i = 0; b[i] >= '0' && b[i] <= '9'; i++) v = v * 10 + (b[i] - '0'); if (v >= 80 && v <= 100) g_fit = v; }
+}
+static void fit_row(uint32_t *d, const uint32_t *f, int y, int ow, int oh, int ox, int oy) {
+  int x;
+  if (y < oy || y >= oy + oh) { for (x = 0; x < FS_W; x++) d[x] = 0xFF000000u; return; }
+  {
+    const unsigned sy = (unsigned)(y - oy) * (unsigned)(FS_H - 1) * 256u / (unsigned)(oh - 1), y0 = sy >> 8, wy = sy & 255u;
+    const uint32_t *r0 = f + y0 * FS_W, *r1 = f + (y0 + 1 < FS_H ? y0 + 1 : y0) * FS_W;
+    for (x = 0; x < ox; x++) d[x] = 0xFF000000u;
+    for (x = 0; x < ow; x++) {
+      const unsigned sx = (unsigned)x * (unsigned)(FS_W - 1) * 256u / (unsigned)(ow - 1), x0 = sx >> 8, wx = sx & 255u, x1 = x0 + 1 < FS_W ? x0 + 1 : x0;
+      const uint32_t a = r0[x0], b = r0[x1], c = r1[x0], e = r1[x1];
+      /* red+blue and green apart: two channels a multiply */
+      const uint32_t t_rb = ((a & 0xFF00FFu) * (256u - wx) + (b & 0xFF00FFu) * wx) >> 8 & 0xFF00FFu, t_g = ((a & 0xFF00u) * (256u - wx) + (b & 0xFF00u) * wx) >> 8 & 0xFF00u;
+      const uint32_t u_rb = ((c & 0xFF00FFu) * (256u - wx) + (e & 0xFF00FFu) * wx) >> 8 & 0xFF00FFu, u_g = ((c & 0xFF00u) * (256u - wx) + (e & 0xFF00u) * wx) >> 8 & 0xFF00u;
+      d[ox + x] = 0xFF000000u | ((t_rb * (256u - wy) + u_rb * wy) >> 8 & 0xFF00FFu) | ((t_g * (256u - wy) + u_g * wy) >> 8 & 0xFF00u);
+    }
+    for (x = ox + ow; x < FS_W; x++) d[x] = 0xFF000000u;
+  }
+}
 static int window_post(void) {
   const int rect[4] = {0, 0, FS_W, FS_H}; int x, y;
   if (!g_win || !g_px[g_index]) return 0;
-  for (y = 0; y < FS_H; y++) {
-    uint32_t *d = (uint32_t *)(void *)((unsigned char *)g_px[g_index] + (size_t)y * (size_t)g_stride[g_index]); const uint32_t *f = g_fb + y * FS_W;
-    for (x = 0; x < FS_W; x++) d[x] = 0xFF000000u | f[x];
+  {
+    const int ow = FS_W * g_fit / 100 & ~1, oh = FS_H * g_fit / 100 & ~1, ox = (FS_W - ow) / 2, oy = (FS_H - oh) / 2;
+    for (y = 0; y < FS_H; y++) {
+      uint32_t *d = (uint32_t *)(void *)((unsigned char *)g_px[g_index] + (size_t)y * (size_t)g_stride[g_index]); const uint32_t *f = g_fb + y * FS_W;
+      if (g_fit >= 100) for (x = 0; x < FS_W; x++) d[x] = 0xFF000000u | f[x];
+      else fit_row(d, g_fb, y, ow, oh, ox, oy);
+    }
   }
   if (S.post(g_win, g_bufs[g_index], 1, rect, 0) != 0) { logf_("post failed"); return 0; }
   g_index ^= 1;
@@ -337,6 +374,7 @@ int main(int argc, char **argv) {
   if (argc < 2 || !(pack = file_all(argv[1], &size))) { logf_("no picture pack"); return 2; }
   if (!fs_open(pack, (unsigned long)size, unz, g_fb)) { logf_("picture pack not usable"); return 2; }
   logf_("picture pack: %ld bytes", size);
+  fit_load(); logf_("picture size: %d%% of the screen", g_fit);
   car_cfg(argc > 2 ? argv[2] : 0);
   stage("socket");
   sock = socket(AF_INET, SOCK_DGRAM, 0);

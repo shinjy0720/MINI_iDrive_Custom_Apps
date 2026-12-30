@@ -1,6 +1,7 @@
 /* The start screen and the six screens of the full-screen MINI APPS (실시간 · 변속 · 런치 · 고장 코드 · 타이어 · 정비), drawn from what the plugin last sent.
  * The same numbers as tools/fullscreen/pack.py (which draws the fixed parts) and the simulator (tools/fullscreen/sim). */
 #include <stdio.h>
+#include <time.h>
 #include "fs_draw.h"
 #include "fs_assets.h"
 #include "fs_state.h"
@@ -42,7 +43,8 @@ static void scene_boost(void) {
   fs_text(1, 14, cx, cy - 112, kKoGaugeNames[hero->signal < 32 ? hero->signal : 11][0], DIM, 1, 1);
   fs_text(0, 84, cx, cy - 52, (hero->flags & 1) ? hero->val : "--", INK, 1, 1);
   fs_text(0, 46, cx - 70, cy + 70, A.shift.gear[0] ? A.shift.gear : "--", RED, 1, 1);
-  { char t[12]; if (A.shift.magic) snprintf(t, sizeof t, "%d", (int)A.shift.speed); fs_text(0, 46, cx + 62, cy + 66, A.shift.magic ? t : "--", INK, 1, 1); }
+  { char t[12]; const int have = A.shift.magic && A.shift.speed >= 0;   /* -1 = no value yet (0.9.8 drew "-1") */
+    if (have) snprintf(t, sizeof t, "%d", (int)A.shift.speed); fs_text(0, 46, cx + 62, cy + 66, have ? t : "--", INK, 1, 1); }
   int alert = 0;
   for (int i = 0; i < 8; i++) {
     const struct fs_cellv *c = &b->c[i];
@@ -64,14 +66,15 @@ static void scene_boost(void) {
 
 static void scene_shift(void) {
   const struct fs_shift *s = &A.shift;
-  const int lim = s->limit > 0 ? s->limit : 6500, over = s->rpm >= lim, n = 15, N = 42;
+  const int lim = s->limit > 0 ? s->limit : 6500, have_rpm = s->magic && s->rpm >= 0, have_kmh = s->magic && s->speed >= 0;
+  const int over = have_rpm && s->rpm >= lim, n = 15, N = 42;
   char t[96];
   uint32_t cols[42];
   fs_bg(S_BG_SHIFT);
-  const int on = clampi(n - (lim - s->rpm) * 12 / 2000, 0, n);
+  const int on = have_rpm ? clampi(n - (lim - s->rpm) * 12 / 2000, 0, n) : 0;
   for (int i = 0; i < n; i++) { const int f = i * 100 / (n - 1); ring(S_LIGHTS, i, i < on, over ? RED : f < 40 ? 0xF0F0F0u : f < 74 ? AMB : RED); }
   for (int i = 0; i < N; i++) cols[i] = rpm_col(i, N, lim / 70);
-  bar(S_SEG_TACH_ON, 168, 96, 1080, N, clampi(N * s->rpm / 7000, 0, N), RED, cols);
+  bar(S_SEG_TACH_ON, 168, 96, 1080, N, have_rpm ? clampi(N * s->rpm / 7000, 0, N) : 0, RED, cols);
   for (int k = 0; k < 8; k++) { t[0] = (char)('0' + k), t[1] = 0; fs_text(0, 15, 168 + 1080 * k / 7, 158, t, k * 1000 < lim ? DIM : RED, 1, 1); }
   fs_put(S_TACH_MARK, 168 + 1080 * lim / 7000, 96, INK, 255);
   fs_put(over ? S_GEAR_BOX_OVER : S_GEAR_BOX, 0, 0, 0, 255);
@@ -82,18 +85,18 @@ static void scene_shift(void) {
       fs_text(0, 15, 708, 408, m == 'D' ? "DRIVE" : m == 'S' ? "SPORT" : "MANUAL", m == 'D' ? SUB : RED, 1, 1);
     } else fs_text(0, 150, 708, 322, g[0] ? g : "-", INK, 1, 1);
   }
-  snprintf(t, sizeof t, "%d", (int)s->speed);
-  { const int e = fs_text(0, 118, 168, 250, t, INK, 0, 0); fs_text(1, 20, e + 12, 358, s->kmh ? "km/h" : "mph", DIM, 0, 2); }
-  bar(S_SEG_SPEED_ON, 168, 398, 394, 16, clampi(16 * s->speed / 250, 0, 16), RED, 0);
-  snprintf(t, sizeof t, "%d", (int)s->rpm);
-  fs_text(0, 104, 854, 250, t, over ? RED : INK, 0, 0);
+  if (have_kmh) snprintf(t, sizeof t, "%d", (int)s->speed); else snprintf(t, sizeof t, "--");
+  { const int e = fs_text(0, 118, 168, 250, t, have_kmh ? INK : DIM, 0, 0); fs_text(1, 20, e + 12, 358, s->kmh ? "km/h" : "mph", DIM, 0, 2); }
+  bar(S_SEG_SPEED_ON, 168, 398, 394, 16, have_kmh ? clampi(16 * s->speed / 250, 0, 16) : 0, RED, 0);
+  if (have_rpm) snprintf(t, sizeof t, "%d", (int)s->rpm); else snprintf(t, sizeof t, "--");
+  fs_text(0, 104, 854, 250, t, over ? RED : have_rpm ? INK : DIM, 0, 0);
   for (int i = 0; i < 5; i++) {
     const int v = 5000 + i * 500;
     fs_put(v == lim ? S_BTN60_ON : S_BTN60, 930 + i * 66, 366, 0, 255);
     snprintf(t, sizeof t, "%d", v); fs_text(0, 15, 960 + i * 66, 383, t, v == lim ? INK : SUB, 1, 1);
   }
   if (over) fs_text(1, 13, 1248, 418, "변속!", RED, 2, 2);
-  else { snprintf(t, sizeof t, "%d rpm 남음", lim - (int)s->rpm); fs_text(1, 13, 1248, 418, t, AMB, 2, 2); }
+  else if (have_rpm) { snprintf(t, sizeof t, "%d rpm 남음", lim - (int)s->rpm); fs_text(1, 13, 1248, 418, t, AMB, 2, 2); }
 }
 
 static void scene_launch(void) {
@@ -223,9 +226,22 @@ static const char *svc_name(unsigned id) {
   return "기타 항목";
 }
 static void km_text(char *t, size_t n, int km) { if (km >= 1000) snprintf(t, n, "%d,%03d km", km / 1000, km % 1000); else snprintf(t, n, "%d km", km); }
-static const struct fs_svcitem *svc_next(void) {   /* the item that comes due first: flagged ones, then the least left */
+/* How far away an item is, in months: by its date, by its distance (1,500 km taken as a month), the nearer of the two.
+   9999 = the car gave neither (0.9.8 chose such an item, a brake pad with no value, as "next"). */
+static int svc_months(const struct fs_svcitem *it) {
+  int m = 9999;
+  if (it->year) { const time_t now = time(0) + 9 * 3600; const int nowm = (int)(1970 + now / 31556952) * 12 + (int)(now % 31556952 / 2629746);
+    m = (int)it->year * 12 + (int)it->month - 1 - nowm; }
+  if (it->km >= 0 && it->km / 1500 < m) m = it->km / 1500;
+  return m;
+}
+static const struct fs_svcitem *svc_next(void) {   /* the item that comes due first: flagged ones, then the nearest */
   const struct fs_service *v = &A.svc; const struct fs_svcitem *b = 0;
-  for (int i = 0; i < v->count && i < 8; i++) if (!b || v->it[i].soon > b->soon || (v->it[i].soon == b->soon && v->it[i].frac < b->frac)) b = &v->it[i];
+  for (int i = 0; i < v->count && i < 8; i++) {
+    const struct fs_svcitem *it = &v->it[i];
+    if (svc_months(it) == 9999 && !it->soon) continue;
+    if (!b || it->soon > b->soon || (it->soon == b->soon && svc_months(it) < svc_months(b))) b = it;
+  }
   return b;
 }
 static void scene_service(void) {
@@ -234,7 +250,8 @@ static void scene_service(void) {
   const struct fs_svcitem *nx = v->state == 2 ? svc_next() : 0;
   if (nx) {
     fs_text(1, 30, 168, 96, svc_name(nx->id), nx->soon ? AMB : INK, 0, 0);
-    if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); const int e = fs_text(0, 84, 168, 150, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
+    if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); const int big = strlen(t) > 6 ? 64 : 84;   /* seven characters at 84 ran into the list */
+      const int e = fs_text(0, big, 168, 150, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
     if (nx->year) { snprintf(t, sizeof t, nx->km >= 0 ? "또는 %d년 %d월" : "%d년 %d월", (int)nx->year, (int)nx->month); fs_text(1, nx->km >= 0 ? 17 : 30, 168, nx->km >= 0 ? 250 : 160, t, nx->km >= 0 ? SUB : INK, 0, 0); }
   } else fs_text(1, 20, 168, 110, v->state == 1 ? "읽는 중…" : v->state == 3 ? "차가 답하지 않음" : "아직 읽지 않음", v->state == 3 ? RED : DIM, 0, 0);
   if (A.odo_km > 0) { km_text(t, sizeof t, A.odo_km); fs_text(0, 22, 432, 330, t, INK, 2, 2); }
@@ -242,10 +259,10 @@ static void scene_service(void) {
   for (int i = 0; i < 6; i++) {
     const int x = 462, y = 44 + i * 58, w = 804;
     if (v->state != 2 || i >= v->count) { fs_text(1, 18, x + w / 2, y + 25, "—", 0x3C4048u, 1, 1); continue; }
-    const struct fs_svcitem *it = &v->it[i]; const uint32_t c = it->soon ? AMB : OKC;
+    const struct fs_svcitem *it = &v->it[i]; const uint32_t c = it->soon ? AMB : it->frac == 0xFF ? 0x4A4E56u : OKC;
     if (it->soon) fs_put(S_SVC_SOON, x, y, 0, 255);
     fs_dot((x + 22) * 16, (y + 25) * 16, 6 * 16, c); fs_text(1, 18, x + 42, y + 25, svc_name(it->id), INK, 0, 1);
-    bar(S_SEG_SVC_ON, x + 270, y + 18, 200, 10, clampi(it->frac, 0, 10), c, 0);
+    bar(S_SEG_SVC_ON, x + 270, y + 18, 200, 10, it->frac == 0xFF ? 0 : clampi(it->frac, 0, 10), c, 0);   /* 0xFF: the car gave nothing for it */
     if (it->km >= 0) { km_text(t, sizeof t, it->km); fs_text(0, 22, x + 620, y + 25, t, INK, 2, 1); } else fs_text(0, 22, x + 620, y + 25, "–", DIM, 2, 1);
     if (it->year) { snprintf(t, sizeof t, "%d년 %d월", (int)it->year, (int)it->month); fs_text(1, 16, x + w - 18, y + 25, t, SUB, 2, 1); } else fs_text(1, 16, x + w - 18, y + 25, "—", DIM, 2, 1);
   }

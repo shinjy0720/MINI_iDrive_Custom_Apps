@@ -74,10 +74,12 @@ int svc_parse(const uint8_t *r, size_t n, struct fs_service *v) {     /* one mod
     for (k = 0; k < v->count; k++) dup |= v->it[k].id == id;            /* the same item from a second module */
     if (dup) continue;
     it = &v->it[v->count++]; memset(it, 0, sizeof *it);
-    it->id = (uint8_t)id; it->km = unit == 1 ? (int32_t)val * 10 : -1;
+    it->id = (uint8_t)id; it->km = (unit == 1 && val < 0x7FFFu) ? (int32_t)val * 10 : -1;   /* 0.9.9: 8000 = no distance (a date only), 7FFF = no value;
+                                                                 the car (12/30) showed them as 327,680 km and 327,670 km */
     if (month >= 1 && month <= 12 && year != 0x3F) { it->month = (uint8_t)month; it->year = (uint16_t)(2000 + year); }
     it->frac = avail <= 100 ? (uint8_t)((avail + 5) / 10) : 5;         /* how much is left, in tenths; not given: half */
     it->soon = (avail <= 100 && avail <= 15) || (it->km >= 0 && it->km <= 1500);
+    if (it->km < 0 && !it->year && avail > 100) it->frac = 0xFF;      /* nothing known about it: the bar is not drawn, it is never "next" */
     added++;
   }
   return added;

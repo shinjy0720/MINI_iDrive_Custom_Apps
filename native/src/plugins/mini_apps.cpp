@@ -204,7 +204,9 @@ void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 
 }
 }
 extern "C" {
-void fsl_visible(int, int) {}                               // see above: a deck being visible is not the picture's business
+// A deck being visible is not the picture's business (see above), but it is when the deck starts its reader: one line each
+// change, a bounded number (0.9.8 on the car: engine running, no live value on any screen, and nothing in the log to tell why).
+void fsl_visible(int tab, int visible) { static unsigned n = 0; if (n < 60u) { ++n; fsLog("deck %d visible %d", tab, visible); } }
 void fsl_send(const void* packet, unsigned size) {
     if (size < 8 || size > 1024) return;
     unsigned char b[1024]; memcpy(b, packet, size);
@@ -244,8 +246,9 @@ class MiniApps : public bmw::PluginApp {
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
     // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.
-    template <int K> bool homeFocus(const bmw::Parcel&) { fsLog("cursor: start screen tile %d", K); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
-    template <int K> bool tabFocus(const bmw::Parcel&) { fsLog("cursor: %s %d (screen %d)", K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    static void cursorLog(const char* what, int k, int tab) { static unsigned n = 0; if (n < 60u) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == 60u ? " - no more cursor lines in this run" : ""); } }
+    template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    template <int K> bool tabFocus(const bmw::Parcel&) { cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;
