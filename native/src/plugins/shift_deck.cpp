@@ -191,9 +191,11 @@ class ShiftDeck : public DECK_BASE {
                   now-frame_.sampled_ms<kStale;
         int rpm=live ? frame_.rpm : -1;
         int kph=live ? frame_.kph : -1;
+        bool from_car=false;             // 0.9.14: nothing from the engine's reader -> the revs and speed iDrive itself has
+        if (!live && visible_) { int r=0,k=0; if (fsl_car(0,&r) && fsl_car(1,&k)) { rpm=r; kph=k; from_car=true; } }
         int target=static_cast<int>(kShiftTargets[target_]);
         bool shift=rpm>=target;
-        const int eased_rpm=rpm>=0 ? static_cast<int>(animatedRpm(now)+.5) : -1;
+        const int eased_rpm=from_car ? rpm : rpm>=0 ? static_cast<int>(animatedRpm(now)+.5) : -1;
         unsigned bars=eased_rpm>0 ? (eased_rpm*kSweepSteps+4000)/8000 : 0;
         if (bars>kSweepSteps) bars=kSweepSteps;
         unsigned image=(shift ? kSweepAlert : kSweepBase)+bars;

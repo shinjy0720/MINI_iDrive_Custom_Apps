@@ -729,10 +729,17 @@ void BoostDeck::refresh() {
         const unsigned signal=signals_[diesel_][i];
         // MINI(MOST, 12/24 실차 영상): 값마다 2.5~3.5 초보다 늦게 와서 숫자와 '--' 가 번갈아 깜빡임 →
         // MOST 일 때는 화면 숫자만 마지막 값을 kMostHoldMs 동안 둠(경고 판단은 그대로 엄격).
-        const bool fresh=received_ && (bd_is_fresh(&frame_,signal,elapsed) ||
+        bool fresh=received_ && (bd_is_fresh(&frame_,signal,elapsed) ||
             (most_ && signal<BD_COUNT && (frame_.valid & (1u<<signal)) &&
              elapsed<kMostHoldMs && frame_.age_ms[signal]<kMostHoldMs-elapsed));
-        const double value=fresh ? frame_.value[signal] : 0;
+        double value=fresh ? frame_.value[signal] : 0;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        if (!fresh) {                    // 0.9.14: nothing from the engine's reader -> what iDrive itself has of it
+            const int what=signal==BD_RPM ? 0 : signal==BD_SPEED ? 1 : signal==BD_COOLANT ? 2 : signal==BD_OIL_TEMP ? 3 : signal==BD_ACCELERATOR ? 5 : -1;
+            int cv=0;
+            if (what>=0 && fsl_car(what,&cv)) { fresh=true; value=cv; }
+        }
+#endif
         const unsigned units=preferences_.units(signal);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
         {
@@ -802,7 +809,8 @@ void BoostDeck::refresh() {
     fsb.pad[1]=static_cast<uint8_t>(alert_mask_ & 7u);        // which warnings are on now: 1 coolant, 2 oil temperature, 4 oil pressure
     {   // pad[2]: the speed, km/h + 1 (0 = none)
         const bool have=received_ && (frame_.valid & (1u<<BD_SPEED)) && elapsed<kMostHoldMs && frame_.age_ms[BD_SPEED]<kMostHoldMs-elapsed;
-        const double v=have ? frame_.value[BD_SPEED] : -1;
+        double v=have ? frame_.value[BD_SPEED] : -1;
+        if (v<0) { int cv=0; if (fsl_car(1,&cv)) v=cv; }
         fsb.pad[2]=static_cast<uint8_t>(v<0 ? 0 : v>253 ? 254 : static_cast<int>(v+.5)+1);
     }
     fsl_send(&fsb,sizeof fsb);

@@ -189,6 +189,76 @@ void fsButtonsTick() {                                       // on the app's thr
     if (!g_btn_parked) { g_btn_parked = true; for (int s = 0; s < 7; ++s) if (s != g_btn_show_slot) fsButtonsPark(s); }
     if (g_btn_show_at && fsNow() >= g_btn_show_at) { g_btn_show_at = 0; fsButtonsSet(g_btn_show_slot, -1); }
 }
+// ---- the car's own values from iDrive (0.9.14): the other way to the numbers
+// The engine's numbers come from the engine control unit over the head unit's diagnostic link. A car with another diagnostic
+// device on its OBD socket (12/30: an extra display reading the engine all the time) gets no answer there. iDrive itself hands
+// its apps a few of the same values ("car data", the way the gear already comes: common/cds_gear.h) - not asked of the engine,
+// so they come on such a car too. They are used only where the usual reader has nothing: a deck asks fsl_car().
+// what: 0 revs, 1 speed km/h, 2 coolant degC, 3 oil degC, 4 torque Nm, 5 accelerator pedal %.
+struct FsCarData { bool have; int value; unsigned seen; } g_cd[6];
+int cdNumber(const unsigned short* p, const char* key, int* out) {   // the number after "key": in iDrive's text ({"RPMSpeed":701}); 1 = found
+    if (!p) return 0;
+    for (int i = 0; p[i] && i < 400; ++i) {
+        int k = 0;
+        while (key[k] && p[i + k] == static_cast<unsigned short>(key[k])) ++k;
+        if (key[k]) continue;
+        int j = i + k;
+        if (p[j] == '"') ++j;
+        while (p[j] == ' ') ++j;
+        if (p[j] != ':') continue;
+        ++j;
+        while (p[j] == ' ') ++j;
+        bool neg = false;
+        if (p[j] == '-') { neg = true; ++j; }
+        if (p[j] < '0' || p[j] > '9') continue;
+        long v = 0;
+        while (p[j] >= '0' && p[j] <= '9' && v < 100000) v = v * 10 + (p[j++] - '0');
+        if (p[j] == '.' && p[j + 1] >= '5' && p[j + 1] <= '9') ++v;      // rounded
+        *out = static_cast<int>(neg ? -v : v);
+        return 1;
+    }
+    return 0;
+}
+void cdTake(int what, const bmw::BasicString<unsigned short>& text, const char* key, const char* name) {
+    const unsigned short* p = *reinterpret_cast<const unsigned short* const*>(&text);   // the string's first field = its buffer (as cds_gear.h)
+    int v = 0;
+    const int ok = cdNumber(p, key, &v);
+    FsCarData& d = g_cd[what];
+    if (d.seen < 2u) {                                       // the first two of each, as they came: the format is not known from a car yet
+        char a[100]; int n = 0;
+        for (; p && p[n] && n < 99; ++n) a[n] = p[n] < 128 ? static_cast<char>(p[n]) : '?';
+        a[n] = 0;
+        fsLog("car data %s: %s -> %s %d", name, a, ok ? "value" : "not understood", v);
+    }
+    ++d.seen;
+    if (ok) { d.value = v; d.have = true; }
+}
+bool cdRpm(void*, const bmw::BasicString<unsigned short>& t)     { cdTake(0, t, "RPMSpeed", "engine.RPMSpeed"); return true; }
+bool cdSpeed(void*, const bmw::BasicString<unsigned short>& t)   { cdTake(1, t, "speedActual", "driving.speedActual"); return true; }
+bool cdTemp(void*, const bmw::BasicString<unsigned short>& t)    { cdTake(2, t, "engine", "engine.temperature"); cdTake(3, t, "oil", "engine.temperature (oil)"); return true; }
+bool cdTorque(void*, const bmw::BasicString<unsigned short>& t)  { cdTake(4, t, "torque", "engine.torque"); return true; }
+bool cdPedal(void*, const bmw::BasicString<unsigned short>& t)   { cdTake(5, t, "position", "driving.acceleratorPedal"); return true; }
+class CarDataSubscribe : public bmw::Runnable {
+    bmw::PluginApp* app_;
+public:
+    explicit CarDataSubscribe(bmw::PluginApp* app) : app_(app) {}
+    virtual void run() {
+        cdsgear::CdsFn cds = reinterpret_cast<cdsgear::CdsFn>(cdsgear::frameworkSym(
+            "_ZN3bmw9PluginApp33cdsAddPropertyChangedEventHandlerERNS_11BasicStringIcEEjRKNS_8DelegateIbRKNS1_ItEEvvvEE"));
+        if (cds) {
+            static const struct { const char* name; bool (*fn)(void*, const bmw::BasicString<unsigned short>&); } kWant[5] = {
+                {"engine.RPMSpeed", cdRpm}, {"driving.speedActual", cdSpeed}, {"engine.temperature", cdTemp},
+                {"engine.torque", cdTorque}, {"driving.acceleratorPedal", cdPedal}};
+            for (int i = 0; i < 5; ++i) {
+                bmw::BasicString<char> name(kWant[i].name);
+                cdsgear::GearDelegate d; d.m_obj = 0; d.m_exec = kWant[i].fn;
+                cds(app_, name, 0, d);
+            }
+            fsLog("car data: asked iDrive for revs, speed, engine temperature, torque, pedal");
+        } else fsLog("car data: iDrive's car data is not there");
+        delete this;
+    }
+};
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::g_gear != 2u; }
 void fsTick() {
@@ -259,6 +329,7 @@ extern "C" {
 // A deck being visible is not the picture's business (see above), but it is when the deck starts its reader: one line each
 // change, a bounded number (0.9.8 on the car: engine running, no live value on any screen, and nothing in the log to tell why).
 void fsl_visible(int tab, int visible) { static unsigned n = 0; if (n < 60u) { ++n; fsLog("deck %d visible %d", tab, visible); } }
+int fsl_car(int what, int* value) { if (what < 0 || what > 5 || !g_cd[what].have) return 0; *value = g_cd[what].value; return 1; }
 void fsl_send(const void* packet, unsigned size) {
     if (size < 8 || size > 1024) return;
     unsigned char b[1024]; memcpy(b, packet, size);
@@ -351,6 +422,7 @@ public:
 #ifdef MINIAPPS_FS
         g_fs.host = this;
         cdsgear::start(this);
+        post(new CarDataSubscribe(this), 1200u);
         fsCarLoad();
         fsHandlers();
         fsButtonsLoad();
