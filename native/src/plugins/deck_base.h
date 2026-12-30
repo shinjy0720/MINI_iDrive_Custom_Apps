@@ -23,12 +23,22 @@ namespace miniapps {
 class SubApp {
 public:
     bmw::PluginApp* host_;   // 프레임워크에 붙은 실제 앱(MiniApps)
+    // Full-screen build (0.9.15): while true, picture and text updates are not sent to iDrive. The deck's own iDrive
+    // screen is covered by our picture there, and the realtime page sent its nine numbers and bars to it at every
+    // change (car 12/30: after about a minute on that page the side tabs no longer switched; the other pages, which
+    // send next to nothing, kept switching).
+    bool            quiet_;
+    struct Quiet { SubApp* d; bool was; explicit Quiet(SubApp* x) : d(x), was(x->quiet_) {
+#if defined(MINIAPPS_FS)
+        d->quiet_ = true;
+#endif
+    } ~Quiet() { d->quiet_ = was; } };
     unsigned        deck_;   // 덱 순서(0 Boost·1 Shift·2 Launch·3 EngineCodes = merge_apps.DECKS)
 
     // 덱 생성자는 : DECK_BASE(disp,name,maj,mn,rhmi,cfg,res) 로 부른다 — 여기선 전부 무시하고, 호스트가 생성 뒤 bind() 로 연결.
     SubApp(bmw::IDispatcher&, bmw::BasicString<char>, unsigned, unsigned,
            bmw::RHMIInterfaceVersion, const bmw::Bundle&, const bmw::Bundle&)
-        : host_(0), deck_(0) {}
+        : host_(0), deck_(0), quiet_(false) {}
     virtual ~SubApp() {}
 
     void attachHost(bmw::PluginApp* host, unsigned deck) { host_ = host; deck_ = deck; }   // 소켓 ::bind 와 안 겹치게 bind 아님
@@ -54,7 +64,7 @@ public:
 
     // --- 덱이 호출하는 메서드: model/컴포넌트/액션/상태/이벤트 번호를 병합 앱 번호로 바꿔 호스트로 중계 ---
     void updateModel(unsigned m, const bmw::DataTableBase& t)     { if (host_) { unsigned k = id(m); if (k) host_->updateModel(k, t); } }
-    void updateModel(unsigned m, const bmw::BasicString<char>& s){ if (host_) { unsigned k = id(m); if (k) host_->updateModel(k, s); } }
+    void updateModel(unsigned m, const bmw::BasicString<char>& s){ if (host_ && !quiet_) { unsigned k = id(m); if (k) host_->updateModel(k, s); } }
     void updateModel(unsigned m, int v)                          { if (host_) { unsigned k = id(m); if (k) host_->updateModel(k, v); } }
     void updateModel(unsigned m, bool v)                         { if (host_) { unsigned k = id(m); if (k) host_->updateModel(k, v); } }
     // 그림(ImageID) 값은 base 를 더하지 않는다 — 실차는 55000~65535 밖 그림을 안 띄움(오프셋하면 범위 밖).
@@ -66,7 +76,7 @@ public:
         else if (deck_ == 3) { if (id == 64802) return 60017; }
         return id;                               // Boost(호스트)·나머지는 그대로
     }
-    void updateModel(unsigned m, const bmw::ImageID& i)          { if (host_) { bmw::ImageID j = i; j.id = remap_image(i.id); { unsigned k = id(m); if (k) host_->updateModel(k, j); } } }
+    void updateModel(unsigned m, const bmw::ImageID& i)          { if (host_ && !quiet_) { bmw::ImageID j = i; j.id = remap_image(i.id); { unsigned k = id(m); if (k) host_->updateModel(k, j); } } }
     void updateModel(unsigned m, const bmw::TextID& t)           { if (host_) { unsigned k = id(m); if (k) host_->updateModel(k, t); } }
     void setProperty(unsigned c, unsigned p, const bmw::Parcel& v){ if (host_) { unsigned k = id(c); if (k) host_->setProperty(k, p, v); } }
     void triggerEvent(unsigned e)                                { if (host_) { unsigned k = id(e); if (k) host_->triggerEvent(k); } }

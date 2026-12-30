@@ -649,6 +649,9 @@ void BoostDeck::updateAssignments() {
         ko::text(this,340u+i,name);
         const unsigned signal=signals_[diesel_][i];
         const char* caption=kGaugeCaptions[signal][i==kVerticalSlot];
+#ifdef MINIAPPS
+        Quiet quiet(this);
+#endif
         updateModel(370u+i,bmw::BasicString<char>(caption));
         // 칸 이름은 그림(한글, GP 글씨체)으로: 59000 + 신호*2 (+1 세로 칸)
         // GP2(12/26 한 줄 배치): 양쪽 8칸 = 오른쪽 맞춤 이름(61140+신호), 가운데 = 가운데 맞춤(59000+신호*2+1)
@@ -715,6 +718,9 @@ void BoostDeck::refresh() {
     const uint64_t now=bd_mono_ms();
     const uint64_t elapsed=received_ ? now-received_ : static_cast<uint64_t>(BD_STALE_MS);
     updateAlerts(now,elapsed);
+#ifdef MINIAPPS
+    Quiet quiet(this);   // 0.9.15, full-screen build: nothing of the cells goes to the covered iDrive screen
+#endif
     const bool circular=false;   // GP2: 막대만(원형 칸 없음)
     // 지금 모양 버튼 빨강 표시(gp_xml 모델 680 막대 / 681 원형, 그림 56301/56302, 투명 57000)
     if (g_shown_style!=(circular ? 1 : 0)) {

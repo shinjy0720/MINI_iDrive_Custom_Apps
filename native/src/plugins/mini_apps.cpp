@@ -52,7 +52,7 @@ const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHome
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
 const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
-const unsigned kFsLogLines = 400u;
+const unsigned kFsLogLines = 700u;
 unsigned g_fs_log_lines = 0;
 uint64_t fsNow();
 void fsLog(const char* fmt, ...) {
@@ -362,6 +362,7 @@ class MiniApps : public bmw::PluginApp {
         bool focused;
         if (!event.readBool(focused)) return true;
         fsLog("focus %d %s", Tab, focused ? "on" : "off");
+        if (focused) cursorCount(Tab) = 0;
         pageShown(Tab, focused);
         for (int k = 0; k < 4; ++k) if (deck_[k]) deck_[k]->fsShown(focused && k == Tab);   // one reader at a time: the open screen's
         return true;
@@ -370,7 +371,10 @@ class MiniApps : public bmw::PluginApp {
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
     // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.
-    static void cursorLog(const char* what, int k, int tab) { static unsigned n = 0; if (n < 60u) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == 60u ? " - no more cursor lines in this run" : ""); } }
+    // 0.9.15: counted for each screen, and the count starts again each time that screen is opened, so the lines of the
+    // screen in question are there however long the run was (log 12/30: the 60 of the run were used up early).
+    static unsigned& cursorCount(int tab) { static unsigned n[7]; return n[tab >= 0 && tab < 6 ? tab : 6]; }
+    static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); if (n < 12u) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == 12u ? " - no more until this screen is opened again" : ""); } }
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) { cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {

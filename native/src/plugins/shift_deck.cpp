@@ -180,6 +180,9 @@ class ShiftDeck : public DECK_BASE {
         }
     }
     void draw(uint64_t now) {
+#ifdef MINIAPPS
+        Quiet quiet(this);   // 0.9.15, full-screen build
+#endif
         // Full-screen build: the last RPM and speed stay 2.5 s (the realtime page keeps its numbers 10 s on MOST; here the
         // original's 0.75 s made them come and go on the car of 12/30, whose link answers slower than that at times).
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)

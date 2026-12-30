@@ -128,6 +128,9 @@ class LaunchDeck : public DECK_BASE {
     }
 
     void draw(uint64_t now) {
+#ifdef MINIAPPS
+        Quiet quiet(this);   // 0.9.15, full-screen build
+#endif
         bool live = visible_ && frame_.sampled_ms && frame_.sampled_ms <= now &&
                     now - frame_.sampled_ms < DRIVE_STALE_MS;
         int kph = live ? frame_.kph : -1;
