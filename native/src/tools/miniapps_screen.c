@@ -10,17 +10,24 @@
  *            the plugin simply stops sending; nothing here has to know why).
  *            No packet at all for FSW_IDLE_MS -> the program ends (the plugin starts it again when the app is opened).
  *
- * Hiding is two steps and the first needs no other program: a fully see-through frame is posted at once (whatever iDrive
- * shows is visible again in the same frame), then the surface is taken out of the layer's order and made invisible.
- *
- * Facts about this head unit (numbers and command wording only; the code is ours):
- *   libscreen.so.1 is in /fs/sda0/lib; window properties BUFFER_SIZE 5, FORMAT 14, ID_STRING 20, POINTER 34, POSITION 35,
- *   RENDER_BUFFERS 37, SIZE 40, USAGE 48; format RGBA8888 = 8 (a pixel is 0xAARRGGBB); the window's ID string is the
- *   surface number in decimal; the first post makes the layer manager's surface.
- *   /opt/sys/bin/LayerManagerControl: "get layer 0x80000000" prints "surface render order: 256(0x100), 1281(0x501),";
- *   "set layer 0x80000000 render order 0x..,0x.."; "set surface N visibility 0|1", "source region x y w h",
- *   "destination region x y w h", "opacity 1.0". 256 is the iDrive picture, 1280-1282 CarPlay / Android Auto.
- * Not yet seen on a car by us: every line of this file. The log (FSW_LOG) says how far it got.
+ * The window and the layer-manager steps follow the original ID6 full-screen apps (inotbarnacle iDriveDeck,
+ * source/fullscreen/native/src/fullscreen.c and layer_manager.c, MIT), which run on this head unit. 12/30: our first
+ * version did these steps its own way and the first car showed no picture, a flickering screen and a head-unit restart.
+ * What that code does and this file now does the same way:
+ *   - the window: application window, put on the first display, in a window group of its own, ID string = the surface
+ *     number in decimal, usage NATIVE|WRITE, format RGBA8888 (bytes B,G,R,A = our 0xAARRGGBB), position, SOURCE_SIZE,
+ *     two buffers. Screen's own VISIBLE and ZORDER are left alone: the layer manager owns composition, and touching both
+ *     makes the window fight the iDrive picture for the front.
+ *   - a frame is posted first; the layer manager then has a surface for the window ("get surface N" shows a
+ *     "native surface:"), and only then is it set up: source region, destination region, opacity, and
+ *     "accept 0 input events from devices 7" (the controller and touch stay with iDrive).
+ *   - shown = put directly in front of the iDrive picture (256) in the layer's order, the other surfaces (camera, pop-ups,
+ *     phone projection) keep their places in front of us; then visibility 1.
+ *   - hidden = visibility 0, taken out of the order; 300 ms later the window itself is given up (made again when needed).
+ * Numbers for this Screen version: DISPLAY 11, FORMAT 14, ID_STRING 20, POINTER 34, POSITION 35, RENDER_BUFFERS 37,
+ * SOURCE_SIZE 40, USAGE 48, STRIDE 58, DISPLAY_COUNT 59, DISPLAYS 60; RGBA8888 = 8.
+ * Safety of our own: any step that fails, or more than FSW_MAX_SHOWS shows in FSW_SHOWS_MS, and the program stays out of the
+ * way until it ends. The log (FSW_LOG, kept across a head-unit restart) says how far it got.
  *
  *   mini-apps-screen-qnx <fs_pack.bin> [car.cfg]
  *   car.cfg (optional, one line): model body stripe under   e.g. "0 24673F - 96BEFF"   ('-' = none)
@@ -39,37 +46,45 @@
 #ifndef GAUGE_TAG
 #define GAUGE_TAG "gauge-dev"
 #endif
-#define FSW_SURFACE 1320u                 /* ours; 256 iDrive, 1280-1282 phone projection, 1301-1317 another project's */
+#define FSW_SURFACE 1290u                 /* the number the original full-screen apps use (seen working there); 256 = iDrive */
+#define FSW_HMI 256u
 #define FSW_LAYER "0x80000000"
+#define FSW_GROUP "MINIAppsFullscreen"
 #ifndef FSW_LMC
-#define FSW_LMC "LD_LIBRARY_PATH=/opt/sys/lib:/fs/sda0/opt/sys/lib:/lib:/fs/sda0/lib:/usr/lib /opt/sys/bin/LayerManagerControl"
+#define FSW_LMC "/opt/sys/bin/LayerManagerControl"
 #endif
 #ifndef FSW_LOG
-#define FSW_LOG "/dev/shmem/mini-apps-screen.log"
+#define FSW_LOG "/var/opt/hmi/data/ID5/MINIApps.screen.log"   /* not /dev/shmem: the first car restarted and took the log with it */
 #endif
-enum { FSW_SHOW_MS = 1000, FSW_IDLE_MS = 15000, FSW_FRAME_MS = 40, FSW_MAX_ORDER = 16 };
-enum { P_BUFFER_SIZE = 5, P_FORMAT = 14, P_ID_STRING = 20, P_POINTER = 34, P_POSITION = 35, P_RENDER_BUFFERS = 37, P_SIZE = 40, P_USAGE = 48, F_RGBA8888 = 8 };
+enum { FSW_SHOW_MS = 1000, FSW_IDLE_MS = 15000, FSW_FRAME_MS = 40, FSW_MAX_ORDER = 16, FSW_RELEASE_MS = 300,
+       FSW_BIND_TRIES = 16, FSW_MAX_SHOWS = 12, FSW_SHOWS_MS = 20000 };
+enum { P_DISPLAY = 11, P_FORMAT = 14, P_ID_STRING = 20, P_POINTER = 34, P_POSITION = 35, P_RENDER_BUFFERS = 37, P_SOURCE_SIZE = 40,
+       P_USAGE = 48, P_STRIDE = 58, P_DISPLAY_COUNT = 59, P_DISPLAYS = 60, F_RGBA8888 = 8 };
 
 static struct {
   int (*create_context)(void **, int);
   int (*destroy_context)(void *);
   int (*create_window_type)(void **, void *, int);
+  int (*create_window_group)(void *, const char *);
   int (*destroy_window)(void *);
   int (*create_window_buffers)(void *, int);
+  int (*ctx_iv)(void *, int, int *);
+  int (*ctx_pv)(void *, int, void **);
   int (*set_iv)(void *, int, const int *);
   int (*set_cv)(void *, int, int, const char *);
+  int (*set_pv)(void *, int, void **);
   int (*get_pv)(void *, int, void **);
   int (*buf_pv)(void *, int, void **);
+  int (*buf_iv)(void *, int, int *);                            /* may be missing: then the packed stride */
   int (*post)(void *, void *, int, const int *, int);
 } S;
-static void *g_ctx, *g_win;
-static int g_surface_made, g_raised;
+static void *g_ctx, *g_win, *g_bufs[2], *g_px[2];
+static int g_stride[2], g_index, g_configured, g_attached;
 static uint32_t g_fb[FS_W * FS_H];
 
 static long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (long)(t.tv_sec * 1000 + t.tv_nsec / 1000000); }
 
-/* Lines are added, never started over by a new run: a second copy that only finds the port taken, or the program started
- * again after an idle end, must not wipe what the run before it wrote. A log past FSW_LOG_MAX is started over. */
+/* Lines are added, never started over by a new run. A log past FSW_LOG_MAX is started over. */
 enum { FSW_LOG_MAX = 120000 };
 static void logf_(const char *fmt, ...) {
   char b[400]; va_list ap; FILE *f;
@@ -79,43 +94,93 @@ static void logf_(const char *fmt, ...) {
   if (f) { fprintf(f, "%ld [%d] %s\n", now_ms(), (int)getpid(), b); fclose(f); }
 }
 
-/* one layer-manager command; what it printed (cut to the buffer) comes back */
+/* one layer-manager command: its exit status (0 = it worked); what it printed (cut to the buffer) comes back */
 static int lmc(char *out, size_t size, const char *fmt, ...) {
-  char cmd[700]; va_list ap; FILE *p; size_t n = 0; int k;
+  char cmd[700]; va_list ap; FILE *p; size_t n = 0; int k, rc;
   k = snprintf(cmd, sizeof cmd, "%s ", FSW_LMC);
-  va_start(ap, fmt); vsnprintf(cmd + k, sizeof cmd - (size_t)k, fmt, ap); va_end(ap);
+  va_start(ap, fmt); k += vsnprintf(cmd + k, sizeof cmd - (size_t)k - 16, fmt, ap); va_end(ap);
+  snprintf(cmd + k, sizeof cmd - (size_t)k, " 2>/dev/null");
   if (out && size) out[0] = 0;
   p = popen(cmd, "r");
-  if (!p) { logf_("lmc cannot run: %s", cmd + k); return -1; }
+  if (!p) { logf_("lmc cannot run: %s", cmd); return -1; }
   if (out && size) { size_t r; while (n + 1 < size && (r = fread(out + n, 1, size - 1 - n, p)) > 0) n += r; out[n] = 0; }
-  else { char sink[128]; while (fread(sink, 1, sizeof sink, p) > 0) {} }
-  return pclose(p);
+  { char sink[128]; while (fread(sink, 1, sizeof sink, p) > 0) {} }
+  rc = pclose(p);
+  if (rc != 0) logf_("lmc failed (%d): %s", rc, cmd);
+  return rc;
 }
 
-/* the layer's surfaces, front first, as the layer manager prints them; -1 = the line is not there (then nothing is changed) */
+/* does the layer manager have a surface for our window yet */
+static int lm_bound(void) {
+  char out[1024]; const char *k; unsigned long long id;
+  lmc(out, sizeof out, "get surface %u", FSW_SURFACE);
+  k = strstr(out, "native surface:");
+  if (!k) return 0;
+  id = strtoull(k + strlen("native surface:"), 0, 10);
+  return id && id < 4294967295ULL;
+}
+
+/* the layer's surfaces as the layer manager prints them; -1 = not readable (then nothing is changed) */
 static int order_read(unsigned *ids, int max) {
   char out[2048]; const char *k; int n = 0;
   lmc(out, sizeof out, "get layer " FSW_LAYER);
   k = strstr(out, "surface render order:");
   if (!k) { logf_("render order not readable"); return -1; }
   k += strlen("surface render order:");
-  while (n < max) {
+  for (;;) {
     char *e; unsigned long v;
-    while (*k == ' ' || *k == ',') k++;
-    if (*k < '0' || *k > '9') break;
-    v = strtoul(k, &e, 10);
-    if (e == k) break;
+    while (*k == ' ' || *k == ',' || *k == '\t' || *k == '\r') k++;
+    if (!*k || *k == '\n') break;
+    v = strtoul(k, &e, 0);
+    if (e == k || v > 65535 || n == max) { logf_("render order not understood"); return -1; }
     ids[n++] = (unsigned)v; k = e;
-    if (*k == '(') { while (*k && *k != ')') k++; if (*k) k++; }
+    if (*k == '(') { while (*k && *k != ')') k++; if (!*k) return -1; k++; }
   }
   return n;
 }
-static void order_write(const unsigned *ids, int n) {
-  char list[220]; size_t u = 0; int i;
+static int order_write(const unsigned *ids, int n) {
+  char list[220]; size_t u = 0; int i, rc;
+  if (n <= 0 || n > FSW_MAX_ORDER) return -1;
   list[0] = 0;
-  for (i = 0; i < n && u + 14 < sizeof list; i++) u += (size_t)snprintf(list + u, sizeof list - u, "%s0x%x", i ? "," : "", ids[i]);
-  lmc(0, 0, "set layer " FSW_LAYER " render order %s", list);
-  logf_("render order = %s", list);
+  for (i = 0; i < n; i++) u += (size_t)snprintf(list + u, sizeof list - u, "%s0x%x", i ? "," : "", ids[i]);
+  rc = lmc(0, 0, "set layer " FSW_LAYER " render order %s", list);
+  logf_("render order = %s (%d)", list, rc);
+  return rc;
+}
+
+static void lm_hide(void) {
+  unsigned ids[FSW_MAX_ORDER]; int n, m = 0, i;
+  lmc(0, 0, "set surface %u visibility 0", FSW_SURFACE);
+  n = order_read(ids, FSW_MAX_ORDER);
+  for (i = 0; i < n; i++) if (ids[i] != FSW_SURFACE) ids[m++] = ids[i];
+  if (m > 0 && m < n) order_write(ids, m);
+  g_attached = 0;
+}
+
+/* 1 = in front of the iDrive picture and visible, 0 = not yet (the surface is not there yet), -1 = cannot */
+static int lm_show(void) {
+  unsigned ids[FSW_MAX_ORDER + 1]; int n, m = 0, hmi = -1, i;
+  if (!g_configured) {
+    if (!lm_bound()) return 0;
+    if (lmc(0, 0, "set surface %u source region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H) != 0 ||
+        lmc(0, 0, "set surface %u destination region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H) != 0 ||
+        lmc(0, 0, "set surface %u opacity 1.0", FSW_SURFACE) != 0 ||
+        lmc(0, 0, "set surface %u accept 0 input events from devices 7", FSW_SURFACE) != 0) return -1;
+    g_configured = 1; logf_("surface set up");
+  }
+  n = order_read(ids, FSW_MAX_ORDER);
+  if (n < 0) return -1;
+  for (i = 0; i < n; i++) {
+    if (ids[i] == FSW_SURFACE) continue;
+    if (ids[i] == FSW_HMI) hmi = m;
+    ids[m++] = ids[i];
+  }
+  if (hmi < 0 || m == FSW_MAX_ORDER) return 0;                  /* the iDrive picture is not in the layer just now */
+  memmove(ids + hmi + 1, ids + hmi, (size_t)(m - hmi) * sizeof ids[0]);
+  ids[hmi] = FSW_SURFACE;                                       /* directly in front of iDrive; everything else as it was */
+  if (order_write(ids, m + 1) != 0 || lmc(0, 0, "set surface %u visibility 1", FSW_SURFACE) != 0) { lm_hide(); return -1; }
+  g_attached = 1;
+  return 1;
 }
 
 static int bind_screen(void) {
@@ -125,71 +190,74 @@ static int bind_screen(void) {
   if (!h) { logf_("libscreen not found"); return 0; }
 #define SYM(field, name) do { *(void **)&S.field = dlsym(h, name); if (!S.field) { logf_("no %s", name); return 0; } } while (0)
   SYM(create_context, "screen_create_context"); SYM(destroy_context, "screen_destroy_context");
-  SYM(create_window_type, "screen_create_window_type"); SYM(destroy_window, "screen_destroy_window");
-  SYM(create_window_buffers, "screen_create_window_buffers"); SYM(set_iv, "screen_set_window_property_iv");
-  SYM(set_cv, "screen_set_window_property_cv"); SYM(get_pv, "screen_get_window_property_pv");
+  SYM(create_window_type, "screen_create_window_type"); SYM(create_window_group, "screen_create_window_group");
+  SYM(destroy_window, "screen_destroy_window"); SYM(create_window_buffers, "screen_create_window_buffers");
+  SYM(ctx_iv, "screen_get_context_property_iv"); SYM(ctx_pv, "screen_get_context_property_pv");
+  SYM(set_iv, "screen_set_window_property_iv"); SYM(set_cv, "screen_set_window_property_cv");
+  SYM(set_pv, "screen_set_window_property_pv"); SYM(get_pv, "screen_get_window_property_pv");
   SYM(buf_pv, "screen_get_buffer_property_pv"); SYM(post, "screen_post_window");
 #undef SYM
+  *(void **)&S.buf_iv = dlsym(h, "screen_get_buffer_property_iv");
   return 1;
+}
+
+static void window_destroy(void) {
+  if (g_win) S.destroy_window(g_win);
+  if (g_ctx) S.destroy_context(g_ctx);
+  g_ctx = g_win = 0; g_bufs[0] = g_bufs[1] = g_px[0] = g_px[1] = 0; g_configured = 0; g_index = 0;
 }
 
 static int window_make(void) {
-  int usage = 1 | 4, format = F_RGBA8888, size[2] = {FS_W, FS_H}, pos[2] = {0, 0}; char id[16];
+  int usage = 1 | 4, format = F_RGBA8888, size[2] = {FS_W, FS_H}, pos[2] = {0, 0}, count = 0, i; char id[16]; const char *step;
   if (g_win) return 1;
   if (!S.post && !bind_screen()) return 0;
-  if (S.create_context(&g_ctx, 0) != 0 || !g_ctx) { logf_("create_context failed"); return 0; }
-  if (S.create_window_type(&g_win, g_ctx, 0) != 0 || !g_win) { logf_("create_window failed"); S.destroy_context(g_ctx); g_ctx = g_win = 0; return 0; }
+  for (i = 0; lm_bound(); i++) {                                /* a surface of this number from an earlier window: give it a moment */
+    if (i == 4) { logf_("surface %u is already there", FSW_SURFACE); return 0; }
+    usleep(100000);
+  }
+  step = "context";
+  if (S.create_context(&g_ctx, 0) != 0 || !g_ctx) goto fail;
+  step = "window";
+  if (S.create_window_type(&g_win, g_ctx, 0) != 0 || !g_win) goto fail;
+  if (S.ctx_iv(g_ctx, P_DISPLAY_COUNT, &count) == 0 && count > 0 && count <= 16) {
+    void *displays[16]; memset(displays, 0, sizeof displays);
+    step = "display";
+    if (S.ctx_pv(g_ctx, P_DISPLAYS, displays) == 0 && displays[0] && S.set_pv(g_win, P_DISPLAY, displays) != 0) goto fail;
+  }
   snprintf(id, sizeof id, "%u", FSW_SURFACE);
-  S.set_cv(g_win, P_ID_STRING, (int)strlen(id), id);
-  S.set_iv(g_win, P_USAGE, &usage); S.set_iv(g_win, P_FORMAT, &format);
-  S.set_iv(g_win, P_BUFFER_SIZE, size); S.set_iv(g_win, P_SIZE, size); S.set_iv(g_win, P_POSITION, pos);
-  if (S.create_window_buffers(g_win, 2) != 0) { logf_("create_window_buffers failed"); S.destroy_window(g_win); S.destroy_context(g_ctx); g_ctx = g_win = 0; return 0; }
-  logf_("window made, id %s", id);
+  step = "group"; if (S.create_window_group(g_win, FSW_GROUP) != 0) goto fail;
+  step = "id"; if (S.set_cv(g_win, P_ID_STRING, (int)strlen(id), id) != 0) goto fail;
+  step = "usage"; if (S.set_iv(g_win, P_USAGE, &usage) != 0) goto fail;
+  step = "format"; if (S.set_iv(g_win, P_FORMAT, &format) != 0) goto fail;
+  step = "position"; if (S.set_iv(g_win, P_POSITION, pos) != 0) goto fail;
+  step = "size"; if (S.set_iv(g_win, P_SOURCE_SIZE, size) != 0) goto fail;
+  step = "buffers"; if (S.create_window_buffers(g_win, 2) != 0 || S.get_pv(g_win, P_RENDER_BUFFERS, g_bufs) != 0) goto fail;
+  step = "buffer memory";
+  for (i = 0; i < 2; i++) {
+    int measured = 0;
+    if (!g_bufs[i] || S.buf_pv(g_bufs[i], P_POINTER, &g_px[i]) != 0 || !g_px[i]) goto fail;
+    g_stride[i] = FS_W * 4;                                     /* this Screen may refuse the stride question: then the packed one */
+    if (S.buf_iv && S.buf_iv(g_bufs[i], P_STRIDE, &measured) == 0 && measured >= g_stride[i]) g_stride[i] = measured;
+  }
+  logf_("window made, id %s, displays %d, stride %d", id, count, g_stride[0]);
   return 1;
+fail:
+  logf_("window: %s failed", step);
+  window_destroy();
+  return 0;
 }
 
-/* the frame (or nothing at all when clear) into the buffer that is drawn next, and on to the screen */
-static int window_post(int clear) {
-  void *bufs[2] = {0, 0}; void *px = 0; const int rect[4] = {0, 0, FS_W, FS_H}; uint32_t *d; int i;
-  if (!g_win) return 0;
-  S.get_pv(g_win, P_RENDER_BUFFERS, bufs);
-  if (!bufs[0]) { logf_("no render buffer"); return 0; }
-  S.buf_pv(bufs[0], P_POINTER, &px);
-  if (!px) { logf_("no buffer memory"); return 0; }
-  d = (uint32_t *)px;
-  if (clear) memset(d, 0, sizeof g_fb);
-  else for (i = 0; i < FS_W * FS_H; i++) d[i] = 0xFF000000u | g_fb[i];
-  return S.post(g_win, bufs[0], 1, rect, 0) == 0;
-}
-
-static void raise_(void) {
-  unsigned ids[FSW_MAX_ORDER + 1], out[FSW_MAX_ORDER + 1]; int n, m = 0, i;
-  if (!g_surface_made) {                                        /* the first post makes the surface; then where it goes */
-    window_post(1);
-    lmc(0, 0, "set surface %u source region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H);
-    lmc(0, 0, "set surface %u destination region 0 0 %d %d", FSW_SURFACE, FS_W, FS_H);
-    lmc(0, 0, "set surface %u opacity 1.0", FSW_SURFACE);
-    g_surface_made = 1;
+/* the frame into the buffer that is drawn next, and on to the screen */
+static int window_post(void) {
+  const int rect[4] = {0, 0, FS_W, FS_H}; int x, y;
+  if (!g_win || !g_px[g_index]) return 0;
+  for (y = 0; y < FS_H; y++) {
+    uint32_t *d = (uint32_t *)(void *)((unsigned char *)g_px[g_index] + (size_t)y * (size_t)g_stride[g_index]); const uint32_t *f = g_fb + y * FS_W;
+    for (x = 0; x < FS_W; x++) d[x] = 0xFF000000u | f[x];
   }
-  n = order_read(ids, FSW_MAX_ORDER);
-  if (n < 0) return;                                            /* not readable: nothing is touched, the window stays unseen */
-  out[m++] = FSW_SURFACE;
-  for (i = 0; i < n; i++) if (ids[i] != FSW_SURFACE) out[m++] = ids[i];
-  order_write(out, m);
-  lmc(0, 0, "set surface %u visibility 1", FSW_SURFACE);
-  g_raised = 1;
-}
-static void lower_(void) {
-  unsigned ids[FSW_MAX_ORDER]; int n, m = 0, i;
-  window_post(1);                                               /* at once, by ourselves */
-  if (!g_surface_made) return;
-  n = order_read(ids, FSW_MAX_ORDER);
-  if (n >= 0) {
-    for (i = 0; i < n; i++) if (ids[i] != FSW_SURFACE) ids[m++] = ids[i];
-    if (m != n) { if (!m) { ids[0] = 0x100u; m = 1; } order_write(ids, m); }
-  }
-  lmc(0, 0, "set surface %u visibility 0", FSW_SURFACE);
-  g_raised = 0;
+  if (S.post(g_win, g_bufs[g_index], 1, rect, 0) != 0) { logf_("post failed"); return 0; }
+  g_index ^= 1;
+  return 1;
 }
 
 static int unz(unsigned char *d, unsigned long *n, const unsigned char *s, unsigned long m) {
@@ -226,7 +294,8 @@ static void car_cfg(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  struct sockaddr_in a; int sock, shown = 0, dirty = 0, failed = 0; long size = 0, t_show = -100000, t_any, t_draw = 0;
+  struct sockaddr_in a; int sock, shown = 0, dirty = 0, failed = 0, waits = 0, shows_n = 0, shows_i = 0;
+  long size = 0, t_show = -100000, t_any, t_draw = 0, t_hidden = 0, shows[FSW_MAX_SHOWS];
   struct fs_show show; unsigned char *pack;
   union { uint32_t magic; struct { uint32_t magic; uint8_t type; } h; unsigned char raw[1024]; } m;
   memset(&show, 0, sizeof show);
@@ -266,19 +335,34 @@ int main(int argc, char **argv) {
     now = now_ms();
     want = show.visible && now - t_show < FSW_SHOW_MS && !failed;
     if (want && !shown) {
+      int r;
+      if (!waits) {                                             /* a new show (not the wait for the surface of this one) */
+        if (shows_n == FSW_MAX_SHOWS && now - shows[shows_i] < FSW_SHOWS_MS) {
+          failed = 1; logf_("shown and hidden %d times in %d s: staying out", FSW_MAX_SHOWS, FSW_SHOWS_MS / 1000); window_destroy(); continue;
+        }
+        shows[shows_i] = now; shows_i = (shows_i + 1) % FSW_MAX_SHOWS; if (shows_n < FSW_MAX_SHOWS) shows_n++;
+      }
       if (!window_make()) { failed = 1; continue; }             /* no window on this unit: stay out of the way for good */
       fs_render(show.tab, show.sel);
-      raise_();
-      if (!g_raised) { failed = 1; lower_(); logf_("could not come to the front"); continue; }
-      window_post(0); shown = 1; dirty = 0; t_draw = now; logf_("shown, tab %d", (int)show.tab);
+      if (!window_post()) { failed = 1; window_destroy(); continue; }
+      r = lm_show();
+      if (r < 0 || (r == 0 && ++waits >= FSW_BIND_TRIES)) {
+        failed = 1; logf_(r < 0 ? "could not come to the front" : "the layer manager made no surface for the window");
+        lm_hide(); window_destroy(); continue;
+      }
+      if (r == 0) { usleep(60000); continue; }
+      waits = 0; shown = 1; dirty = 0; t_draw = now; logf_("shown, tab %d", (int)show.tab);
     } else if (!want && shown) {
-      lower_(); shown = 0; logf_("hidden");
+      lm_hide(); shown = 0; waits = 0; t_hidden = now; logf_("hidden");
     } else if (shown && (dirty || now - t_draw >= 500) && now - t_draw >= FSW_FRAME_MS) {
-      fs_render(show.tab, show.sel); window_post(0); dirty = 0; t_draw = now;
+      fs_render(show.tab, show.sel);
+      if (!window_post()) { failed = 1; lm_hide(); window_destroy(); shown = 0; continue; }
+      dirty = 0; t_draw = now;
     }
-    if (now - t_any > FSW_IDLE_MS) { if (shown) lower_(); logf_("no plugin, ending"); break; }
+    if (!want && !shown && g_win && now - t_hidden >= FSW_RELEASE_MS) { if (waits) lm_hide(); waits = 0; window_destroy(); }   /* a tab change comes back within this */
+    if (now - t_any > FSW_IDLE_MS) { if (shown || waits) lm_hide(); logf_("no plugin, ending"); break; }
     usleep(shown ? 15000 : 60000);
   }
-  if (g_win) { S.destroy_window(g_win); S.destroy_context(g_ctx); }
+  window_destroy();
   return 0;
 }

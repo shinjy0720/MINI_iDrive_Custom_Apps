@@ -9,7 +9,7 @@
  *
  * NOT yet seen on a car by us: the function numbers and the layout are facts collected from others' notes on this head
  * unit. Every answer's raw bytes are written to the log, so the first test shows what the car really sends:
- *     /dev/shmem/mini-most-vehicle.log
+ *     /var/opt/hmi/data/ID5/MINIApps.vehicle.log
  * Only cars whose monitor measures each wheel (sensors in the wheels) have these values.
  *
  * Ends when the plugin (its parent) is gone or on SIGTERM. Nothing is ever set on the car: only Get.
@@ -31,7 +31,7 @@
 #ifndef GAUGE_TAG
 #define GAUGE_TAG "gauge-dev"
 #endif
-#define LOG_FILE "/dev/shmem/mini-most-vehicle.log"
+#define LOG_FILE "/var/opt/hmi/data/ID5/MINIApps.vehicle.log"
 enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, F_KM = 0xCA0, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
 static int g_km_mode, g_km_done;   /* --km: one Get of the odometer (0xCA0: bytes 1-3 big-endian = km; seen on cars by others, 12/08), then end */
 

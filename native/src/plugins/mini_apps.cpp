@@ -48,6 +48,22 @@ struct FsLink {
 } g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
 const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
+// What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
+// Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
+const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
+const unsigned kFsLogLines = 400u;
+unsigned g_fs_log_lines = 0;
+uint64_t fsNow();
+void fsLog(const char* fmt, ...) {
+    if (g_fs_log_lines >= kFsLogLines) return;
+    ++g_fs_log_lines;
+    FILE* f = fopen(kFsHostLog, "a");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    if (ftell(f) > 60000) { fclose(f); f = fopen(kFsHostLog, "w"); if (!f) return; }
+    char line[200]; va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
+    fprintf(f, "%lu %s\n", static_cast<unsigned long>(fsNow()), line); fclose(f);
+}
 uint64_t fsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec / 1000000); }
 void fsRaw(const void* p, unsigned n) {
     if (g_fs.fd < 0) {
@@ -92,6 +108,7 @@ void fsProgram() {
     const char* const args[] = {kFsProgram, kFsPack, 0};   // the car picture is sent to it (fsCarSend)
     g_fs.child = launch(args, -1);
     g_fs_started_at = now ? now : 1; g_fs_running = g_fs.child > 0;
+    fsLog("picture program started: pid %d (quick ends so far %u)", static_cast<int>(g_fs.child), g_fs_quick);
 }
 void fsPostTick() {
     if (!g_fs.host) return;
@@ -125,13 +142,13 @@ void fsTick() {
 extern "C" {
 // The picture is up only while its iDrive page has the FOCUS (event 1), as the original ID6 full-screen apps do it: the
 // option list, a popup or another page takes the focus, the picture steps aside and iDrive's own list is seen.
-// A page that is merely visible (event 11, what the decks report here) does not bring the picture up.
-// Until the first focus event has been seen on this car, visibility is used instead, so the picture does not stay away
-// for good on a unit that never sends them.
+// Visibility (event 11, what the decks report through fsl_visible) never brings the picture up: iDrive also makes a page
+// "visible" when it only shows it as the PREVIEW beside a list (the start screen's tiles get one), and on the first car
+// (12/30) the visibility fallback we had then showed and hid the picture with every preview. No focus events on a unit
+// means no picture there, and the plain iDrive pages underneath stay usable.
 void fsl_visible(int tab, int visible);
 }
 namespace {
-bool g_fs_focus_seen = false;
 void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
     if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick(); }
     else if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
@@ -172,7 +189,7 @@ void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 
 }
 }
 extern "C" {
-void fsl_visible(int tab, int visible) { if (!g_fs_focus_seen) fsFocus(tab, visible != 0); }
+void fsl_visible(int, int) {}                               // see above: a deck being visible is not the picture's business
 void fsl_send(const void* packet, unsigned size) {
     if (size < 8 || size > 1024) return;
     unsigned char b[1024]; memcpy(b, packet, size);
@@ -204,16 +221,8 @@ class MiniApps : public bmw::PluginApp {
     template <int Tab> bool pageFocus(const bmw::Parcel& event) {
         bool focused;
         if (!event.readBool(focused)) return true;
-        g_fs_focus_seen = true;
+        fsLog("focus %d %s", Tab, focused ? "on" : "off");
         pageShown(Tab, focused);
-        return true;
-    }
-    // The start, tyre and service screens have no deck behind them to report visibility (event 11), so on a unit that never
-    // sends focus events they would never come up: the same fallback as fsl_visible, for these three.
-    template <int Tab> bool pageVisible(const bmw::Parcel& event) {
-        bool visible;
-        if (!event.readBool(visible) || g_fs_focus_seen) return true;
-        pageShown(Tab, visible);
         return true;
     }
     template <int N> bool carPick(const bmw::Parcel&) { fsCarPick(N); return true; }
@@ -231,9 +240,6 @@ class MiniApps : public bmw::PluginApp {
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_HOME> >;    addHandler(kFsHome, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_TYRES> >;   addHandler(kFsTyres, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_SERVICE> >; addHandler(kFsService, 1u, a);
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_HOME> >;    addHandler(kFsHome, 11u, a);
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_TYRES> >;   addHandler(kFsTyres, 11u, a);
-        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageVisible<FS_TAB_SERVICE> >; addHandler(kFsService, 11u, a);
 #define CP(n) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::carPick<n> >; addHandler(64200u + n, a)
 #define CP10(b) CP(b); CP(b + 1); CP(b + 2); CP(b + 3); CP(b + 4); CP(b + 5); CP(b + 6); CP(b + 7); CP(b + 8); CP(b + 9)
         CP(0); CP(1); CP(2); CP(3); CP(4);                                        // model

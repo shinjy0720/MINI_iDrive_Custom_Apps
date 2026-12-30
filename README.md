@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- **지금 릴리스: gauge-v0.9.5-beta.fullscreen** (2026-12-30) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)
@@ -47,8 +47,16 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 - 타이어 값의 번호 · 자리(MOST 05/00 C02 공기압 · C09 온도 · C01 상태), 정비 주기 형식(22 10 01, 항목 12바이트)
 - 바퀴마다 센서가 있는 차에서만 타이어 값이 나옵니다.
 
-**기록** (헤드유닛 RAM — 시동을 끄면 지워짐. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
-- `/dev/shmem/mini-apps-screen.log` 창 · `/dev/shmem/mini-most-vehicle.log` 타이어 · 주행 거리 · `/dev/shmem/mini-car-info.log` 정비 주기 · D/S/M
+**기록** (gauge-v0.9.5 부터 헤드유닛을 껐다 켜도 남음. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
+- `/var/opt/hmi/data/ID5/MINIApps.host.log` 앱이 본 화면 선택 신호 · 그림 프로그램 시작
+- `MINIApps.screen.log` 창 · `MINIApps.vehicle.log` 타이어 · 주행 거리 · `MINIApps.carinfo.log` 정비 주기 · D/S/M (같은 폴더)
+
+**첫 실차(12/30, 0.9.4) 뒤 바꾼 것 — 0.9.5**
+- 첫 차에서는 그림이 뜨지 않고 화면이 깜빡이다 헤드유닛이 다시 켜졌습니다. 0.9.4 까지는 창을 띄우는 순서를 우리 식으로 했고,
+  화면이 '보임'(이벤트 11)일 때도 그림을 띄웠습니다 — iDrive 는 목록 옆 **미리보기**로만 보여 줄 때도 '보임'을 보냅니다.
+- 0.9.5: 창 만들기 · 층 관리자 순서를 원작 풀스크린 앱(이 헤드유닛에서 도는 방식)과 같게 — 창 묶음, 첫 그림을 보낸 뒤
+  층 관리자가 창을 잡으면 설정, **입력은 받지 않음**(조작은 iDrive 에), 층 순서에서 **iDrive 바로 앞**에만(카메라 · 팝업은 그 앞 그대로).
+  그림은 **선택됨(이벤트 1)일 때만**. 한 단계라도 실패하거나 20초에 12번 넘게 띄우고 숨기면 그 뒤로 비켜 있음.
 
 **구성** (코드는 `fullscreen-gp` 브랜치 — PR #37, 실차 확인 뒤 main 에 합침)
 - `native/src/plugins/mini_apps.cpp`(+ `fs_link.h`) — 앱. 값과 조작을 맡고 그림 프로그램에 넘김(UDP 127.0.0.1:42951, `native/src/fullscreen/fs_state.h`)

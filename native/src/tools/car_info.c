@@ -27,7 +27,7 @@
 #ifndef GAUGE_TAG
 #define GAUGE_TAG "gauge-dev"
 #endif
-#define LOG_FILE "/dev/shmem/mini-car-info.log"
+#define LOG_FILE "/var/opt/hmi/data/ID5/MINIApps.carinfo.log"
 #define GEAR_FILE "/dev/shmem/miniapps-gear"
 
 static volatile sig_atomic_t g_running = 1;

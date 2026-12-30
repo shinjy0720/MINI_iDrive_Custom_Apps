@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- **Current release: gauge-v0.9.5-beta.fullscreen** (2026-12-30) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
@@ -22,8 +22,11 @@ and in `docs/fullscreen/`.
   signal. Nothing is written to the car (MOST Get and UDS 22 only).
 - Not yet seen on a car: the window itself, focus / cursor events, the option list, touch, the tyre function numbers and layout, the service
   interval layout.
-- Logs (in the head unit's RAM, gone when it powers down; the installer's "full-screen logs" button collects them):
-  `/dev/shmem/mini-apps-screen.log`, `mini-most-vehicle.log`, `mini-car-info.log`.
+- Logs (kept across a head-unit restart since 0.9.5; the installer's "full-screen logs" button collects them):
+  `/var/opt/hmi/data/ID5/MINIApps.host.log`, `.screen.log`, `.vehicle.log`, `.carinfo.log`.
+- 0.9.5, after the first car (no picture, a flickering screen, a head-unit restart): the window and layer-manager steps now follow the
+  original full-screen apps' sequence (window group, set up once the layer manager has the surface, no input, placed directly in front
+  of the iDrive picture only); the picture comes up on focus only (iDrive also reports a page as visible when it is merely a preview).
 - Code (on the `fullscreen-gp` branch, PR #37, until it has been verified on a car): `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
   `tools/fullscreen/`, `tools/gauge/fs_xml.py`. No code or art from other projects' restricted-licence apps was used — facts about the head unit only.
 
