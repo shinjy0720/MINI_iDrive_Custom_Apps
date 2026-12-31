@@ -206,10 +206,27 @@ def gp_cover_mask():
     m = np.array(fill, np.float32) / 255 * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
     a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
     out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
+def _shade(inside):
+    """inside: 498x498 (0..1), the part of the frame the cover fills -> the 360x360 mask picture"""
+    yy = (np.arange(498, dtype=np.float32) - 249)[:, None]
+    m = inside * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
+    a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
+    out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
+def cover_mask(pictures):
+    """a theme's own cover mask from its frame pictures: the dark plate of its shadow picture (red), a little inside its edge.
+    Car 1/1 00:51 (GP, 0.9.42): the cover fills the card, the frame's line stays above it - "about right"."""
+    plate = pictures[LENS_FILES["shadow"]].convert("RGBA").getchannel("R").crop((471, 21, 969, 519)).point(lambda v: 255 if v > 60 else 0)
+    plate = plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5))
+    return _shade(np.array(plate, np.float32) / 255)
+def _with_cover(fn):
+    def f():
+        d = dict(fn()); d[COVER_MASK] = cover_mask(d); return d
+    return f
 def _gp_all():
     d = dict(_with_round(gp)()); d[COVER_MASK] = gp_cover_mask(); return d
 FRAMES = {k: _with_round(f) for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
 FRAMES["gp"] = _gp_all
+for _k in ("tailored", "spring", "summer", "autumn", "winter", "coral"): FRAMES[_k] = _with_cover(FRAMES[_k])
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
 # the background with the frame laid over it the way the car does - shadow, dark patch, pale band, line - in the colours
