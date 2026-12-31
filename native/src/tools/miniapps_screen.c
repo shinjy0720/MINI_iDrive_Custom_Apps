@@ -372,7 +372,7 @@ static void factory_thumbs(void) {
     rows = fs_png_rows(file, (unsigned long)size, unz, malloc, free, &w, &h, &bpp);
     free(file);
     if (!rows) { logf_("factory picture %d: not read (%ld bytes)", k, size); continue; }
-    fs_png_shrink(rows, w, h, bpp, g_fact_card[k], 134, 50); fs_png_ring(g_fact_card[k], 134, 50, ring[k]);
+    fs_png_shrink(rows, w, h, bpp, g_fact_card[k], 114, 43); fs_png_ring(g_fact_card[k], 114, 43, ring[k]);
     fs_png_shrink(rows, w, h, bpp, g_fact_tile[k], 248, 93); fs_png_ring(g_fact_tile[k], 248, 93, ring[k]);
     free(rows); ok++;
     logf_("factory picture %d: %dx%d from %s", k, w, h, r == 1 ? "the saved factory copy" : "the live file");

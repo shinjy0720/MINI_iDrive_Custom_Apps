@@ -193,7 +193,7 @@ if not os.path.isfile(os.path.join(THEME_DIR, "themes.txt")):
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "theme"))
 import make_themes as MT
 THEMES = [("", "순정")] + [tuple(x.split("\t")) for x in open(os.path.join(THEME_DIR, "themes.txt"), encoding="utf-8").read().split("\n") if x]
-assert [k for k, _ in THEMES] == ["", "gp", "tailored", "spring", "summer", "autumn", "winter"], THEMES   # the order fs_scenes.c and mini_apps.cpp name them in
+assert [k for k, _ in THEMES] == ["", "gp", "tailored", "spring", "summer", "autumn", "winter", "coral"], THEMES   # the order fs_scenes.c and mini_apps.cpp name them in
 
 
 def thumb(key, which, w, h):
@@ -223,12 +223,12 @@ s.cell(150, 300, 1116, 100, 14)
 s.button(150, 414, 200, 44, "이 테마 적용", on=True); s.button(362, 414, 200, 44, "순정으로 되돌리기"); s.button(574, 414, 200, 44, "iDrive 다시 시작")
 s.text(794, 428, "순정 그림은 처음 한 번 따로 보관합니다", ko(13), DIM, "lm"); s.text(794, 446, "문제가 생기면 스스로 순정으로 돌아갑니다 · 다시 시작은 P 에서만", ko(13), DIM, "lm")
 add_bg_with("BG_THEME", s, [])
-l = Lay(); l.cell(100, 100, 150, 196, 14, tab=False, hl=False); add_rgba("CARD", l, rel=(100, 100))
+l = Lay(); l.cell(100, 100, 130, 196, 14, tab=False, hl=False); add_rgba("CARD", l, rel=(100, 100))
 for i, (key, nm) in enumerate(THEMES):          # a card's two small pictures: TCARD_N_<theme>, TCARD_S_<theme>
     for which, suf in (("global", "N"), ("gokart", "S")):
-        a = np.asarray(thumb(key, which, 134, 50))[..., ::-1]
+        a = np.asarray(thumb(key, which, 114, 43))[..., ::-1]
         add("TCARD_%s_%d" % (suf, i), K_RGB, 0, 0, np.ascontiguousarray(np.dstack([a, np.full(a.shape[:2], 255, np.uint8)]).astype(np.uint8)))
-l = Lay(); l.cell(100, 100, 150, 196, 14, fill=(0, 0, 0, 0), outline=RED + (255,), wd=2, tab=True, hl=False); add_rgba("CARD_ON", l, rel=(100, 100))
+l = Lay(); l.cell(100, 100, 130, 196, 14, fill=(0, 0, 0, 0), outline=RED + (255,), wd=2, tab=True, hl=False); add_rgba("CARD_ON", l, rel=(100, 100))
 for i, (key, nm) in enumerate(THEMES):          # the start screen's theme tile shows the applied theme's two backgrounds
     for which, suf in (("global", "N"), ("gokart", "S")):
         a = np.asarray(thumb(key, which, 248, 93))[..., ::-1]

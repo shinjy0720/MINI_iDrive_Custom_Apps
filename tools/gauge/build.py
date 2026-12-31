@@ -182,7 +182,7 @@ def main():
     ap.add_argument("--src", required=True, help="원작 zip 들을 풀어둔 트리")
     ap.add_argument("--out", required=True, help="출력 폴더")
     ap.add_argument("--fullscreen", help="풀스크린 시험판도 만든다: fs_pack.bin 이 있는 폴더(tools/fullscreen/pack.py 출력). 결과는 <out>/fullscreen/ 아래 같은 이름의 zip")
-    ap.add_argument("--themes", help="풀스크린 시험판에 넣을 iDrive 화면 테마: tools/theme/make_themes.py 의 출력 폴더(<테마>.mth 여섯 개 + themes.txt)")
+    ap.add_argument("--themes", help="풀스크린 시험판에 넣을 iDrive 화면 테마: tools/theme/make_themes.py 의 출력 폴더(<테마>.mth 일곱 개 + themes.txt)")
     args = ap.parse_args()
     src, out = Path(args.src), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -262,7 +262,7 @@ def main():
                 raise SystemExit("풀스크린 시험판에는 --themes <tools/theme/make_themes.py 출력 폴더> 가 필요합니다")
             th_src = Path(args.themes)
             keys = [l.split("\t")[0] for l in (th_src / "themes.txt").read_text(encoding="utf-8").splitlines() if l]
-            if keys != ["gp", "tailored", "spring", "summer", "autumn", "winter"]:   # 프로그램(mini_apps.cpp kThemeKey)·화면(fs_scenes.c)과 같은 순서
+            if keys != ["gp", "tailored", "spring", "summer", "autumn", "winter", "coral"]:   # 프로그램(mini_apps.cpp kThemeKey)·화면(fs_scenes.c)과 같은 순서
                 raise SystemExit("테마 순서가 프로그램과 다릅니다: %s" % keys)
             if not (NATIVE_OUT / "mini-theme-qnx").is_file():
                 raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(NATIVE_OUT / "mini-theme-qnx"))

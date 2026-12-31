@@ -125,11 +125,11 @@ def check_app(z, app):
             sel_missing = [b.get("id") for st in a.iter("hmiState") for b in st.iter("button") if b.get("imageModel") in tab_models and not b.get("selectAction")]
             if len(per_state) != 8 or dict(per_state) != want or sel_missing or not (set(per_state) <= targets | {"64000"}):
                 bad.append(f"풀스크린 탭: 화면 {dict(per_state)} / 가는 곳 {sorted(t for t in targets if t)} / 커서 알림 없는 버튼 {sel_missing[:5]}")
-            # 12/31 테마: 도구와 테마 파일 여섯 개(첫 줄 MINITHEME1, 경로는 mini/ 아래 .png 그림 또는 .pbc 색 표만)
+            # 12/31 테마: 도구와 테마 파일 일곱 개(첫 줄 MINITHEME1, 경로는 mini/ 아래 .png 그림 또는 .pbc 색 표만)
             names = set(z.namelist())
             if "MINIApps/mini-theme-qnx" not in names:
                 bad.append("테마: mini-theme-qnx 가 없음")
-            for k in [x + y for x in ("gp", "tailored", "spring", "summer", "autumn", "winter") for y in ("", ".icons")]:
+            for k in [x + y for x in ("gp", "tailored", "spring", "summer", "autumn", "winter", "coral") for y in ("", ".icons")]:
                 n = "MINIApps/themes/%s.mth" % k
                 if n not in names:
                     if not k.endswith(".icons"): bad.append("테마: %s 가 없음" % n)

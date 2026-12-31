@@ -5,7 +5,7 @@
 #   - 커서가 어느 버튼에 있는지: 버튼 selectAction → raAction (원작 ID6 Apps 의 풀스크린 앱들이 쓰는 방식, MIT)
 #     → 플러그인이 받아 창 프로그램에 넘기고, 창이 그 칸을 강조해 그린다.
 #   - 버튼 자리는 우리 그림의 칸 자리와 같게(터치가 밑의 iDrive 화면으로 가는 경우 같은 칸이 눌리도록).
-# 번호는 64000~64099 를 쓴다(병합 XML 에 없어야 함 — 있으면 멈춤). native/src/plugins/fs_link.h 의 번호와 같아야 한다.
+# 번호는 64000~64499 를 쓴다(병합 XML 에 없어야 함 — 있으면 멈춤). native/src/plugins/fs_link.h 의 번호와 같아야 한다.
 import xml.etree.ElementTree as ET
 
 HOME, TYRES, SERVICE, THEME = 64000, 64001, 64002, 64003
@@ -20,13 +20,14 @@ CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64140, 64141, 64142          # the one settin
 CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
 CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
 CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
-INNER_FOCUS = 64070   # +0..9: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸 / 테마 10칸)에 커서
+INNER_FOCUS = 64070   # +0..10: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸 / 테마 11칸)에 커서
 HOME_BTN, SVC_BTN = 64060, 64057   # 시작 화면의 칸 +0..6 / 정비 '다시 읽기'
-# 테마 화면(12/31): 카드 7장(순정·GP·테일러드·봄·여름·가을·겨울)을 누르면 고름(THEME_PICK + 번호), 그 아래 '이 테마 적용'·'순정으로 되돌리기'.
+# 테마 화면(12/31): 카드 8장(순정·GP·테일러드·봄·여름·가을·겨울·코랄)을 누르면 고름(THEME_PICK + 번호), 그 아래 '이 테마 적용'·'순정으로 되돌리기'.
 # 전부 raAction 이라 화면이 바뀌지 않는다. 실제로 그림을 바꾸는 것은 플러그인이 부르는 mini-theme-qnx.
-THEME_PICK, THEME_APPLY, THEME_RESTORE, THEME_BTN = 64080, 64088, 64089, 64090   # 고르기 +0..6 / 적용 / 되돌리기 / 버튼 번호 +0..9
-THEME_RESTART = 64087  # 12/31: 'iDrive 다시 시작'(플러그인이 HMI 앱 리셋을 보냄 — 정차 · P/N, 두 번 눌러야)
-THEME_CARDS = 7
+# 12/31 여덟 번째 테마(코랄): 고르기 +7 이 '다시 시작'의 64087 과 겹쳐서 테마 화면 번호를 64470~ 으로 옮겼다(탭 버튼은 64467 까지).
+THEME_PICK, THEME_APPLY, THEME_RESTORE, THEME_BTN = 64470, 64480, 64481, 64484   # 고르기 +0..7 / 적용 / 되돌리기 / 버튼 번호 +0..10
+THEME_RESTART = 64482  # 12/31: 'iDrive 다시 시작'(플러그인이 HMI 앱 리셋을 보냄 — 정차 · P/N, 두 번 눌러야)
+THEME_CARDS = 8
 # 탭·홈 버튼의 부품 번호 = BTN + 화면 * 10 + 칸(화면 0~6, 칸 0~7 → 64400~64467). 부품 번호는 앱 전체에서 하나씩이어야 한다:
 # 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
 # iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
@@ -36,8 +37,8 @@ TAB_RECT = lambda i: (14, 12 + i * 56, 112, 48)      # 탭이 일곱이라 간�
 HOME_RECT = (14, 12, 112, 48)      # 12/31: 왼쪽 탭을 없애고 홈 버튼 하나만, 맨 위에
 # 시작 화면(12/31, 사용자: "테마를 우측에 크게 넣어줘 2칸짜리로"): 여섯 칸은 3 x 2 로 좁게, 오른쪽에 두 줄 높이의 테마 칸
 TILE_RECT = lambda i: (952, 88, 288, 348) if i == 6 else (40 + (i % 3) * 304, 88 + (i // 3) * 184, 292, 164)
-# 테마 화면의 버튼 자리: 카드 7장, 적용, 되돌리기. native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
-THEME_RECTS = [(150 + i * 161, 86, 150, 196) for i in range(THEME_CARDS)] + [(150, 414, 200, 44), (362, 414, 200, 44), (574, 414, 200, 44)]
+# 테마 화면의 버튼 자리: 카드 8장, 적용, 되돌리기, 다시 시작. native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
+THEME_RECTS = [(150 + i * 140, 86, 130, 196) for i in range(THEME_CARDS)] + [(150, 414, 200, 44), (362, 414, 200, 44), (574, 414, 200, 44)]
 # 화면 안쪽 버튼이 우리 그림에서 놓이는 자리(덱 순서: 실시간·변속·런치·고장 코드). native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
 INNER_RECTS = [
     [],
@@ -104,9 +105,9 @@ def add_fullscreen(root):
     for k in range(NT + 1):
         ET.SubElement(actions, "raAction", id=str(TAB_FOCUS + k))
     ET.SubElement(actions, "raAction", id=str(SVC_READ))
-    for k in range(10):
+    for k in range(11):
         ET.SubElement(actions, "raAction", id=str(INNER_FOCUS + k))
-    for k in list(range(THEME_CARDS)) + [THEME_RESTART - THEME_PICK, THEME_APPLY - THEME_PICK, THEME_RESTORE - THEME_PICK]:
+    for k in list(range(THEME_CARDS)) + [THEME_APPLY - THEME_PICK, THEME_RESTORE - THEME_PICK, THEME_RESTART - THEME_PICK]:
         ET.SubElement(actions, "raAction", id=str(THEME_PICK + k))
 
     # 돌리는 순서(0.9.11). 실차 12/30: 이 iDrive 는 **시계 방향 = 화면 정의에서 앞에 적힌 버튼**, 끝에서 넘어가지 않고, 화면에 들어오면
@@ -157,7 +158,7 @@ def add_fullscreen(root):
             sb = _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
             made = [b for b in st.find("components") if b.tag == "button" and b is not sb]
             finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
-        if sid == THEME:      # 탭·홈 뒤에 카드 7장, 적용, 되돌리기(탭 그림이 아닌 다른 그림: 탭 수 검사에 안 걸림)
+        if sid == THEME:      # 탭·홈 뒤에 카드 8장, 적용, 되돌리기, 다시 시작(탭 그림이 아닌 다른 그림: 탭 수 검사에 안 걸림)
             tabs = sorted((b for b in st.find("components") if b.tag == "button"), key=lambda b: int(b.get("id")))
             acts = [THEME_PICK + k for k in range(THEME_CARDS)] + [THEME_APPLY, THEME_RESTORE, THEME_RESTART]
             tb = [_button(st.find("components"), THEME_BTN + k, THEME_RECTS[k], other_model, action=acts[k], select=INNER_FOCUS + k) for k in range(len(acts))]

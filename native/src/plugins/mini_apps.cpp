@@ -49,7 +49,8 @@ struct FsLink {
 } g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
 const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsTheme = 64003u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
-const unsigned kFsThemePick = 64080u, kFsThemeRestart = 64087u, kFsThemeApply = 64088u, kFsThemeRestore = 64089u;
+// 12/31 (the eighth theme): the theme screen's numbers moved to 64470.. - pick +7 would have been the restart's 64087
+const unsigned kFsThemePick = 64470u, kFsThemeApply = 64480u, kFsThemeRestore = 64481u, kFsThemeRestart = 64482u;
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
 const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
@@ -185,9 +186,9 @@ void fsButtonsSet(int slot, int only) {                     // only >= 0: that o
     { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == kFsHomeSlot ? 255 : slot, g_btn[slot].n);
                                              else fsLog("buttons of screen %d: only %d left", slot == kFsHomeSlot ? 255 : slot, only); } }
     const FsButtons& b = g_btn[slot];
-    // the theme screen (12/31): its list is home, 7 theme cards, apply, back. A theme that is not on the car has no card
+    // the theme screen (12/31): its list is home, 8 theme cards, apply, back, restart. A theme that is not on the car has no card
     // in the picture, so the cursor must not stop there either: its button stays hidden.
-    const int shown = slot == FS_TAB_THEME ? fsThemeShown() : 0x7f;
+    const int shown = slot == FS_TAB_THEME ? fsThemeShown() : 0xff;
     for (int i = 0; i < b.n; ++i) {
         const int card = slot == FS_TAB_THEME ? i - 1 : -1;
         const bool there = card < 0 || card >= FS_THEME_COUNT || (shown >> card & 1);
@@ -278,10 +279,10 @@ public:
 };
 // ---- the iDrive screen theme (12/31): chosen on the theme screen, put on the car by mini-theme-qnx (src/tools/mini_theme.c)
 // That tool keeps the factory pictures, checks every write and undoes a failed run; this side only starts it and shows what it
-// answered. The order is fs_state.h's: 0 the car's own pictures, then the six theme folders.
+// answered. The order is fs_state.h's: 0 the car's own pictures, then the seven theme folders.
 const char kThemeTool[] = DECK_DIR("MINIApps") "mini-theme-qnx";
 const char kThemeApplied[] = "/var/opt/hmi/data/ID5/MINITheme/applied";   // the tool's own note: the applied theme's file, or "factory"
-const char* const kThemeKey[FS_THEME_COUNT] = {"", "gp", "tailored", "spring", "summer", "autumn", "winter"};
+const char* const kThemeKey[FS_THEME_COUNT] = {"", "gp", "tailored", "spring", "summer", "autumn", "winter", "coral"};
 struct FsTheme { int applied, picked, state, code, doing; pid_t child, aux; unsigned boot_ticks; bool picked_set; int avail; } g_theme = {0, 0, 0, 0, 0, -1, -1, 0, false, 1};
 const unsigned kThemeBootKey = 0x4D465332u, kThemeBootMs = 1500u, kThemeBootTicks = 40u;   // "MFS2": 40 x 1.5 s = the minute a start must last
 void fsThemeRead() {
@@ -550,7 +551,7 @@ class MiniApps : public bmw::PluginApp {
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) {
         if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
-        if (K != 19) fsRestartDisarm();                       // the cursor left the restart button: the first press is forgotten
+        if (K != 20) fsRestartDisarm();                       // the cursor left the restart button: the first press is forgotten
         cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
@@ -578,11 +579,11 @@ class MiniApps : public bmw::PluginApp {
         TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6); TF(7);
 #undef TF
 #define IF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<10 + k> >; addHandler(kFsInnerFocus + k, a)   /* a button inside the screen */
-        IF(0); IF(1); IF(2); IF(3); IF(4); IF(5); IF(6); IF(7); IF(8); IF(9);
+        IF(0); IF(1); IF(2); IF(3); IF(4); IF(5); IF(6); IF(7); IF(8); IF(9); IF(10);
 #undef IF
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::serviceRead>; addHandler(64040u, a);
 #define TP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themePick<k> >; addHandler(kFsThemePick + k, a)
-        TP(0); TP(1); TP(2); TP(3); TP(4); TP(5); TP(6);
+        TP(0); TP(1); TP(2); TP(3); TP(4); TP(5); TP(6); TP(7);
 #undef TP
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeApply>; addHandler(kFsThemeApply, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeRestore>; addHandler(kFsThemeRestore, a);

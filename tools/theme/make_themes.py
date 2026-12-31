@@ -11,7 +11,7 @@
    Every picture here is our own drawing (no factory picture is copied or recoloured): the two backgrounds and the two
    status-bar strips of each theme. They are saved in the factory files' own format - 8-bit RGBA, not interlaced - because the
    tool refuses a picture whose header differs from the one on the car.
-   Six themes (owner 12/30): GP, tailored (four-colour fan), spring, summer, autumn, winter.
+   Seven themes (owner 12/30, coral 12/31): GP, tailored (four-colour fan), spring, summer, autumn, winter, coral.
    12/31: each theme's first file also carries its two colour tables (tools/theme/colours/<theme>/, see make_colours.py there),
    and GP has its own background and the main screen's middle frame as a cut square (theme_gp.py); tailored is navy cloth with a
    striped lining (theme_tailored.py) instead of the four-colour fan.
@@ -98,7 +98,8 @@ THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow col
     ("spring", "핑크", B.spring, lambda: night(B.spring(), 0.26, (22, 16, 20), (240, 150, 180)), [(236, 130, 168)]),
     ("summer", "아쿠아", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
     ("autumn", "오렌지", B.autumn, lambda: night(B.autumn(), 0.30, (24, 16, 10), (236, 140, 44)), [(236, 140, 44)]),
-    ("winter", "아이스 블루", B.winter, lambda: night(B.winter(), 0.26, (16, 20, 28), (170, 206, 246)), [(170, 206, 246)]),
+    ("winter", "아이스 블루", lambda: FR.winter_background(False), lambda: FR.winter_background(True), [(170, 206, 246)]),   # owner 12/31 19:59: his background, his frame
+    ("coral", "코랄", lambda: FR.coral_background(False), lambda: FR.coral_background(True), [(240, 140, 124)]),   # owner 12/31: his background, his frame
 ]
 
 def save(img, folder, rel):

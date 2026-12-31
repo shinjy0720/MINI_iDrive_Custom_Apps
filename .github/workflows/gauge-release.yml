@@ -77,7 +77,7 @@ jobs:
       - name: Build gauge packages
         run: |
           python3 -m pip install --quiet --break-system-packages pillow numpy || python3 -m pip install --quiet pillow numpy
-          # iDrive 화면 테마 여섯 개: 바탕·상태 줄은 tools/theme/drawn/*.zip(릴리스마다 같은 바이트), 아이콘·미리 보기는 tools/theme/derived/*.zip 에서
+          # iDrive 화면 테마 일곱 개: 바탕·상태 줄은 tools/theme/drawn/*.zip(릴리스마다 같은 바이트), 아이콘·미리 보기는 tools/theme/derived/*.zip 에서
           python3 tools/theme/make_themes.py dist-themes
           # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/pack/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
           python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/pack --themes dist-themes

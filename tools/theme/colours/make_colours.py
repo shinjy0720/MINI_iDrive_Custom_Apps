@@ -17,6 +17,7 @@ THEMES = {   # lh/ls: lounge hue and saturation factor; acc: lounge accent; sh/s
     "summer":   dict(name="아쿠아",      lh=172, ls=1.00, ll=1.00, acc=(255, 154, 60),  sh=202, ss=1.00),
     "autumn":   dict(name="오렌지",      lh=30,  ls=0.95, ll=1.00, acc=(255, 233, 168), sh=14,  ss=1.00),
     "winter":   dict(name="아이스 블루",  lh=204, ls=0.55, ll=1.05, acc=(191, 233, 255), sh=212, ss=0.55),
+    "coral":    dict(name="코랄",        lh=8,   ls=0.80, ll=1.00, acc=(255, 168, 148), sh=4,   ss=0.80),   # owner 12/31 19:48
 }
 # GP, second take (owner 12/31 13:44: too plain, too close to the factory sport world). The two modes mirror each other:
 # normal = racing grey with a silver cursor and red titles; sport = an all-red world (deep red panels, red cursor), silver titles.
@@ -55,7 +56,8 @@ THEMES["winter"]["acc"] = (255, 224, 140)                                       
 # the menu bar at the left (owner 12/31 14:04): PANEL_FUNCTIONBAR_DARK / _LIGHT, the dark tone of each theme's own background.
 # GP: graphite in normal, deep red in sport (the one large red surface of the theme).
 _BAR = {"gp": ((26, 28, 32), (128, 12, 22)), "tailored": ((24, 30, 54), (14, 16, 28)), "spring": ((86, 34, 58), (58, 14, 52)),
-        "summer": ((10, 62, 70), (8, 34, 64)), "autumn": ((74, 40, 18), (64, 22, 10)), "winter": ((40, 58, 86), (18, 30, 56))}
+        "summer": ((10, 62, 70), (8, 34, 64)), "autumn": ((74, 40, 18), (64, 22, 10)), "winter": ((40, 58, 86), (18, 30, 56)),
+        "coral": ((92, 44, 48), (60, 22, 30))}
 for _k, (_l, _s) in _BAR.items():
     _lt = lambda c: tuple(min(255, v + 10) for v in c)
     THEMES[_k].setdefault("cid", {}).update({"GLOBAL_PANEL_FUNCTIONBAR_DARK": _l, "GLOBAL_PANEL_FUNCTIONBAR_LIGHT": _lt(_l),
@@ -74,6 +76,10 @@ _own("autumn", {"GLOBAL_CONTROLLER_BLUE": (226, 92, 52), "GLOBAL_PANEL_POPUPBORD
 _own("winter", {"GLOBAL_MAIN_CURSOR": (214, 236, 252), "GLOBAL_PANEL_PREVIEW": (214, 236, 252), "GLOBAL_CONTROLLER_BLUE": (150, 194, 236),
                 "GLOBAL_PANEL_POPUPBORDER": (170, 200, 230), "GOKART_PANEL_POPUPBORDER": (60, 96, 160), "GOKART_CONTROLLER_OUTLINE": (190, 214, 240)},
      ((255, 224, 140), (255, 224, 140)))
+_own("coral", {"GLOBAL_MAIN_CURSOR": (255, 170, 150), "GLOBAL_PANEL_PREVIEW": (255, 170, 150), "GLOBAL_CONTROLLER_BLUE": (240, 120, 104),
+               "GLOBAL_PANEL_POPUPBORDER": (232, 150, 136), "GOKART_PANEL_POPUPBORDER": (150, 52, 52), "GOKART_CONTROLLER_OUTLINE": (240, 170, 156)},
+     ((255, 168, 148), (255, 196, 180)))
+THEMES["coral"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (236, 206, 200), (0x94, 0xAD, 0xB2): (236, 206, 200)}, {})   # faint text, warm instead of teal
 KEEP_CID =re.compile(r"PURE_|WARNING_|VEHICLE_|ECO_|CLIMATE|PDC_|PMA_|BOARDCOMPUTER_|QUIBLA")
 KEEP_TEXT = re.compile(r"^(Alternative|Bypass|Current_|Green_|Highway_|Normal_|Short_|Recom_|Warn|Accept|Decline|PHEV|Status_|Functionbar)")
 

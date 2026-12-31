@@ -8,7 +8,8 @@
      spring    a cherry blossom, one petal at the top, loose petals around it
      summer    the ring, and three thin rings spreading out from it
      autumn    a ring of three twined twigs with one fine line around it, three faint leaves adrift
-     winter    the owner's own snowflake-hexagon border (art/winter_border.png: its outline, made symmetric)
+     winter    the owner's own ice hexagon with crystals (art/winter_frame.png: its outline and its lines, as they are)
+     coral     the owner's own wavy plaque (art/coral_frame.png: its outline and its lines, as they are)
    GP's background is the owner's own picture (art/gp_background.png), only cut to the screen's shape.
    Not yet seen on a car: whether iDrive takes the frame's shape from these pictures, and how bright the fine lines come out."""
 import os, math
@@ -92,18 +93,6 @@ def autumn():
     return _named(rgba(g=cur), rgba(g=band), rgba(r=np.zeros((540, 608), np.float32)),
                   rgba(r=128 * disc, g=13 * disc, b=67 * np.clip(1 - out / 190.0, 0, 1) ** 1.35 * (out > 0)))
 
-# ---- winter: the owner's border
-def winter():
-    src = Image.open(os.path.join(ART, "winter_border.png")).convert("L")
-    Hh = 496; Ww = int(round(Hh * src.width / src.height))                  # the shape's height nearly fills the 502 of tex_cursor
-    shape = src.resize((Ww * 2, Hh * 2), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3)).point(lambda v: 255 if v > 127 else 0).resize((Ww, Hh), Image.LANCZOS)
-    m = centred(shape, 502, 502); line = ImageChops.subtract(m, m.filter(ImageFilter.MinFilter(11)))   # the border line, 5 px, inside the shape's edge
-    m6 = centred(shape, 608, 540); band = np.array(ImageChops.subtract(grow(m6, 40), m6), np.float32) * 0.55   # fainter than the factory's band (owner: more subtle)
-    mw = centred(shape, 1440, 540); g40 = grow(mw, 40); bw = ImageChops.subtract(g40, mw)
-    soft = np.array(g40.filter(ImageFilter.GaussianBlur(60)), np.float32) / 255 * 67 * (np.array(g40, np.float32) < 128)
-    return _named(rgba(g=line), rgba(g=band), rgba(r=band * _lobe()),
-                  rgba(r=np.array(mw, np.float32) * 128 / 255, g=np.array(mw, np.float32) * 13 / 255 + np.array(bw, np.float32) * 26 / 255, b=soft))
-
 # ---- gp: the card
 _K, _HW, _HH, _CUT, _BAR, _DIP = 4, 222, 249, 24, 112, 17
 _OUT = [(-_HW + _CUT, -_HH), (_HW - _CUT, -_HH), (_HW, -_HH + _CUT), (_HW, _HH - _CUT), (_HW - _CUT, _HH), (-_HW + _CUT, _HH), (-_HW, _HH - _CUT), (-_HW, -_HH + _CUT)]
@@ -135,7 +124,47 @@ def gp_background(sport=False):
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
 
-FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter}
+# ---- a frame taken from the owner's own see-through picture (12/31 19:52 coral, 19:59 ice blue), as it is
+def _from_picture(name, line_of, height):
+    """art/<name>: the plate with its border. Its outline (the plate and all that touches it - not the soft glow round it,
+       not a small mark at a corner) is the shape; line_of(r, g, b) says how much of a pixel is line (the border, the
+       ornaments, thin sheets) and not the dark plate. The car paints the line in one colour: the cursor's."""
+    px = np.array(Image.open(os.path.join(ART, name)).convert("RGBA"), np.float32)
+    al = px[..., 3]
+    m = Image.fromarray(((al > 120) * 255).astype(np.uint8)).copy(); ImageDraw.floodfill(m, (m.width // 2, m.height // 2), 128)
+    sil = np.array(Image.fromarray(((np.array(m) == 128) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
+    ys, xs = np.nonzero(sil > 127); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    line = np.clip(line_of(px[..., 0], px[..., 1], px[..., 2]), 0, 1) * (sil / 255.0)
+    k = height / float(y1 - y0 + 1)
+    def fit(src):
+        im = Image.fromarray(np.clip(src, 0, 255).astype(np.uint8)).crop((x0, y0, x1 + 1, y1 + 1))
+        return im.resize((int(round(im.width * k)), height), Image.LANCZOS)
+    cur = np.clip(np.array(centred(fit(line * 255), 502, 502), np.float32) * 1.15, 0, 255)
+    shape = fit(sil); m6 = centred(shape, 608, 540)
+    band = np.clip(np.array(m6.filter(ImageFilter.GaussianBlur(16)), np.float32) * (np.array(m6, np.float32) < 128) * 1.6, 0, 255)   # a soft glow outside it
+    mw = centred(shape, 1440, 540); ins = np.array(mw, np.float32) / 255
+    soft = np.array(mw.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255 * (1 - ins)
+    bw = np.zeros((540, 1440), np.float32); bw[:, 416:1024] = band / 255
+    return _named(rgba(g=cur), rgba(g=band), rgba(r=band * _lobe()), rgba(r=128 * ins, g=13 * ins + 26 * bw, b=90 * soft))
+def coral():   # the wavy plaque: its coral parts are the line, the grey plate is not
+    return _from_picture("coral_frame.png", lambda r, g, b: np.clip((r - b - 12) / 95.0, 0, 1) * np.clip(r / 235.0, 0, 1) ** 0.8, 488)
+def winter():  # the ice hexagon with crystals at its corners (replaces the 12/31 afternoon border): its pale parts are the line
+    return _from_picture("winter_frame.png", lambda r, g, b: (g - 72) / 135.0, 498)
+def coral_background(sport=False):
+    """the owner's picture, widened to 1440 and cut to 540 high, the cut a little above the middle (the small mark at the
+       picture's lower right stays out). The same picture for normal and sport, as with GP."""
+    im = Image.open(os.path.join(ART, "coral_background.png")).convert("RGB")
+    h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
+    return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
+def winter_background(sport=False):
+    """the owner's picture (12/31 19:59). It is wider than the screen and has a small mark at its lower right, inside any cut
+       of the full width: so it is made a little larger (x 1.068) and cut from its left edge, the mark just past the right
+       edge; in height the middle. The same picture for normal and sport."""
+    im = Image.open(os.path.join(ART, "winter_background.png")).convert("RGB")
+    k = 1440 / 1348.0; im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); top = (im.height - 540) // 2
+    return im.crop((0, top, 1440, top + 540))
+
+FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
 # the background with the frame laid over it the way the car does - shadow, dark patch, pale band, line - in the colours
@@ -147,6 +176,7 @@ SHOWN = {
     "summer": [[(26, 51, 48), (44, 58, 56), (175, 255, 244), (115, 255, 236)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (5, 131, 204)]],
     "autumn": [[(50, 39, 27), (58, 51, 44), (253, 215, 177), (251, 185, 119)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (204, 51, 5)]],
     "winter": [[(33, 42, 48), (50, 54, 58), (210, 229, 242), (214, 236, 252)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (50, 101, 159)]],
+    "coral": [[(49, 31, 28), (57, 47, 45), (247, 192, 183), (255, 170, 150)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (184, 36, 25)]],
 }
 def shown(key, sport, background, pictures):
     """background: the theme's 1440x540 picture; pictures: {head-unit path: frame picture} (FRAMES[key]() or the saved files)"""

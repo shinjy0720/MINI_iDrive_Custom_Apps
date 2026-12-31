@@ -274,20 +274,20 @@ static void scene_service(void) {
   }
 }
 
-/* the iDrive screen themes (12/31): 0 the car's own pictures, then the six of tools/theme/make_themes.py, in that order */
+/* the iDrive screen themes (12/31): 0 the car's own pictures, then the seven of tools/theme/make_themes.py, in that order */
 /* the four season pictures are named by their colour (owner 12/31); their files are still spring, summer, autumn, winter */
-static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "핑크", "아쿠아", "오렌지", "아이스 블루"};
+static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "핑크", "아쿠아", "오렌지", "아이스 블루", "코랄"};
 static int theme_applied(void) { return A.theme.magic && A.theme.applied < FS_THEME_COUNT ? A.theme.applied : 0; }
 /* the themes that get a card: the factory one, the ones whose file is on the car, and the applied one (bit k = theme k) */
-static int theme_shown(void) { return (A.theme.magic ? A.theme.avail : 0x7f) | 1 | 1 << theme_applied(); }
+static int theme_shown(void) { return (A.theme.magic ? A.theme.avail : 0xff) | 1 | 1 << theme_applied(); }
 /* where theme k's card stands: the cards are side by side from the left, without gaps for the themes that are not there */
-static int theme_card_x(int k) { int slot = 0; const int m = theme_shown(); for (int i = 0; i < k; i++) slot += m >> i & 1; return 150 + slot * 161; }
+static int theme_card_x(int k) { int slot = 0; const int m = theme_shown(); for (int i = 0; i < k; i++) slot += m >> i & 1; return 150 + slot * 140; }   /* eight cards of 130 (12/31: coral) */
 
 /* the start screen: six tiles, each with its picture, name and one live line, and at the right the tall theme tile (sel 6) */
 /* the factory card's two small pictures (12/31 19:35): the car's own background, read and shrunk on the car by the screen
-   program (fs_png.h) - not in our package. [0] normal, [1] sport; the card 134x50, the start screen's theme tile 248x93.
+   program (fs_png.h) - not in our package. [0] normal, [1] sport; the card 114x43, the start screen's theme tile 248x93.
    Without them (another iDrive version's file names, a picture that does not read) the card keeps its text. */
-static uint32_t g_fact_card[2][134 * 50], g_fact_tile[2][248 * 93];
+static uint32_t g_fact_card[2][114 * 43], g_fact_tile[2][248 * 93];
 static int g_fact_have;
 static void fs_blit(const uint32_t *px, int w, int h, int dx, int dy) {
   for (int y = 0; y < h; y++) {
@@ -330,7 +330,7 @@ static void scene_home(int sel) {
   }
 }
 
-/* the theme screen: seven cards (the pictures are in the background), which is applied, which is picked, and what the last press did */
+/* the theme screen: eight cards (the pictures are in the background), which is applied, which is picked, and what the last press did */
 static void scene_theme(void) {
   static const char *const about[FS_THEME_COUNT] = {
     "차가 처음부터 가지고 있던 그림으로 되돌립니다.",
@@ -339,23 +339,24 @@ static void scene_theme(void) {
     "봄의 분홍빛 바탕. 가운데 틀은 벚꽃. 상태 줄, 아이콘, 색도 분홍빛으로 맞춥니다.",
     "여름의 청록빛 바탕. 가운데 틀은 물결이 퍼지는 원. 상태 줄, 아이콘, 색도 맞춥니다.",
     "가을의 주황빛 바탕. 가운데 틀은 잔가지 고리. 상태 줄, 아이콘, 색도 맞춥니다.",
-    "겨울의 푸른 흰빛 바탕. 가운데 틀은 눈송이 테두리. 상태 줄, 아이콘, 색도 맞춥니다.",
+    "짙은 남색 바탕에 오로라 빛과 서리. 가운데 틀은 얼음 결정을 두른 육각. 상태 줄, 아이콘, 색도 맞춥니다.",
+    "어두운 바탕에 코랄빛 리본. 가운데 틀은 물결치는 판 모양. 상태 줄, 아이콘, 색도 코랄빛으로 맞춥니다.",
   };
   const struct fs_theme *th = &A.theme;
   const int ap = theme_applied(), pk0 = th->magic && th->picked < FS_THEME_COUNT ? th->picked : ap, pk = (theme_shown() >> pk0 & 1) ? pk0 : ap, st = th->magic ? th->state : 0;
-  const int shown = theme_shown(), avail = th->magic ? (th->avail | 1) : 0x7f;
+  const int shown = theme_shown(), avail = th->magic ? (th->avail | 1) : 0xff;
   const char *l1 = "", *l2 = ""; uint32_t col = INK; char t[160];
   fs_bg(S_BG_THEME);
   for (int i = 0; i < FS_THEME_COUNT; i++) {
     const int x = theme_card_x(i);
     if (!(shown >> i & 1)) continue;
     fs_put(S_CARD, x, 86, 0, 255);
-    if (i == 0 && g_fact_have) { fs_blit(g_fact_card[0], 134, 50, x + 8, 96); fs_blit(g_fact_card[1], 134, 50, x + 8, 152); }
-    else { fs_put(S_TCARD_N_0 + 2 * i, x + 8, 96, 0, 255); fs_put(S_TCARD_N_0 + 2 * i + 1, x + 8, 152, 0, 255); }
-    fs_text(1, 19, x + 75, 226, kThemeName[i], INK, 1, 1);
+    if (i == 0 && g_fact_have) { fs_blit(g_fact_card[0], 114, 43, x + 8, 99); fs_blit(g_fact_card[1], 114, 43, x + 8, 152); }
+    else { fs_put(S_TCARD_N_0 + 2 * i, x + 8, 99, 0, 255); fs_put(S_TCARD_N_0 + 2 * i + 1, x + 8, 152, 0, 255); }
+    fs_text(1, 18, x + 65, 226, kThemeName[i], INK, 1, 1);
     if (i == pk) fs_put(S_CARD_ON, x, 86, 0, 255);
-    if (i == ap) { fs_dot((x + 46) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 58, 258, "적용됨", OKC, 0, 1); }
-    else if (i == pk) fs_text(1, 13, x + 75, 258, "고름", RED, 1, 1);
+    if (i == ap) { fs_dot((x + 36) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 48, 258, "적용됨", OKC, 0, 1); }
+    else if (i == pk) fs_text(1, 13, x + 65, 258, "고름", RED, 1, 1);
   }
   if (shown == 1) fs_text(1, 15, 330, 184, "설치된 테마가 없습니다. 설치 앱에서 게이지를 설치할 때 테마를 골라 주세요.", DIM, 0, 1);
   if (st == 1) { snprintf(t, sizeof t, "바꾸는 중…"); l1 = "그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요."; col = AMB; }
@@ -415,21 +416,21 @@ static void fs_render(int tab, int sel) {
   if (tab < FS_TABS) {
     fs_side_column(tab);
     if (sel == FS_TABS) fs_put(S_TAB_FOCUS, 14, 12, 0, 255);
-    else if (sel >= 10 && sel < 20) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
-      static const short kInner[FS_TABS][10][4] = {
+    else if (sel >= 10 && sel < 21) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
+      static const short kInner[FS_TABS][11][4] = {
         {{0}},
         {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
         {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
         {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
         {{0}},
         {{462, 396, 180, 40}},
-        {{150, 86, 150, 196}, {311, 86, 150, 196}, {472, 86, 150, 196}, {633, 86, 150, 196}, {794, 86, 150, 196}, {955, 86, 150, 196}, {1116, 86, 150, 196},
-         {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: seven cards, apply, back to factory, restart iDrive */
+        {{150, 86, 130, 196}, {290, 86, 130, 196}, {430, 86, 130, 196}, {570, 86, 130, 196}, {710, 86, 130, 196}, {850, 86, 130, 196}, {990, 86, 130, 196}, {1130, 86, 130, 196},
+         {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: eight cards, apply, back to factory, restart iDrive */
       };
       const short *r = kInner[tab][sel - 10];
       short tr[4];
       if (tab == FS_TAB_THEME && sel - 10 < FS_THEME_COUNT) {      /* a theme card stands where its theme stands now (no card: no frame) */
-        tr[0] = (short)theme_card_x(sel - 10); tr[1] = 86; tr[2] = (theme_shown() >> (sel - 10) & 1) ? 150 : 0; tr[3] = 196; r = tr;
+        tr[0] = (short)theme_card_x(sel - 10); tr[1] = 86; tr[2] = (theme_shown() >> (sel - 10) & 1) ? 130 : 0; tr[3] = 196; r = tr;
       }
       if (r[2]) {
         const int x = r[0] - 3, y = r[1] - 3, w = r[2] + 6, h = r[3] + 6;
