@@ -94,7 +94,7 @@ TABLES = ["mini/id6l/widget/CID_colorregistry.pbc", "mini/id6l/widget/colorregis
 
 THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow colours
     ("gp", "GP", lambda: FR.gp_background(False), lambda: FR.gp_background(True), [(226, 24, 40)]),
-    ("tailored", "테일러드", lambda: TL.background(False), lambda: TL.background(True), [(52, 142, 136), (196, 96, 66), (206, 162, 104)]),
+    ("tailored", "테일러드", lambda: FR.tailored_background(False), lambda: FR.tailored_background(True), [(52, 142, 136), (196, 96, 66), (206, 162, 104)]),   # owner 12/31 20:16: his background, his frame
     ("spring", "핑크", lambda: FR.spring_background(False), lambda: FR.spring_background(True), [(236, 130, 168)]),   # owner 12/31 20:10: his background, his frame
     ("summer", "아쿠아", lambda: FR.summer_background(False), lambda: FR.summer_background(True), [(40, 200, 214)]),   # owner 12/31 20:11: his background, his frame
     ("autumn", "오렌지", lambda: FR.autumn_background(False), lambda: FR.autumn_background(True), [(236, 140, 44)]),   # owner 12/31 20:04: his background, his frame

@@ -4,7 +4,7 @@
      gp        a card: small cut corners, a fine line, a lit bar let into the top and bottom edge
                (car, 12/31 16:39: the outline sat in tex_lens, which iDrive draws very faintly, and only the bars showed;
                 the outline is in tex_cursor now, as the other themes' is)
-     tailored  a rounded square with a row of stitches inside its edge
+     tailored  the owner's own stitched plate with a striped edge (art/tailored_frame.png: its outline and its lines)
      spring    the owner's own disc with ribbons and petals (art/spring_frame.png: its outline and its lines, as they are)
      summer    the owner's own disc in a ring of water with ripples (art/summer_frame.png: its outline and its lines, as they are)
      autumn    the owner's own disc inside rings of thin twigs (art/autumn_frame.png: its outline and its lines, as they are)
@@ -69,7 +69,6 @@ def _built(kind):
     g44 = grow(mw, 44); soft = np.array(g44.filter(ImageFilter.GaussianBlur(60)), np.float32) / 255 * 67 * (np.array(g44, np.float32) < 128)
     return _named(rgba(g=line), rgba(g=band), rgba(r=np.array(band, np.float32) * _lobe()),
                   rgba(r=np.array(mw, np.float32) * 128 / 255, g=np.array(mw, np.float32) * 13 / 255 + np.array(bandw, np.float32) * 26 / 255, b=soft))
-def tailored(): return _built("stitch")
 
 # ---- gp: the card
 _K, _HW, _HH, _CUT, _BAR, _DIP = 4, 249, 249, 24, 126, 17   # owner 12/31 20:04: as wide as the factory ring (was 222)
@@ -157,6 +156,8 @@ def spring():  # the disc with two see-through ribbons wound round it and petals
     return _from_picture("spring_frame.png", lambda r, g, b, a: np.clip((r - 95) / 110.0, 0, 1) * np.clip((a - 105) / 140.0, 0.0, 1) ** 1.3, least=250)
 def summer():  # the disc in a ring of water, faint ripples spreading round it: the water's lights and the thin circle are the line
     return _from_picture("summer_frame.png", lambda r, g, b, a: np.clip((g - 112) / 115.0, 0, 1) ** 1.25, least=250, halo=4.0)
+def tailored():  # the stitched cloth plate with a striped edge: the edge (one colour on the car) and the row of stitches are the line
+    return _from_picture("tailored_frame.png", lambda r, g, b, a: (np.maximum(np.maximum(r, g), b) - 78) / 95.0)
 def _owner_background(name, mark_at_right=False):
     """the owner's picture as it is, to 1440 x 540. A picture with a small mark at its lower right that any cut of the full
        width would hold is made a little larger (x 1.068) and cut from its left edge, the mark just past the right edge;
@@ -173,6 +174,7 @@ def winter_background(sport=False): return _owner_background("winter_background.
 def autumn_background(sport=False): return _owner_background("autumn_background.png", True)
 def spring_background(sport=False): return _owner_background("spring_background.png", True)
 def summer_background(sport=False): return _owner_background("summer_background.png", True)
+def tailored_background(sport=False): return _owner_background("tailored_background.png", True)
 
 FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}
 
