@@ -199,28 +199,24 @@ def _with_round(fn):
 # picture's alpha is how much of the cover shows (the factory one fades from the upper right to the lower left). Text is
 # drawn above the cover (car photo 00:35).
 COVER_MASK = "mini/id6l/widgetasset/mainmenupreviewmask/main_menu_mask_alpha.png"
-def gp_cover_mask():
-    """the GP card's inside; the cover shows at 45%, at 22% across the band of the title and the artist (owner: darker)"""
-    fill = Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13))   # 6 inside the line
-    yy = (np.arange(498, dtype=np.float32) - 249)[:, None]
-    m = np.array(fill, np.float32) / 255 * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
+COVER_BOX = 330   # the layout's size for every theme (1/1 01:23, owner: "the second way"). The car does not enlarge a cover:
+                  # most come about 320..335 across and stand at that size on a grey plate, only a large one fills a larger
+                  # box (car photos 01:01..01:20). A window of the frame's own shape, 330 across, is filled by nearly all.
+def _shade(inside, box=COVER_BOX):
+    """inside: 498x498 (0..1), the frame's shape -> the 360x360 mask picture; the car stretches it to `box`, so the shape
+    stands `box` across in the frame's middle. The cover shows at 45%, at 22% across the band of the title and the artist."""
+    yy = (np.arange(498, dtype=np.float32) - 249)[:, None] * (box / 498.0)          # rows in screen units
+    m = inside * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
     a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
     out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
-COVER_BOX = 744   # the six themes' layout size (1/1 01:07): on the car the cover stood as a square two thirds of the 498 box
-def _shade(inside, box=498):
-    """inside: 498x498 (0..1), the part of the frame the cover fills -> the 360x360 mask picture (the frame's 498 in the
-    middle of a box of `box`)"""
-    yy = (np.arange(498, dtype=np.float32) - 249)[:, None]
-    m = inside * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
-    full = np.zeros((box, box), np.float32); o = (box - 498) // 2; full[o:o + 498, o:o + 498] = m
-    a = Image.fromarray((np.clip(full, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
-    out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
+def gp_cover_mask():
+    fill = Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13))
+    return _shade(np.array(fill, np.float32) / 255)
 def cover_mask(pictures):
-    """a theme's own cover mask from its frame pictures: the dark plate of its shadow picture (red), a little inside its edge.
-    Car 1/1 00:51 (GP, 0.9.42): the cover fills the card, the frame's line stays above it - "about right"."""
+    """a theme's own cover mask from its frame pictures: the dark plate of its shadow picture (red), a little inside its edge"""
     plate = pictures[LENS_FILES["shadow"]].convert("RGBA").getchannel("R").crop((471, 21, 969, 519)).point(lambda v: 255 if v > 60 else 0)
     plate = plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5))
-    return _shade(np.array(plate, np.float32) / 255, COVER_BOX)
+    return _shade(np.array(plate, np.float32) / 255)
 def _with_cover(fn):
     def f():
         d = dict(fn()); d[COVER_MASK] = cover_mask(d); return d
