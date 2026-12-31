@@ -191,6 +191,10 @@ def add_fullscreen(root):
     comps = ET.SubElement(home, "components")
     tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k) for k in range(NT)]
     finish(home, NT, tiles)
+    # 12/31 23:49 (실차, 0.9.34: 부모를 시작 화면으로 바꿔도 홈 버튼·토글 왼쪽이 여전히 실시간 화면으로 감 — 사용자: "홈 화면이
+    # 제일 상위여야지"): 이 iDrive 는 parentId 가 아니라 **화면 정의에서 맨 앞에 적힌 화면**을 앱의 맨 위로 삼는 것으로 보인다
+    # (지금까지 맨 앞은 원본 앱의 실시간 화면). 시작 화면을 맨 앞으로 옮긴다. parentId 는 그대로 둔다.
+    states.remove(home); states.insert(0, home)
     add_fullscreen.buttons = ("".join("%d %s\n" % (k, " ".join(str(i) for i in order[k])) for k in sorted(order)))
     # 12/31 22:51 (실차: OPTION → '게이지 구성'·'설정'을 고르면 그림이 안 비켜 아무 반응이 없음): 우리 그림이 없는 화면들의 번호.
     # 플러그인이 이 화면들이 포커스를 받으면 그림을 내린다. 줄 번호 90(옛 플러그인은 모르는 줄을 건너뜀), 한 줄에 16개까지.
