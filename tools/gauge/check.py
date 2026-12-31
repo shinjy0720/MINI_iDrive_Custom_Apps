@@ -141,7 +141,7 @@ def check_app(z, app):
                     e1 = d.find(b"\n", pos); e2 = d.find(b"\n", e1 + 1)
                     rel = d[pos:e1].decode("ascii", "replace"); size = int(d[e1 + 1:e2]) if e1 > 0 and e2 > 0 and d[e1 + 1:e2].isdigit() else -1
                     pic = d[e2 + 1:e2 + 1 + size]
-                    table = rel.endswith(".pbc")
+                    table = rel.endswith(".pbc") or rel == "mini/id6l/widget/MainMenuGraphicSlot.pbw"
                     if size <= 0 or not rel.startswith("mini/") or not (rel.endswith(".png") or table) or ".." in rel or (not table and pic[:4] != b"\x89PNG") or (table and size > 65536) or d[e2 + 1 + size:e2 + 2 + size] != b"\n":
                         bad.append("테마: %s 의 %d번째 그림이 이상함(%s)" % (n, count + 1, rel[:60])); break
                     pos = e2 + 2 + size; count += 1

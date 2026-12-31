@@ -117,6 +117,7 @@ def _mth(path, folder, rels):
     return os.path.getsize(path)
 
 
+LAYOUTS = ["mini/id6l/widget/MainMenuGraphicSlot.pbw"]
 def main(out, icons=True, redraw=False):
     os.makedirs(out, exist_ok=True); total = 0
     here = os.path.dirname(os.path.abspath(__file__))
@@ -146,6 +147,12 @@ def main(out, icons=True, redraw=False):
         rels = [PATHS[k] for k in kinds] + extra
         for rel in TABLES:                                                  # the colour tables, as made (make_colours.py)
             t = os.path.join(here, "colours", key, os.path.basename(rel))
+            if os.path.isfile(t):
+                p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(t, p); rels.append(rel)
+        # 1/1: a theme's own layout numbers (only the fixed numbers of the car's file are changed, see mini_theme.c layout_refit):
+        # tools/theme/layout/<theme>/MainMenuGraphicSlot.pbw - where the main menu's round preview (the album cover) stands
+        for rel in LAYOUTS:
+            t = os.path.join(here, "layout", key, os.path.basename(rel))
             if os.path.isfile(t):
                 p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(t, p); rels.append(rel)
         base = list(rels)

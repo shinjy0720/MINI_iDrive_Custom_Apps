@@ -151,8 +151,11 @@ def add_fullscreen(root):
         for b in made:
             if b in list(comps):
                 comps.remove(b)
-        for b in reversed(made):
-            comps.append(b)
+        # 1/1 00:01 (실차 0.9.35: 실시간 화면에서만 홈 버튼을 눌러도 반응이 없음. 사용자: "누름이 기록되지 않는다고 보고 고쳐 봐"):
+        # 실시간 화면만 부품이 80개(그림)이고 버튼이 그 뒤 81번째였다. 다른 화면은 22개 이하. 버튼을 화면 정의의 **맨 앞**에
+        # 적는다(버튼끼리의 순서 = 돌리는 순서는 그대로). 그림들은 우리 그림 아래라 그리는 순서는 상관없다.
+        for i, b in enumerate(reversed(made)):
+            comps.insert(i, b)
         order[d] = [int(b.get("id")) for b in made]
 
     for d, st in enumerate(decks):
