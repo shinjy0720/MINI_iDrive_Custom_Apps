@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.17-beta.fullscreen** (2026-12-31, iDrive 화면 테마 추가) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- **지금 릴리스: gauge-v0.9.18-beta.fullscreen** (2026-12-31, iDrive 화면 테마: 색 이름, 설치한 테마만 보임, 테마 파일 둘로 나눔) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)
@@ -73,7 +73,8 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 ## iDrive 화면 테마 (gauge-v0.9.17~, 실차 미확인)
 
 MINI APPS 의 '테마' 화면에서 차의 **iDrive 화면 그림**(바탕 2장, 상태 줄 2장, 아이콘, 색 세계 미리 보기)을 테마로 바꿉니다.
-테마는 여섯: GP, 테일러드, 봄, 여름, 가을, 겨울. 계기판은 바꾸지 않습니다.
+테마는 여섯: GP, 테일러드, 핑크, 아쿠아, 오렌지, 아이스 블루(뒤의 넷은 봄·여름·가을·겨울 그림). 계기판은 바꾸지 않습니다.
+설치 앱에서 **고른 테마만** 차에 올라가고, 차의 테마 화면에는 설치된 테마만 카드로 보입니다.
 
 - 카드를 눌러 고르고 **'이 테마 적용'** 을 누르면 바뀝니다. 다시 시동하면 보입니다. **'순정으로 되돌리기'** 로 원래대로.
 - 바꾸는 일은 `mini-theme-qnx`(`native/src/tools/mini_theme.c`)가 합니다: 차의 원래 그림을 처음 한 번
@@ -81,7 +82,8 @@ MINI APPS 의 '테마' 화면에서 차의 **iDrive 화면 그림**(바탕 2장,
   테마를 바꾼 뒤 iDrive 시작이 세 번 잇달아 1분을 못 버티면 스스로 순정으로 되돌립니다(방식은 원작 ID6 Apps 의 deck-accent-qnx, MIT).
 - 차에 있는 그림과 크기·종류가 다르면 아무것도 바꾸지 않습니다(다른 iDrive 버전은 파일 이름이 달라 여기에 걸립니다).
   받는 바뀜은 하나: 순정이 회색+알파인 아이콘 자리에 같은 크기의 RGBA 그림(색을 담으려면 필요).
-- 테마 하나 = 파일 하나(`themes/<테마>.mth`, `tools/theme/make_themes.py`). 바탕·상태 줄은 직접 그린 그림,
+- 테마 하나 = 파일 둘(`themes/<테마>.mth` 바탕·상태 줄, `themes/<테마>.icons.mth` 아이콘·미리 보기; `tools/theme/make_themes.py`).
+  릴리스마다 같은 바이트라 설치 앱은 바뀐 파일만 올립니다. 바탕·상태 줄은 직접 그린 그림(`tools/theme/drawn/`),
   아이콘·미리 보기는 순정 그림을 바탕으로 만든 것(`tools/theme/derived/`, 만든 방법 `tools/theme/icons/README.md`).
 - 시험: `sh native/tests/test_mini_theme.sh`
 

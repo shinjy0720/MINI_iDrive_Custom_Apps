@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.17-beta.fullscreen** (2026-12-31, adds the iDrive screen themes) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- **Current release: gauge-v0.9.18-beta.fullscreen** (2026-12-31, iDrive screen themes: colour names, only installed themes shown, two files a theme) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
@@ -33,12 +33,12 @@ and in `docs/fullscreen/`.
 ## iDrive screen themes (gauge-v0.9.17 and later, not verified on a car)
 
 The MINI APPS "theme" screen replaces the car's own iDrive pictures (two backgrounds, two status-bar strips, icons, the
-colour-world previews) with one of six themes: GP, tailored, spring, summer, autumn, winter. The instrument cluster is not touched.
+colour-world previews) with one of six themes: GP, tailored, pink, aqua, orange, ice blue (the last four are the spring, summer, autumn and winter pictures); the installer puts only the chosen themes on the car and the screen shows only those. The instrument cluster is not touched.
 `mini-theme-qnx` (`native/src/tools/mini_theme.c`) does the writing: the factory picture is saved once, every write goes
 through a temporary file and is read back, any failure puts everything back, and three iDrive starts in a row that do not
 last a minute after a change restore the factory pictures by themselves (the method of ID6 Apps' deck-accent-qnx, MIT).
 A picture of another size or kind than the car's is refused before anything is written. One theme is one file
-(`themes/<theme>.mth`, made by `tools/theme/make_themes.py`). Test: `sh native/tests/test_mini_theme.sh`.
+(`themes/<theme>.mth` and `themes/<theme>.icons.mth`, made by `tools/theme/make_themes.py`, the same bytes every release so the installer sends only a file that changed). Test: `sh native/tests/test_mini_theme.sh`.
 
 ## Apps up to 0.8 (4 gauges + ambient, iDrive widgets)
 - Live gauges (BoostDeck)
