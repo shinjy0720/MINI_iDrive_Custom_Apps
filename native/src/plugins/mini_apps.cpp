@@ -446,6 +446,7 @@ void fsThemeBootTick() {
 }
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
 bool fsMayShow() { return cdsgear::gear() != 2u && cdsgear::g_gear != 2u; }   // reverse by either source hides the picture
+void fsCarSend();
 void fsTick() {
     g_fs.ticking = false;
     fsButtonsTick();
@@ -458,6 +459,10 @@ void fsTick() {
           fsRaw(&s, sizeof s);
       } }
     fsGearLog();
+    // 12/31 23:38 (car: the start screen's theme tile said "factory" after GP was applied, until a screen was opened and left):
+    // the applied theme is sent when a screen opens, but the picture program that has just been started is not listening yet
+    // and the message is lost. Sent again every tenth tick while a screen shows (a small datagram, the same values).
+    if (g_fs.visible) { static unsigned again = 0; if (++again % 10u == 0) { fsThemeSend(); fsCarSend(); } }
     if (g_fs.visible) { fsProgram(); fsGear(true); fsShow(fsMayShow()); fsPostTick(); return; }
     if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
     fsGear(false);
