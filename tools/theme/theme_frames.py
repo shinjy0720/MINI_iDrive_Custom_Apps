@@ -12,6 +12,7 @@
      coral     the owner's own wavy plaque (art/coral_frame.png: its outline and its lines, as they are)
    GP's background is the owner's own picture (art/gp_background.png), only cut to the screen's shape.
    Not yet seen on a car: whether iDrive takes the frame's shape from these pictures, and how bright the fine lines come out."""
+import colorsys
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -199,6 +200,14 @@ SHOWN = {
     "winter": [[(33, 42, 48), (50, 54, 58), (210, 229, 242), (214, 236, 252)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (142, 196, 255)]],
     "coral": [[(49, 31, 28), (57, 47, 45), (247, 192, 183), (255, 170, 150)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (184, 36, 25)]],
 }
+# the colours a theme's own small pictures are drawn in (the media default covers, the calendar pad): the dark plate as hue,
+# saturation, value; the accent = the frame's line colour of the mode, pink's and ice blue's sport colour a step deeper there
+PLATE = {"gp": (215, 0.10, 0.34), "tailored": (222, 0.50, 0.36), "spring": (335, 0.55, 0.40), "summer": (178, 0.75, 0.44),
+         "autumn": (26, 0.70, 0.44), "winter": (210, 0.55, 0.42), "coral": (8, 0.50, 0.42)}
+_DEEPER = {"winter": (86, 160, 255), "spring": (255, 84, 150)}
+def hsv(h, s, v): return tuple(int(255 * c) for c in colorsys.hsv_to_rgb((h % 360) / 360, s, v))
+def mix(a, b, t): return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
+def accent(key, sport): return _DEEPER[key] if sport and key in _DEEPER else SHOWN[key][1 if sport else 0][3]
 def shown(key, sport, background, pictures):
     """background: the theme's 1440x540 picture; pictures: {head-unit path: frame picture} (FRAMES[key]() or the saved files)"""
     bg = np.array(background.convert("RGB").resize((1440, 540)), np.float32); shadow, patch, band, cursor = SHOWN[key][1 if sport else 0]

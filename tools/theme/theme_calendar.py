@@ -3,20 +3,14 @@ The car builds the pad from 66x66 pieces of mini/id6l/widgetasset/calendarPadBg:
 mode's colour and in white), the upper middle, the middle, the two lower corners - for normal (2nd_lci_) and sport
 (2nd_lci_gokart_). The middle pieces are repeated to the pad's size, so only the corners, the header band and the pins can
 carry a shape; the sides and the lower edge are the plain middle. Drawn here: all 16, nothing from the car's pictures."""
-import math, colorsys
+import math
 from PIL import Image, ImageDraw
 import theme_frames as FR
+from theme_frames import hsv, mix, accent
 FOLDER = "mini/id6l/widgetasset/calendarPadBg/"
 K = 6; P = 66; W = 3 * P
-DISC = {"gp": (215, 0.10, 0.34), "tailored": (222, 0.50, 0.36), "spring": (335, 0.55, 0.40), "summer": (178, 0.75, 0.44), "autumn": (26, 0.70, 0.44), "winter": (210, 0.55, 0.42), "coral": (8, 0.50, 0.42)}
 CORNER = {"gp": ("cut", 13), "winter": ("cut", 18), "tailored": ("round", 9), "spring": ("round", 22), "summer": ("round", 18), "autumn": ("round", 14), "coral": ("round", 18)}
 TOP, BAND = 12, 46                                    # the factory pad: top edge at y 12, the header band down to y 46
-def hsv(h, s, v): return tuple(int(255 * c) for c in colorsys.hsv_to_rgb((h % 360) / 360, s, v))
-def mix(a, b, t): return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
-def accent(key, sport):
-    c = FR.SHOWN[key][1 if sport else 0][3]
-    if sport and key in ("winter", "spring"): c = {"winter": (86, 160, 255), "spring": (255, 84, 150)}[key]
-    return c
 def outline(key):
     kind, r = CORNER[key]; x0, y0, x1, y1 = 0, TOP, W, W
     if kind == "cut": return [(x0 + r, y0), (x1 - r, y0), (x1, y0 + r), (x1, y1 - r), (x1 - r, y1), (x0 + r, y1), (x0, y1 - r), (x0, y0 + r)]
@@ -41,7 +35,7 @@ def pin(d, key, cx, col):
             for y in (5, 10, 15, 20): d.line(s([(cx - 2.2, y - 1), (cx + 2.2, y + 1)]), fill=mix(col, (0, 0, 0), 0.40) + (255,), width=int(0.9 * K))
 def pad(key, sport, pins):
     """the whole 3x3 pad at 198x198: sliced into the six pieces below"""
-    h, s_, v_ = DISC[key]; ac = accent(key, sport)
+    h, s_, v_ = FR.PLATE[key]; ac = accent(key, sport)
     body = hsv(h, s_ * 0.9, v_ * (0.50 if sport else 0.72)); head = mix(ac, hsv(h, s_, v_ * 0.5), 0.50 if not sport else 0.40)
     im = Image.new("RGBA", (W * K, W * K), (0, 0, 0, 0))
     m = Image.new("L", (W * K, W * K), 0); ImageDraw.Draw(m).polygon([(x * K, y * K) for x, y in outline(key)], fill=255)

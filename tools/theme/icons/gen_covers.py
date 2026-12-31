@@ -7,16 +7,14 @@ Drawn here: the plate, the ring (the theme's frame colour of that mode) and the 
 plug, built-in music store. NOT drawn anew: the Bluetooth, CarPlay and USB marks (registered marks) - their shape is taken
 from the car's own picture and only coloured, as the other derived icons are (README.md here). So this needs the car's
 files and cannot run in CI; its result is kept in the derived zips."""
-import sys, os, io, glob, math, zipfile, colorsys, numpy as np
+import sys, os, io, glob, math, zipfile, numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from PIL import Image, ImageDraw, ImageFilter
 import theme_frames as FR
+from theme_frames import hsv, mix, accent
 R = None    # the car's own DefaultCover folder (for the three brand marks' shapes): set by main()
 K = 4; S = 360 * K; C = S / 2; U = 66 * K                       # supersampling; the symbol's unit
 NAME = {"gp": "GP", "tailored": "테일러드", "spring": "핑크", "summer": "아쿠아", "autumn": "오렌지", "winter": "아이스 블루", "coral": "코랄"}
-DISC = {"gp": (215, 0.10, 0.34), "tailored": (222, 0.50, 0.36), "spring": (335, 0.55, 0.40), "summer": (178, 0.75, 0.44), "autumn": (26, 0.70, 0.44), "winter": (210, 0.55, 0.42), "coral": (8, 0.50, 0.42)}
-def hsv(h, s, v): return tuple(int(255 * c) for c in colorsys.hsv_to_rgb((h % 360) / 360, s, v))
-def mix(a, b, t): return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
 # ---- the three generic symbols as lines and shapes, in units (x right, y down)
 def ell(cx, cy, rx, ry, rot=0, n=40): return [(cx + rx * math.cos(t) * math.cos(rot) - ry * math.sin(t) * math.sin(rot), cy + rx * math.cos(t) * math.sin(rot) + ry * math.sin(t) * math.cos(rot)) for t in [2 * math.pi * i / n for i in range(n)]]
 NOTE = dict(fill=[ell(-0.50, 0.62, 0.30, 0.21, -0.35), ell(0.48, 0.44, 0.30, 0.21, -0.35), [(-0.24, -0.62), (0.74, -0.86), (0.74, -0.58), (-0.24, -0.34)]],
@@ -71,7 +69,7 @@ def accents(d, key, col):
             cx, cy = C + r_ * U * math.cos(math.radians(ang)), C + r_ * U * math.sin(math.radians(ang))
             d.polygon([(cx, cy - s_ * U), (cx + s_ * U * 0.2, cy - s_ * U * 0.2), (cx + s_ * U, cy), (cx + s_ * U * 0.2, cy + s_ * U * 0.2), (cx, cy + s_ * U), (cx - s_ * U * 0.2, cy + s_ * U * 0.2), (cx - s_ * U, cy), (cx - s_ * U * 0.2, cy - s_ * U * 0.2)], fill=col + (235,))
 def plate(key, ring, sport):
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im, "RGBA"); h, s_, v_ = DISC[key]
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im, "RGBA"); h, s_, v_ = FR.PLATE[key]
     def shape(r, n=0, rot=0.0, wob=0.0):
         if n: return [(C + r * math.cos(rot + 2 * math.pi * i / n), C + r * math.sin(rot + 2 * math.pi * i / n)) for i in range(n)]
         return [(C + r * (1 + wob * math.sin(6 * t)) * math.cos(t), C + r * (1 + wob * math.sin(6 * t)) * math.sin(t)) for t in [2 * math.pi * i / 180 for i in range(180)]]
@@ -88,8 +86,7 @@ def plate(key, ring, sport):
     else: d.line(pts, fill=ring + (255,), width=w, joint="curve")
     return im
 def cover(key, src, sport):
-    ring = FR.SHOWN[key][1 if sport else 0][3]
-    if sport and key in ("winter", "spring"): ring = {"winter": (86, 160, 255), "spring": (255, 84, 150)}[key]   # their sport colour a step deeper here
+    ring = accent(key, sport)
     ink = mix((255, 255, 255), FR.SHOWN[key][0][3], 0.28)
     im = plate(key, ring, sport)
     m = brand(src) if src in ("BT", "Carplay", "USB") else symbol({"Musicalnote": NOTE, "AUX": AUX, "Musikfestplatte": STORE}[src], key, ink)
