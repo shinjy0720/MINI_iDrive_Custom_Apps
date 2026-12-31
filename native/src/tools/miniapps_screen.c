@@ -43,6 +43,7 @@
 #include <fcntl.h>
 #include <dlfcn.h>
 #include "fs_scenes.c"
+#include "fs_png.h"
 
 #ifndef GAUGE_TAG
 #define GAUGE_TAG "gauge-dev"
@@ -356,6 +357,29 @@ static unsigned char *file_all(const char *path, long *size) {   /* open / read:
   *size = n; return p;
 }
 
+/* the factory card's pictures: this car's own two backgrounds (the names are HMI NBTEvo_ID5_2403's, as tools/theme/make_themes.py),
+   the saved factory copy first (a theme may stand in the live file's place). Read once; nothing is written. */
+static void factory_thumbs(void) {
+  static const char *const rel[2] = {"mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/1d8b4c501eec13a2tex_backgroundglobal_bitmap.png",
+                                     "mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/8c5802ca3764dfc3tex_backgroundgokart_bitmap.png"};
+  static const char *const root[2] = {"/var/opt/hmi/data/ID5/MINITheme/factory/", "/fs/sda0/opt/hmi/ID5/data/ro/"};
+  static const uint32_t ring[2] = {0x73F7FFu, 0xCC0511u};   /* the factory cursor colours, normal and sport */
+  int k, r, ok = 0;
+  for (k = 0; k < 2; k++) {
+    unsigned char *file = 0, *rows; long size = 0; int w, h, bpp; char path[300];
+    for (r = 0; r < 2 && !file; r++) { snprintf(path, sizeof path, "%s%s", root[r], rel[k]); file = file_all(path, &size); }
+    if (!file) { logf_("factory picture %d: not on this car under its usual name", k); continue; }
+    rows = fs_png_rows(file, (unsigned long)size, unz, malloc, free, &w, &h, &bpp);
+    free(file);
+    if (!rows) { logf_("factory picture %d: not read (%ld bytes)", k, size); continue; }
+    fs_png_shrink(rows, w, h, bpp, g_fact_card[k], 134, 50); fs_png_ring(g_fact_card[k], 134, 50, ring[k]);
+    fs_png_shrink(rows, w, h, bpp, g_fact_tile[k], 248, 93); fs_png_ring(g_fact_tile[k], 248, 93, ring[k]);
+    free(rows); ok++;
+    logf_("factory picture %d: %dx%d from %s", k, w, h, r == 1 ? "the saved factory copy" : "the live file");
+  }
+  g_fact_have = ok == 2;
+}
+
 static void car_cfg(const char *path) {
   char line[96] = "", body[16] = "", stripe[16] = "", under[16] = ""; int model = 0; FILE *f;
   A.car.model = 0; A.car.body = 0xE81228u; A.car.has_stripe = 0; A.car.under = 0x96BEFFu; A.car.has_under = 1;
@@ -383,6 +407,8 @@ int main(int argc, char **argv) {
   logf_("picture pack: %ld bytes", size);
   fit_load(); logf_("picture size: %d%% of the screen", g_fit);
   car_cfg(argc > 2 ? argv[2] : 0);
+  stage("factory pictures");
+  factory_thumbs();
   stage("socket");
   sock = socket(AF_INET, SOCK_DGRAM, 0);
   memset(&a, 0, sizeof a);

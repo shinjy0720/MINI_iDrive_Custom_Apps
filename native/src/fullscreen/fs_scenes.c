@@ -284,6 +284,18 @@ static int theme_shown(void) { return (A.theme.magic ? A.theme.avail : 0x7f) | 1
 static int theme_card_x(int k) { int slot = 0; const int m = theme_shown(); for (int i = 0; i < k; i++) slot += m >> i & 1; return 150 + slot * 161; }
 
 /* the start screen: six tiles, each with its picture, name and one live line, and at the right the tall theme tile (sel 6) */
+/* the factory card's two small pictures (12/31 19:35): the car's own background, read and shrunk on the car by the screen
+   program (fs_png.h) - not in our package. [0] normal, [1] sport; the card 134x50, the start screen's theme tile 248x93.
+   Without them (another iDrive version's file names, a picture that does not read) the card keeps its text. */
+static uint32_t g_fact_card[2][134 * 50], g_fact_tile[2][248 * 93];
+static int g_fact_have;
+static void fs_blit(const uint32_t *px, int w, int h, int dx, int dy) {
+  for (int y = 0; y < h; y++) {
+    if (dy + y < 0 || dy + y >= FS_H) continue;
+    for (int x = 0; x < w; x++) if (dx + x >= 0 && dx + x < FS_W) F.fb[(dy + y) * FS_W + dx + x] = px[y * w + x] & 0xFFFFFFu;
+  }
+}
+
 static void scene_home(int sel) {
   static const char *nm[6] = {"실시간", "변속", "런치", "고장 코드", "타이어", "정비"};
   static const char *wheel[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
@@ -311,7 +323,8 @@ static void scene_home(int sel) {
     fs_put(S_ICON_6, x + 46, y + 42, on ? INK : SUB, 255);
     fs_text(1, 24, x + 92, y + 32, "테마", on ? INK : 0xD8DBE0u, 0, 1);
     fs_text(1, 13, x + 92, y + 58, "iDrive 화면 테마", SUB, 0, 1);
-    fs_put(S_THUMB_N_0 + 2 * ap, x + 20, y + 90, 0, 255); fs_put(S_THUMB_N_0 + 2 * ap + 1, x + 20, y + 207, 0, 255);
+    if (ap == 0 && g_fact_have) { fs_blit(g_fact_tile[0], 248, 93, x + 20, y + 90); fs_blit(g_fact_tile[1], 248, 93, x + 20, y + 207); }
+    else { fs_put(S_THUMB_N_0 + 2 * ap, x + 20, y + 90, 0, 255); fs_put(S_THUMB_N_0 + 2 * ap + 1, x + 20, y + 207, 0, 255); }
     fs_dot((x + 27) * 16, (y + 324) * 16, 6 * 16, OKC); fs_text(1, 20, x + 44, y + 324, kThemeName[ap], INK, 0, 1);
     fs_text(1, 13, x + 268, y + 324, "적용됨", OKC, 2, 1);
   }
@@ -337,7 +350,8 @@ static void scene_theme(void) {
     const int x = theme_card_x(i);
     if (!(shown >> i & 1)) continue;
     fs_put(S_CARD, x, 86, 0, 255);
-    fs_put(S_TCARD_N_0 + 2 * i, x + 8, 96, 0, 255); fs_put(S_TCARD_N_0 + 2 * i + 1, x + 8, 152, 0, 255);
+    if (i == 0 && g_fact_have) { fs_blit(g_fact_card[0], 134, 50, x + 8, 96); fs_blit(g_fact_card[1], 134, 50, x + 8, 152); }
+    else { fs_put(S_TCARD_N_0 + 2 * i, x + 8, 96, 0, 255); fs_put(S_TCARD_N_0 + 2 * i + 1, x + 8, 152, 0, 255); }
     fs_text(1, 19, x + 75, 226, kThemeName[i], INK, 1, 1);
     if (i == pk) fs_put(S_CARD_ON, x, 86, 0, 255);
     if (i == ap) { fs_dot((x + 46) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 58, 258, "적용됨", OKC, 0, 1); }
