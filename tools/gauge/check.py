@@ -92,6 +92,9 @@ def check_app(z, app):
             bad.append(f"커버(64800) 상태 {len(covers)}개 — 1개여야 함")
         # 탭: 탭 그림 모델을 쓰는 버튼 → 그 동작이 화면을 가리키고, 4개 화면 각각에 탭 4개
         hmi = {h.get("id"): h.get("target") for h in a.find("actions").iter("hmiAction")}
+        for c in a.find("actions").iter("combinedAction"):   # 1/1: 홈 버튼은 '알림 + 이동' 묶음 동작 — 그 안의 이동이 가리키는 화면
+            inner = [h.get("target") for h in c.iter("hmiAction")]
+            if len(inner) == 1: hmi.setdefault(c.get("id"), inner[0])
         tab_models = {m.get("id") for m in models.values() if m.tag == "imageIdModel" and int(m.get("imageId")) in STRIP_ICONS}
         per_state, targets = collections.Counter(), set()
         for st in a.iter("hmiState"):
