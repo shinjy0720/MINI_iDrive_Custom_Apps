@@ -182,11 +182,14 @@ def tailored_background(sport=False): return _owner_background("tailored_backgro
 #                          stayed behind every theme's frame whatever its shape
 #   main_menu_mask_background_lounge/_gokart, mask_mainmenu_lupe_lounge/_gokart  360x360: the round ground and the round
 #                          cover of the small preview at the frame's upper right (the next widget's icon, the album cover)
+# 1/1 00:08: 0.9.36 put the preview's four back to the car's own (the owner had said the album cover was gone); the owner:
+# it shows fine, keep them see-through. All five see-through again, as in 0.9.28.
 # The preview's cut-out (main_menu_mask_alpha) is left: without it the album cover would not show at all.
-# 12/31 23:58 (car, GP applied: "the album cover is gone altogether"): with the preview's round ground and cover made see-through
-# the album cover (and the next widget's icon) no longer shows. Those four go back to the car's own pictures; only the big
-# grey disc behind the frame stays see-through.
-ROUND = {"mini/id6l/widgetasset/mainmenu_lens_background/mainmenumask_overlay.png": (1440, 540)}
+ROUND = {"mini/id6l/widgetasset/mainmenu_lens_background/mainmenumask_overlay.png": (1440, 540),
+         "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_lounge.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_gokart.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_lounge.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_gokart.png": (360, 360)}
 def _with_round(fn):
     def f():
         d = dict(fn()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()}); return d
