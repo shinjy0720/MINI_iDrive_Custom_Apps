@@ -6,7 +6,7 @@
                 the outline is in tex_cursor now, as the other themes' is)
      tailored  a rounded square with a row of stitches inside its edge
      spring    the owner's own disc with ribbons and petals (art/spring_frame.png: its outline and its lines, as they are)
-     summer    the ring, and three thin rings spreading out from it
+     summer    the owner's own disc in a ring of water with ripples (art/summer_frame.png: its outline and its lines, as they are)
      autumn    the owner's own disc inside rings of thin twigs (art/autumn_frame.png: its outline and its lines, as they are)
      winter    the owner's own ice hexagon with crystals (art/winter_frame.png: its outline and its lines, as they are)
      coral     the owner's own wavy plaque (art/coral_frame.png: its outline and its lines, as they are)
@@ -69,7 +69,6 @@ def _built(kind):
     g44 = grow(mw, 44); soft = np.array(g44.filter(ImageFilter.GaussianBlur(60)), np.float32) / 255 * 67 * (np.array(g44, np.float32) < 128)
     return _named(rgba(g=line), rgba(g=band), rgba(r=np.array(band, np.float32) * _lobe()),
                   rgba(r=np.array(mw, np.float32) * 128 / 255, g=np.array(mw, np.float32) * 13 / 255 + np.array(bandw, np.float32) * 26 / 255, b=soft))
-def summer(): return _built("ripple")
 def tailored(): return _built("stitch")
 
 # ---- gp: the card
@@ -121,7 +120,7 @@ def _parts(mask, least=1500):
 def _closed(mask):                                                          # a mask with all it encloses
     m = Image.fromarray(np.pad(mask, 1).astype(np.uint8) * 255).copy(); ImageDraw.floodfill(m, (0, 0), 128)
     return (np.array(m) != 128)[1:-1, 1:-1]
-def _from_picture(name, line_of, size=498, least=1500):
+def _from_picture(name, line_of, size=498, least=1500, halo=0.0):
     """art/<name>: the plate with its border and ornaments, on nothing (see-through).
        - all of it, with what it encloses, is the shape (for the shadow and the glow round it); the plate is the dark patch
        - line_of(r, g, b, alpha) says how much of a pixel is line (border, ornament, thin sheet) and not the dark plate; the car
@@ -137,6 +136,12 @@ def _from_picture(name, line_of, size=498, least=1500):
     cur = np.clip(np.array(centred(fit(line), 502, 502), np.float32) * 1.15, 0, 255)
     shape = fit(soften(whole)); m6 = centred(shape, 608, 540)
     band = np.clip(np.array(m6.filter(ImageFilter.GaussianBlur(16)), np.float32) * (np.array(m6, np.float32) < 128) * 1.6, 0, 255)   # a soft glow outside it
+    if halo:                                                                # the picture's own faint rings outside the shape, as the band (fading to the band picture's edge)
+        kx, ky = size / float(x1 - x0 + 1), size / float(y1 - y0 + 1)
+        far = Image.fromarray(np.clip(px[..., 3] * halo, 0, 255).astype(np.uint8)).resize((int(round(px.shape[1] * kx)), int(round(px.shape[0] * ky))), Image.LANCZOS)
+        b6 = Image.new("L", (608, 540), 0); b6.paste(far, (int(round(304 - (x0 + x1 + 1) / 2.0 * kx)), int(round(270 - (y0 + y1 + 1) / 2.0 * ky))))
+        yy, xx = np.mgrid[0:540, 0:608].astype(np.float32); edge = np.clip(np.minimum(np.minimum(xx, 607 - xx), np.minimum(yy, 539 - yy)) / 18.0, 0, 1)
+        band = np.array(b6, np.float32) * (np.array(m6, np.float32) < 128) * edge
     mw = centred(shape, 1440, 540); out = np.array(mw, np.float32) / 255
     ins = np.array(centred(fit(soften(_closed(plate))), 1440, 540), np.float32) / 255
     soft = np.array(mw.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255 * (1 - out)
@@ -150,6 +155,8 @@ def autumn():  # the disc inside rings of thin twigs with a few leaves: its oran
     return _from_picture("autumn_frame.png", lambda r, g, b, a: (r - b - 72) / 70.0)
 def spring():  # the disc with two see-through ribbons wound round it and petals adrift: the ribbons faint, their edges and the petals clear
     return _from_picture("spring_frame.png", lambda r, g, b, a: np.clip((r - 95) / 110.0, 0, 1) * np.clip((a - 105) / 140.0, 0.0, 1) ** 1.3, least=250)
+def summer():  # the disc in a ring of water, faint ripples spreading round it: the water's lights and the thin circle are the line
+    return _from_picture("summer_frame.png", lambda r, g, b, a: np.clip((g - 112) / 115.0, 0, 1) ** 1.25, least=250, halo=4.0)
 def _owner_background(name, mark_at_right=False):
     """the owner's picture as it is, to 1440 x 540. A picture with a small mark at its lower right that any cut of the full
        width would hold is made a little larger (x 1.068) and cut from its left edge, the mark just past the right edge;
@@ -165,6 +172,7 @@ def coral_background(sport=False): return _owner_background("coral_background.pn
 def winter_background(sport=False): return _owner_background("winter_background.png", True)
 def autumn_background(sport=False): return _owner_background("autumn_background.png", True)
 def spring_background(sport=False): return _owner_background("spring_background.png", True)
+def summer_background(sport=False): return _owner_background("summer_background.png", True)
 
 FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}
 

@@ -96,7 +96,7 @@ THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow col
     ("gp", "GP", lambda: FR.gp_background(False), lambda: FR.gp_background(True), [(226, 24, 40)]),
     ("tailored", "테일러드", lambda: TL.background(False), lambda: TL.background(True), [(52, 142, 136), (196, 96, 66), (206, 162, 104)]),
     ("spring", "핑크", lambda: FR.spring_background(False), lambda: FR.spring_background(True), [(236, 130, 168)]),   # owner 12/31 20:10: his background, his frame
-    ("summer", "아쿠아", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
+    ("summer", "아쿠아", lambda: FR.summer_background(False), lambda: FR.summer_background(True), [(40, 200, 214)]),   # owner 12/31 20:11: his background, his frame
     ("autumn", "오렌지", lambda: FR.autumn_background(False), lambda: FR.autumn_background(True), [(236, 140, 44)]),   # owner 12/31 20:04: his background, his frame
     ("winter", "아이스 블루", lambda: FR.winter_background(False), lambda: FR.winter_background(True), [(170, 206, 246)]),   # owner 12/31 19:59: his background, his frame
     ("coral", "코랄", lambda: FR.coral_background(False), lambda: FR.coral_background(True), [(240, 140, 124)]),   # owner 12/31: his background, his frame
