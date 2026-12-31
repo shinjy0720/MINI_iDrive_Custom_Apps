@@ -154,4 +154,11 @@ run --apply "$D/tbl-alpha.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/tbl-ok/$T"
 run --apply "$D/tbl-ok2.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok2/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the second colour table was not applied ($RC)"; exit 1; }
 run --apply "$D/theme1.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" || { echo "a theme without a table left the old theme's table ($RC)"; exit 1; }
 run --restore; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" && same "$D/live/$A" "$D/orig/$A" || { echo "restore after the tables failed ($RC)"; exit 1; }
+# --sum: the same two numbers as cksum, for an empty file, a small one and a theme file; nothing is created for it
+: > "$D/sum0"; printf 'abc\n' > "$D/sum1"
+for f in "$D/sum0" "$D/sum1" "$D/theme1.mth"; do
+  [ "$("$D/mt" --sum "$f")" = "$(cksum < "$f" | awk '{print $1" "$2}')" ] || { echo "--sum differs from cksum: $f"; exit 1; }
+done
+[ "$("$D/mt" --sum "$D/sum1")" = "1112837078 4" ] || { echo "--sum of abc"; exit 1; }
+"$D/mt" --sum "$D/none" >/dev/null 2>&1 && { echo "--sum of a missing file did not fail"; exit 1; }
 echo "mini theme tool: ok"

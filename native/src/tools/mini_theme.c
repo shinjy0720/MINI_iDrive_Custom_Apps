@@ -17,6 +17,9 @@
  *   mini-theme-qnx --restore             every file this tool ever replaced, back to the saved factory copy
  *   mini-theme-qnx --started             iDrive started: counts it; after 3 starts in a row that did not last a minute, restores
  *   mini-theme-qnx --healthy             this start has lasted a minute
+ *   mini-theme-qnx --sum <file>          prints "<POSIX cksum CRC> <bytes>\n" of any file and changes nothing (12/31 16:40: a car
+ *                                        upgraded from ID4 has no usable cksum, so the installer app read every big file back
+ *                                        and installing took 20 minutes; with this it compares on the car as with cksum)
  *
  * Safety:
  *   - only .png files (and, 12/31, .pbc colour tables: see table_fits) below mini/ (no "..", no absolute path); the file must exist on this iDrive and be a PNG with the same
@@ -356,6 +359,21 @@ static int put_back(void) {
   return result;
 }
 
+/* --sum: POSIX 1003.2 cksum (polynomial 04C11DB7, not reflected, the length appended low byte first, complemented) */
+static int sum_file(const char *path) {
+  static unsigned tab[256];
+  unsigned crc = 0, c, len = 0, k; int i, j, fd; long n; char out[40];
+  for (i = 0; i < 256; i++) { c = (unsigned)i << 24; for (j = 0; j < 8; j++) c = (c & 0x80000000u) ? (c << 1) ^ 0x04C11DB7u : c << 1; tab[i] = c; }
+  fd = open(path, O_RDONLY);
+  if (fd < 0) return 1;
+  while ((n = read(fd, g_tbuf, sizeof g_tbuf)) > 0) { for (i = 0; i < n; i++) crc = (crc << 8) ^ tab[(crc >> 24) ^ g_tbuf[i]]; len += (unsigned)n; }
+  close(fd);
+  if (n < 0) return 1;
+  for (k = len; k; k >>= 8) crc = (crc << 8) ^ tab[(crc >> 24) ^ (k & 0xff)];
+  n = snprintf(out, sizeof out, "%u %u\n", ~crc & 0xffffffffu, len);
+  return write(1, out, (size_t)n) == n ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : 0, *theme = argc > 2 ? argv[2] : 0, *t = TEST_ENV("MINITHEME_TEST_ROOT");
   char p[700], s[700];
@@ -368,6 +386,7 @@ int main(int argc, char **argv) {
   snprintf(kApplied, sizeof kApplied, "%s/applied", kDir);
   snprintf(kLog, sizeof kLog, "%s/log.txt", kDir);
   if (!mode) return 2;
+  if (!strcmp(mode, "--sum")) return theme ? sum_file(theme) : 2;          /* reads one file, touches nothing else */
   mkdir(kDir, 0755);
 
   if (!strcmp(mode, "--healthy")) {
