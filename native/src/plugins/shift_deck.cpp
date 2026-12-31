@@ -109,9 +109,9 @@ class ShiftDeck : public DECK_BASE {
         unsigned g = 0, sm = 0;
         if (gear_seen_ms_ && now - gear_seen_ms_ <= 2000 && known(gear_raw_)) { g = gear_raw_; sm = gear_sm_; }
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
-        else if (known(cdsgear::g_gear)) { g = cdsgear::g_gear; if (modeKnown(now)) sm = mode_sm_; }   // iDrive's gear number + our own D/S/M reader
+        else if (known(cdsgear::gear())) { g = cdsgear::gear(); if (modeKnown(now)) sm = mode_sm_; }   // iDrive's gear number + our own D/S/M reader
 #else
-        else if (known(cdsgear::g_gear)) g = cdsgear::g_gear;
+        else if (known(cdsgear::gear())) g = cdsgear::gear();
 #endif
         else return est_gear_ >= 1 && est_gear_ <= 10 ? kGearImage + 3 + est_gear_ : kGearImage;
         if (g <= 3) return kGearImage + g;

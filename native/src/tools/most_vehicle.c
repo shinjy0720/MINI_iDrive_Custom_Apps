@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -32,7 +33,9 @@
 #define GAUGE_TAG "gauge-dev"
 #endif
 #define LOG_FILE "/var/opt/hmi/data/ID5/MINIApps.vehicle.log"
-enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, F_KM = 0xCA0, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
+enum { VEH_FBLOCK = 0x05, VEH_INST = 0x00, F_STATUS = 0xC01, F_PRESS = 0xC02, F_TEMP = 0xC09, F_KM = 0xCA0, F_GEAR = 0x228, OP_GET = 0x1, OP_STATUS = 0xC, OP_ERROR = 0xF };
+static int g_gear_mode;            /* --gear (12/31 23:33, a car whose iDrive tells no gear): Get of 05/00 0x228 twice a second, the value into GEAR228_FILE */
+#define GEAR228_FILE "/dev/shmem/miniapps-most-gear"
 static int g_km_mode, g_km_done;   /* --km: one Get of the odometer (0xCA0: bytes 1-3 big-endian = km; seen on cars by others, 12/08), then end */
 
 static volatile sig_atomic_t g_running = 1, g_up = 0;
@@ -51,7 +54,7 @@ static void logf_(const char *fmt, ...) {
   va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
   f = fopen(LOG_FILE, "a");
   if (f) { fseek(f, 0, SEEK_END); if (ftell(f) > LOG_MAX) { fclose(f); f = fopen(LOG_FILE, "w"); } }
-  if (f) { fprintf(f, "%ld %s%s\n", (long)time(0), g_km_mode ? "km " : "", b); fclose(f); }
+  if (f) { fprintf(f, "%ld %s%s\n", (long)time(0), g_km_mode ? "km " : g_gear_mode ? "gear " : "", b); fclose(f); }
 }
 
 /* four 16-bit values out of a Status answer; some senders put two address bytes first (as the diagnostic tunnel does) */
@@ -76,6 +79,17 @@ static void h_registry(void *u, const uint16_t *pairs, int n) {
 static void h_up(void *u, uint16_t device) { (void)u; logf_("vehicle block up at %04x", (unsigned)device); g_up = 1; }
 static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n) {
   char hex[200]; size_t i, o = 0; uint16_t v[4]; int k; (void)u;
+  if (fkt == F_GEAR) {                                                   /* 1 N, 2 R, 3 P, 4 + n = forward gear n (a fact from the owner's CarPlay HUD work) */
+    static int last = -2, said = 0; static unsigned seq = 0; int now_ = -1; char b[40]; int fd;
+    if (op == OP_STATUS && n == 1) now_ = p[0];                          /* only the one-byte form is used; anything else is logged, not used */
+    if ((now_ != last || op != OP_STATUS || n != 1) && said < 60) { said++; hex[0] = 0;
+      for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
+      logf_("fkt 228 op %x: %u bytes: %s", (unsigned)op, (unsigned)n, hex); }
+    last = now_;
+    if (now_ >= 0) { snprintf(b, sizeof b, "mg228 %u %d\n", ++seq, now_);
+      fd = open(GEAR228_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (fd >= 0) { write(fd, b, strlen(b)); close(fd); } }
+    return;
+  }
   if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP && fkt != F_KM) {
     /* 0.9.9: the scan answers (see asker): every answer in C00..C1F into the log, a bounded number */
     static unsigned scanned = 0;
@@ -115,6 +129,7 @@ static void *asker(void *arg) {
   const pid_t parent = getppid(); (void)arg;
   int tries = 0;
   while (g_running && getppid() == parent) {
+    if (g_gear_mode) { if (g_up) dsi_send_fn(VEH_FBLOCK, VEH_INST, F_GEAR, OP_GET, 0, 0); sleep_ms(500); continue; }
     if (g_km_mode) { if (g_km_done || ++tries > 8) break; if (g_up) dsi_send_fn(VEH_FBLOCK, VEH_INST, F_KM, OP_GET, 0, 0); sleep_ms(500); continue; }
     if (g_up) { dsi_send_fn(VEH_FBLOCK, VEH_INST, F_PRESS, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_TEMP, OP_GET, 0, 0); sleep_ms(60); dsi_send_fn(VEH_FBLOCK, VEH_INST, F_STATUS, OP_GET, 0, 0); }
     /* 0.9.9 (car 12/30: the factory screen shows 35/36/35/35 psi standing still, C02 and C09 answer ff fe for all four): where does
@@ -140,7 +155,8 @@ int main(int argc, char **argv) {
   pthread_t th;
   signal(SIGTERM, on_term); signal(SIGINT, on_term);
   g_km_mode = argc > 1 && !strcmp(argv[1], "--km");
-  logf_("mini-most-vehicle " GAUGE_TAG "%s", g_km_mode ? " km" : "");
+  g_gear_mode = argc > 1 && !strcmp(argv[1], "--gear");
+  logf_("mini-most-vehicle " GAUGE_TAG "%s", g_km_mode ? " km" : g_gear_mode ? " gear" : "");
   if (most_dsi_bind() != 0) { logf_("no MOST library"); return 1; }
   g_sock = socket(AF_INET, SOCK_DGRAM, 0);
   memset(&g_to, 0, sizeof g_to);
@@ -153,7 +169,8 @@ int main(int argc, char **argv) {
   if (pthread_create(&th, 0, asker, 0) != 0) return 1;
   dsi_client_run("MOSTSubSystem", &h, 0);                                /* until stopped */
   g_running = 0;
-  if (!g_km_mode) { memset(&g_t, 0, sizeof g_t); publish(); }
+  if (g_gear_mode) unlink(GEAR228_FILE);
+  else if (!g_km_mode) { memset(&g_t, 0, sizeof g_t); publish(); }
   return 0;
 }
 #endif

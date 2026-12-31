@@ -9,6 +9,10 @@
 #include "gauge_core.h"
 #include <dlfcn.h>
 #include <stdint.h>
+#include <fcntl.h>
+#include <time.h>
+#include <unistd.h>
+#include <stdio.h>
 
 namespace cdsgear {
 typedef bmw::Delegate<bool, const bmw::BasicString<unsigned short>&> GearDelegate;
@@ -16,6 +20,27 @@ typedef void (*CdsFn)(bmw::PluginApp*, bmw::BasicString<char>&, unsigned, const 
 
 static volatile unsigned g_gear = 0;      // 마지막 값(0 = 아직 없음)
 static bool g_started = false;
+static char g_raw[64];                    // iDrive 가 driving.gear 로 준 글 그대로(기록용, 12/31: 기어를 안 주는 차)
+static volatile unsigned g_raw_n = 0;     // 받은 횟수
+
+// 12/31 23:33 (사용자: "MOST 로 물어보고 안 받으면 iDrive 가 받아오는 걸로"): mini-most-vehicle-qnx --gear 가 05/00 0x228 을 물어
+// /dev/shmem/miniapps-most-gear 에 "mg228 <순번> <값>" 을 쓴다. 순번이 3초 안에 바뀌었으면 그 값, 아니면 iDrive(CDS) 값.
+static unsigned gear() {
+    static unsigned most = 0, seq = 0; static uint64_t seen = 0, looked = 0;
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    const uint64_t now = static_cast<uint64_t>(ts.tv_sec) * 1000u + static_cast<uint64_t>(ts.tv_nsec) / 1000000u;
+    if (now - looked >= 200u) {
+        looked = now;
+        const int fd = open("/dev/shmem/miniapps-most-gear", O_RDONLY);
+        if (fd >= 0) {
+            char b[48]; const int n = static_cast<int>(read(fd, b, sizeof b - 1)); close(fd);
+            unsigned s2 = 0, v = 0;
+            if (n > 0) { b[n] = 0; if (sscanf(b, "mg228 %u %u", &s2, &v) == 2 && v <= 255u && s2 != seq) { seq = s2; most = v; seen = now ? now : 1; } }
+        }
+    }
+    if (seen && now - seen <= 3000u && most >= 1u && most <= 14u) return most;
+    return g_gear;
+}
 
 // {"gear":5} 같은 글에서 마지막 ':' 뒤 숫자. 없으면 -1
 static int lastNumber(const unsigned short* p) {
@@ -31,6 +56,7 @@ static int lastNumber(const unsigned short* p) {
 }
 static bool onGear(void*, const bmw::BasicString<unsigned short>& v) {
     const unsigned short* text = *reinterpret_cast<const unsigned short* const*>(&v);   // BasicString 첫 칸 = 글 버퍼
+    if (text) { int i = 0; for (; i < 63 && text[i]; ++i) g_raw[i] = text[i] >= 32 && text[i] < 127 ? static_cast<char>(text[i]) : '?'; g_raw[i] = 0; ++g_raw_n; }
     const int x = lastNumber(text);
     if (x >= 0 && x <= 255) g_gear = static_cast<unsigned>(x);
     return true;

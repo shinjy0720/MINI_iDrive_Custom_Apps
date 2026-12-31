@@ -201,6 +201,12 @@ def add_fullscreen(root):
     for st in states.iter("hmiState"):
         if st.get("id") == "520" and st.get("parentId") is None:
             st.set("parentId", str(root_deck))
+    # 12/31 23:28 (실차, iDrive 2103): 덱에서 뒤로가기를 누르면 시작 화면이 아니라 실시간 화면으로 갔다 — 덱·타이어·정비·테마가
+    # 실시간 화면(원본 앱의 뿌리)의 하위 상태라 이 iDrive 의 뒤로가기는 부모로 올라간다. 풀스크린 판의 뿌리는 시작 화면:
+    # 실시간 화면과 그 형제들을 모두 시작 화면 아래로.
+    for st in states.iter("hmiState"):
+        if int(st.get("id")) in set(targets) and st.get("parentId") in (None, root_deck):
+            st.set("parentId", str(HOME))
     pictured = set(targets) | {HOME}
     other = sorted(int(st.get("id")) for st in states.iter("hmiState") if int(st.get("id")) not in pictured)
     add_fullscreen.buttons += "".join("90 %s\n" % " ".join(str(i) for i in other[k:k + 16]) for k in range(0, len(other), 16))

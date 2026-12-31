@@ -85,7 +85,7 @@ void fsShow(bool visible) {
     struct fs_show s; memset(&s, 0, sizeof s);
     s.magic = FS_MAGIC; s.type = FS_SHOW; s.tab = static_cast<uint8_t>(g_fs.tab); s.visible = visible ? 1 : 0; s.seq = ++g_fs.seq;
     s.sel = static_cast<uint8_t>(g_fs.tab == FS_TAB_HOME ? g_fs.home_sel : g_fs.focus);
-    s.gear = static_cast<uint8_t>(cdsgear::g_gear < 256u ? cdsgear::g_gear : 0u);   // iDrive's own gear value, for the realtime screen
+    s.gear = static_cast<uint8_t>(cdsgear::gear() < 256u ? cdsgear::gear() : 0u);   // iDrive's own gear value, for the realtime screen
     fsRaw(&s, sizeof s);
 }
 bool fsAlive(pid_t& child) {
@@ -138,6 +138,17 @@ void fsPostTick() {
 }
 // the readers behind the tyre and service screens: one copy each, started when its screen opens
 pid_t g_fs_tyres = -1, g_fs_service = -1, g_fs_km = -1;
+pid_t g_fs_gear = -1;
+void fsGear(bool on) {                                       // the gear from MOST 05/00 0x228 (read only), while one of our screens shows
+    if (on) { if (!fsAlive(g_fs_gear)) { const char* const args[] = {kFsVehicle, "--gear", 0}; g_fs_gear = launch(args, -1); } }
+    else if (fsAlive(g_fs_gear)) kill(g_fs_gear, SIGTERM);
+}
+void fsGearLog() {                                           // what iDrive itself says for driving.gear, each new text (bounded)
+    static unsigned seen = 0, said = 0; static char last[64];
+    if (cdsgear::g_raw_n == seen) return;
+    seen = cdsgear::g_raw_n;
+    if (said < 40 && strcmp(last, cdsgear::g_raw)) { ++said; snprintf(last, sizeof last, "%s", cdsgear::g_raw); fsLog("car data driving.gear: %s", last); }
+}
 void fsTyres(bool on) {
     if (on) { if (!fsAlive(g_fs_tyres)) { const char* const args[] = {kFsVehicle, 0}; g_fs_tyres = launch(args, -1); } }
     else if (fsAlive(g_fs_tyres)) kill(g_fs_tyres, SIGTERM);
@@ -347,7 +358,7 @@ void fsRestartPress() {
     if (g_theme.child > 0 && !fsEnded(g_theme.child, &code)) { fsLog("restart: the theme tool still works, press not taken"); return; }
     if (g_restart.child > 0 && !fsEnded(g_restart.child, &code)) return;                 // already asked
     const bool have = g_cd[1].have; if (have) speed = g_cd[1].value;
-    const unsigned gear = cdsgear::g_gear;                                              // 1 N, 2 R, 3 P, 4.. a gear
+    const unsigned gear = cdsgear::gear();                                              // 1 N, 2 R, 3 P, 4.. a gear
     // 12/31 21:36 (car: refused while standing in P): the speed is only told when it changes, so a car that has stood since
     // iDrive started may never have sent it. In P the car stands: P alone is enough (a known speed must still be 0);
     // neutral still needs the speed to be known and 0.
@@ -434,7 +445,7 @@ void fsThemeBootTick() {
     g_theme.aux = launch(args, -1);
 }
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
-bool fsMayShow() { return cdsgear::g_gear != 2u; }
+bool fsMayShow() { return cdsgear::gear() != 2u && cdsgear::g_gear != 2u; }   // reverse by either source hides the picture
 void fsTick() {
     g_fs.ticking = false;
     fsButtonsTick();
@@ -446,8 +457,10 @@ void fsTick() {
           for (int k = 0; k < 6; ++k) if (g_cd[k].have) { s.have |= 1 << k; s.v[k] = static_cast<int16_t>(g_cd[k].value < -32000 ? -32000 : g_cd[k].value > 32000 ? 32000 : g_cd[k].value); }
           fsRaw(&s, sizeof s);
       } }
-    if (g_fs.visible) { fsProgram(); fsShow(fsMayShow()); fsPostTick(); return; }
+    fsGearLog();
+    if (g_fs.visible) { fsProgram(); fsGear(true); fsShow(fsMayShow()); fsPostTick(); return; }
     if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
+    fsGear(false);
     fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
 }
 }  // namespace
@@ -657,7 +670,7 @@ public:
 #ifdef MINIAPPS_FS
         g_fs.visible = false; g_fs.hidden_at = 0; fsShow(false); g_fs.host = 0;
         if (fsAlive(g_fs.child)) kill(g_fs.child, SIGTERM);
-        fsTyres(false);
+        fsTyres(false); fsGear(false);
         if (fsAlive(g_fs_service)) kill(g_fs_service, SIGTERM);
         if (fsAlive(g_fs_km)) kill(g_fs_km, SIGTERM);
         // the theme tool is never stopped half-way: it ends by itself
