@@ -12,7 +12,7 @@ import sys, os, re, colorsys, json
 
 THEMES = {   # lh/ls: lounge hue and saturation factor; acc: lounge accent; sh/ss: sport hue and saturation factor
     "gp":       dict(name="GP",          lh=215, ls=0.22, ll=1.00, acc=(232, 18, 40),   sh=356, ss=1.00),
-    "tailored": dict(name="테일러드",     lh=214, ls=1.00, ll=1.00, acc=(244, 196, 48),  sh=335, ss=0.95),
+    "tailored": dict(name="테일러드",     lh=222, ls=0.50, ll=1.00, acc=(236, 128, 84),  sh=14,  ss=0.78),
     "spring":   dict(name="핑크",        lh=338, ls=0.85, ll=1.00, acc=(200, 240, 140), sh=318, ss=0.90),
     "summer":   dict(name="아쿠아",      lh=172, ls=1.00, ll=1.00, acc=(255, 154, 60),  sh=202, ss=1.00),
     "autumn":   dict(name="오렌지",      lh=30,  ls=0.95, ll=1.00, acc=(255, 233, 168), sh=14,  ss=1.00),
@@ -43,17 +43,37 @@ THEMES["gp"]["txt"] = [(_ACC, (RED2, SILVER))]
 THEMES["gp"]["txtmap"] = ({(0x83, 0xB8, 0xC2): INK2, (0x94, 0xAD, 0xB2): INK2, (0xAD, 0xE5, 0xF5): (232, 236, 242)},
                           {(0x72, 0x85, 0x93): INK2, (0x77, 0x85, 0x8A): INK2, (0xBE, 0xD9, 0xEC): (232, 236, 242)})
 # the other themes, fitted to their own backgrounds (12/31 14:02): what the first sheets showed as hard to read
-THEMES["tailored"]["txt"] = [(_ACC, ((255, 255, 255), None)), (r"^Status_", ((24, 28, 48), None))]   # yellow title / grey clock on the yellow corner
+THEMES["tailored"]["txt"] = [(_ACC, ((236, 128, 84), (226, 190, 140)))]
+THEMES["tailored"]["cid"] = {"GLOBAL_MAIN_CURSOR": (226, 190, 140), "GLOBAL_PANEL_PREVIEW": (226, 190, 140), "GLOBAL_CONTROLLER_BLUE": (70, 170, 160),
+    "GLOBAL_CURSOR_SECOND": (214, 104, 70), "GLOBAL_PANEL_POPUPBORDER": (196, 160, 112), "GOKART_PANEL_POPUPBORDER": (150, 70, 52), "GOKART_CONTROLLER_OUTLINE": (196, 160, 112)}
+THEMES["tailored"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (168, 178, 200), (0x94, 0xAD, 0xB2): (168, 178, 200)}, {})
+THEMES["tailored"]["cid"] = {"GLOBAL_MAIN_CURSOR": (226, 190, 140), "GLOBAL_PANEL_PREVIEW": (226, 190, 140), "GLOBAL_CONTROLLER_BLUE": (70, 170, 160),
+    "GLOBAL_CURSOR_SECOND": (214, 104, 70), "GLOBAL_PANEL_POPUPBORDER": (196, 160, 112), "GOKART_PANEL_POPUPBORDER": (150, 70, 52), "GOKART_CONTROLLER_OUTLINE": (196, 160, 112)}
+THEMES["tailored"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (168, 178, 200), (0x94, 0xAD, 0xB2): (168, 178, 200)}, {})
 THEMES["spring"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (240, 210, 222), (0x94, 0xAD, 0xB2): (240, 210, 222)}, {})   # faint text sank into the pink
 THEMES["winter"]["acc"] = (255, 224, 140)                                                                # the title was as pale as plain text
 # the menu bar at the left (owner 12/31 14:04): PANEL_FUNCTIONBAR_DARK / _LIGHT, the dark tone of each theme's own background.
 # GP: graphite in normal, deep red in sport (the one large red surface of the theme).
-_BAR = {"gp": ((26, 28, 32), (128, 12, 22)), "tailored": ((18, 44, 110), (70, 12, 44)), "spring": ((86, 34, 58), (58, 14, 52)),
+_BAR = {"gp": ((26, 28, 32), (128, 12, 22)), "tailored": ((24, 30, 54), (14, 16, 28)), "spring": ((86, 34, 58), (58, 14, 52)),
         "summer": ((10, 62, 70), (8, 34, 64)), "autumn": ((74, 40, 18), (64, 22, 10)), "winter": ((40, 58, 86), (18, 30, 56))}
 for _k, (_l, _s) in _BAR.items():
     _lt = lambda c: tuple(min(255, v + 10) for v in c)
     THEMES[_k].setdefault("cid", {}).update({"GLOBAL_PANEL_FUNCTIONBAR_DARK": _l, "GLOBAL_PANEL_FUNCTIONBAR_LIGHT": _lt(_l),
                                              "GOKART_PANEL_FUNCTIONBAR_DARK": _s, "GOKART_PANEL_FUNCTIONBAR_LIGHT": _lt(_s)})
+# each theme's own choices (12/31 14:19, as for tailored): the cursor, the title in a colour that stands against it, the
+# controller, the popup's border - taken from the theme's own background instead of only turning the factory hues.
+def _own(k, cid, title):
+    THEMES[k].setdefault("cid", {}).update(cid); THEMES[k]["txt"] = [(_ACC, title)] + [x for x in THEMES[k].get("txt", []) if x[0] != _ACC]
+_own("spring", {"GLOBAL_MAIN_CURSOR": (255, 214, 226), "GLOBAL_PANEL_PREVIEW": (255, 214, 226), "GLOBAL_CONTROLLER_BLUE": (240, 128, 168),
+                "GLOBAL_PANEL_POPUPBORDER": (232, 170, 176), "GOKART_PANEL_POPUPBORDER": (150, 50, 110), "GOKART_CONTROLLER_OUTLINE": (232, 170, 190)},
+     ((200, 240, 140), (255, 196, 218)))
+_own("summer", {"GLOBAL_PANEL_POPUPBORDER": (236, 206, 150), "GLOBAL_CURSOR_SECOND": (255, 154, 60), "GOKART_PANEL_POPUPBORDER": (20, 110, 170),
+                "GOKART_CONTROLLER_OUTLINE": (236, 206, 150)}, ((255, 154, 60), (255, 176, 96)))
+_own("autumn", {"GLOBAL_CONTROLLER_BLUE": (226, 92, 52), "GLOBAL_PANEL_POPUPBORDER": (224, 170, 90), "GOKART_PANEL_POPUPBORDER": (160, 60, 24),
+                "GOKART_CONTROLLER_OUTLINE": (224, 170, 90)}, ((255, 233, 168), (255, 226, 170)))
+_own("winter", {"GLOBAL_MAIN_CURSOR": (214, 236, 252), "GLOBAL_PANEL_PREVIEW": (214, 236, 252), "GLOBAL_CONTROLLER_BLUE": (150, 194, 236),
+                "GLOBAL_PANEL_POPUPBORDER": (170, 200, 230), "GOKART_PANEL_POPUPBORDER": (60, 96, 160), "GOKART_CONTROLLER_OUTLINE": (190, 214, 240)},
+     ((255, 224, 140), (255, 224, 140)))
 KEEP_CID =re.compile(r"PURE_|WARNING_|VEHICLE_|ECO_|CLIMATE|PDC_|PMA_|BOARDCOMPUTER_|QUIBLA")
 KEEP_TEXT = re.compile(r"^(Alternative|Bypass|Current_|Green_|Highway_|Normal_|Short_|Recom_|Warn|Accept|Decline|PHEV|Status_|Functionbar)")
 

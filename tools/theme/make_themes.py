@@ -13,12 +13,13 @@
    tool refuses a picture whose header differs from the one on the car.
    Six themes (owner 12/30): GP, tailored (four-colour fan), spring, summer, autumn, winter.
    12/31: each theme's first file also carries its two colour tables (tools/theme/colours/<theme>/, see make_colours.py there),
-   and GP has its own background and the main screen's middle frame as a cut square (theme_gp.py)."""
+   and GP has its own background and the main screen's middle frame as a cut square (theme_gp.py); tailored is navy cloth with a
+   striped lining (theme_tailored.py) instead of the four-colour fan."""
 import sys, os, math, zipfile, struct, shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import theme_bg as B, theme_fan as F, theme_gp as G
+import theme_bg as B, theme_fan as F, theme_gp as G, theme_tailored as TL
 
 W, H, xx, yy = B.W, B.H, B.xx, B.yy
 BG = "mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/"
@@ -92,7 +93,7 @@ TABLES = ["mini/id6l/widget/CID_colorregistry.pbc", "mini/id6l/widget/colorregis
 
 THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow colours
     ("gp", "GP", lambda: G.background(False), lambda: G.background(True), [(226, 24, 40)]),
-    ("tailored", "테일러드", lambda: F.fan([LIME, YEL, PINK, BLUE], ORIGIN, ANG), fan_sport, [BLUE, PINK, YEL, LIME]),
+    ("tailored", "테일러드", lambda: TL.background(False), lambda: TL.background(True), [(52, 142, 136), (196, 96, 66), (206, 162, 104)]),
     ("spring", "핑크", B.spring, lambda: night(B.spring(), 0.26, (22, 16, 20), (240, 150, 180)), [(236, 130, 168)]),
     ("summer", "아쿠아", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
     ("autumn", "오렌지", B.autumn, lambda: night(B.autumn(), 0.30, (24, 16, 10), (236, 140, 44)), [(236, 140, 44)]),
