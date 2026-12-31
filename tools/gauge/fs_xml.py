@@ -32,6 +32,7 @@ THEME_CARDS = 8
 # 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
 # iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
 BTN = 64400
+HOME_PRESS, HOME_COMBO, HOME_GO2 = 64300, 64310, 64320   # 화면마다(+0..6): 홈 버튼 누름 알림 / 묶음 동작 / 시작 화면으로
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
 TAB_RECT = lambda i: (14, 12 + i * 56, 112, 48)      # 탭이 일곱이라 간격을 64 → 56 으로(12/31)
 HOME_RECT = (14, 12, 112, 48)      # 12/31: 왼쪽 탭을 없애고 홈 버튼 하나만, 맨 위에
@@ -123,7 +124,14 @@ def add_fullscreen(root):
         # 12/31 (사용자: "좌측 탭을 다 없애고 … 홈 버튼만"): 화면마다 커서 버튼은 홈 하나 + 그 화면의 안쪽 버튼.
         # 실차에서 실시간 화면만 다이얼이 탭으로 안 갔다(원인 미확정). 버튼이 하나면 커서가 갈 곳을 잃을 일이 없다.
         # 눈에 보이는 순서: 홈 → 안쪽 버튼. 화면끼리는 첫 화면을 거쳐 오간다.
-        made = [_button(comps, BTN + d * 10 + NT, HOME_RECT, off_model, action=GO + NT, select=TAB_FOCUS + NT)]
+        # 12/31 23:55 (실차 0.9.35: 실시간 화면에서만 홈 버튼이 반응 없음, 다른 덱은 됨 — 원인 모름): 홈 버튼의 동작을
+        # '플러그인에 알림 + 시작 화면으로'의 묶음 동작으로(원본 앱의 설정 버튼이 쓰는, 실차에서 되는 짜임). 누름이 플러그인에
+        # 오는지 기록으로 알 수 있다. 번호 64300+화면(알림) / 64310+화면(묶음) / 64320+화면(이동).
+        combo = ET.SubElement(actions, "combinedAction", id=str(HOME_COMBO + d))
+        ca = ET.SubElement(combo, "actions")
+        ET.SubElement(ca, "raAction", id=str(HOME_PRESS + d))
+        ET.SubElement(ca, "hmiAction", id=str(HOME_GO2 + d), target=str(HOME))
+        made = [_button(comps, BTN + d * 10 + NT, HOME_RECT, off_model, action=HOME_COMBO + d, select=TAB_FOCUS + NT)]
         # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
         if d < len(INNER_RECTS):
             inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]

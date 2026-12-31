@@ -599,6 +599,7 @@ class MiniApps : public bmw::PluginApp {
         if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
         if (K != 20) fsRestartDisarm();                       // the cursor left the restart button: the first press is forgotten
         cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
+    template <int K> bool homePress(const bmw::Parcel&) { fsLog("home button pressed (screen %d, shown tab %d)", K, static_cast<int>(g_fs.tab)); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;
@@ -618,6 +619,9 @@ class MiniApps : public bmw::PluginApp {
         CP(80); CP(81); CP(82); CP(83); CP(90); CP(91); CP(92); CP(93); CP(94); CP(95); CP(96); CP(97); CP(98);   // stripes, light under the car, units
 #undef CP10
 #undef CP
+#define HP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homePress<k> >; addHandler(64300u + k, a)
+        HP(0); HP(1); HP(2); HP(3); HP(4); HP(5); HP(6);
+#undef HP
 #define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)
         HF(0); HF(1); HF(2); HF(3); HF(4); HF(5); HF(6);
 #undef HF
