@@ -256,8 +256,11 @@ static void scene_service(void) {
   const struct fs_svcitem *nx = v->state == 2 ? svc_next() : 0;
   if (nx) {
     fs_text(1, 30, 168, 96, svc_name(nx->id), nx->soon ? AMB : INK, 0, 0);
-    if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); const int big = strlen(t) > 6 ? 64 : 84;   /* seven characters at 84 ran into the list */
-      const int e = fs_text(0, big, 168, 150, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
+    if (nx->km >= 0) { if (nx->km >= 1000) snprintf(t, sizeof t, "%d,%03d", nx->km / 1000, nx->km % 1000); else snprintf(t, sizeof t, "%d", (int)nx->km); int big = 84;   /* car 12/31 22:36: "15,830" at 84 ran past the cell (its km stood on the list) - the largest size at which the number and its km stay inside */
+      /* owner: sized for a five-digit number - the same size for every number up to "88,888", smaller only for a longer one */
+      while (big > 40 && 168 + fs_text_w(0, big, "88,888") + 10 + fs_text_w(1, 22, "km") > 434) big -= 2;
+      while (big > 40 && 168 + fs_text_w(0, big, t) + 10 + fs_text_w(1, 22, "km") > 434) big -= 2;
+      const int e = fs_text(0, big, 168, 150 + (84 - big) * 3 / 4, t, INK, 0, 0); fs_text(1, 22, e + 10, 222, "km", SUB, 0, 2); }
     if (nx->year) { snprintf(t, sizeof t, nx->km >= 0 ? "또는 %d년 %d월" : "%d년 %d월", (int)nx->year, (int)nx->month); fs_text(1, nx->km >= 0 ? 17 : 30, 168, nx->km >= 0 ? 250 : 160, t, nx->km >= 0 ? SUB : INK, 0, 0); }
   } else fs_text(1, 20, 168, 110, v->state == 1 ? "읽는 중…" : v->state == 3 ? "차가 답하지 않음" : "아직 읽지 않음", v->state == 3 ? RED : DIM, 0, 0);
   if (A.odo_km > 0) { km_text(t, sizeof t, A.odo_km); fs_text(0, 22, 432, 330, t, INK, 2, 2); }
