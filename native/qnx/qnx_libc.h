@@ -45,11 +45,12 @@ size_t fwrite(const void *, size_t, size_t, FILE *); char *fgets(char *, int, FI
 int ferror(FILE *); int fflush(FILE *); int fscanf(FILE *, const char *, ...); int sscanf(const char *, const char *, ...);
 int snprintf(char *, size_t, const char *, ...); int vsnprintf(char *, size_t, const char *, va_list); int rename(const char *, const char *);
 int fprintf(FILE *, const char *, ...); int fputs(const char *, FILE *);
+FILE *popen(const char *, const char *); int pclose(FILE *); int fseek(FILE *, long, int); long ftell(FILE *);   /* 12/30: mini-apps-screen */
 /* stdlib */
 double strtod(const char *, char **); long strtol(const char *, char **, int); unsigned long strtoul(const char *, char **, int);
 unsigned long long strtoull(const char *, char **, int); long long strtoll(const char *, char **, int); int atoi(const char *);
 void *malloc(size_t); void free(void *); void *calloc(size_t, size_t); void *realloc(void *, size_t); int mkstemp(char *);
-char *getenv(const char *); void abort(void); void exit(int);
+char *getenv(const char *); void abort(void); void exit(int); int system(const char *);
 static inline int abs(int x) { return x < 0 ? -x : x; }
 /* string */
 void *memcpy(void *, const void *, size_t); void *memmove(void *, const void *, size_t); void *memset(void *, int, size_t);
@@ -91,6 +92,7 @@ typedef int sig_atomic_t;
 #define SIGUSR1 16
 #define SIGUSR2 17
 #define SIGCHLD 18
+void (*signal(int, void (*)(int)))(int); pid_t getppid(void); unsigned alarm(unsigned);   /* 12/24: mini-most-collector */
 int sigemptyset(sigset_t *); int sigfillset(sigset_t *); int sigaddset(sigset_t *, int); int kill(pid_t, int);
 #define WNOHANG 0x40
 pid_t waitpid(pid_t, int *, int);

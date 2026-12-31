@@ -40,5 +40,6 @@ enum most_rc most_request(uint8_t ecu, const uint8_t *uds, size_t uds_len,
    Safe twice and with nothing open. 0 when no DSI thread is left; -1 when it never stopped, and then
    later opens are refused. */
 int most_close(void);
+int most_refusal_code(void);   /* the tunnel's last refusal code (after 7F 31), 0x100 = none given, -1 = never refused */
 
 #endif

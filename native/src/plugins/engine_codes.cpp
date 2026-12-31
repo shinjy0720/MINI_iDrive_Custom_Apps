@@ -1,4 +1,7 @@
 #include "plugin_factory.h"
+#include "deck_base.h"
+#include "fs_link.h"
+#include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "diagnostic_gateway.h"
 #include "dme_descriptions.h"
@@ -11,7 +14,7 @@
 namespace {
 const unsigned kCodesPollKey = 0x4543504cu;
 const unsigned kCodePageSize = 4;
-const char kEngineWorker[] = "/var/opt/hmi/data/ID5/Plugins/EngineCodes/engine-codes-qnx";
+const char kEngineWorker[] = DECK_DIR("EngineCodes") "engine-codes-qnx";
 
 // 작업 프로그램이 쓰는 영어 줄 → 한글(모르는 줄은 그대로)
 void ko_line(const char* in, int length, char* out, size_t size) {
@@ -59,7 +62,7 @@ void format_code_line(char* text, size_t size, const char* line, int length, cha
 typedef char codes_message_size[(sizeof(bmw::Message)==80 && __alignof__(bmw::Message)==8) ? 1 : -1];
 #endif
 
-class EngineCodes : public bmw::PluginApp {
+class EngineCodes : public DECK_BASE {
     const char* worker_;
     pid_t codes_pid_;
     int codes_fd_;
@@ -69,6 +72,12 @@ class EngineCodes : public bmw::PluginApp {
     unsigned poll_generation_;
 
     void startCodes(bool clear);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    bool pageVisible(const bmw::Parcel&) { return true; }   // the host decides (fsShown)
+    bool fs_shown_;
+    virtual void fsShown(bool show) { if (show==fs_shown_) return; fs_shown_=show; fsl_visible(FS_TAB_CODES,show); if (show) sendFs(0,0); }
+    void sendFs(unsigned lines,const char* line);
+#endif
     void pollCodes();
     void renderCodes();
     void reapWorker() {
@@ -94,9 +103,13 @@ public:
                 unsigned major, unsigned minor, bmw::RHMIInterfaceVersion version,
                 const bmw::Bundle& config, const bmw::Bundle& resources,
                 const char* worker=kEngineWorker)
-        : PluginApp(dispatcher,name,major,minor,version,config,resources),
+        : DECK_BASE(dispatcher,name,major,minor,version,config,resources),
           worker_(worker), codes_pid_(-1), codes_fd_(-1), code_size_(0),
-          code_page_(0), poll_generation_(0) {}
+          code_page_(0), poll_generation_(0) {
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        fs_shown_=false;
+#endif
+    }
 
     virtual ~EngineCodes() { stopWorker(); }
     virtual bool onInit() {
@@ -110,6 +123,10 @@ public:
         addHandler(27u,action);
         action.m_exec=&Action::execImpl<EngineCodes,&EngineCodes::nextCodes>;
         addHandler(29u,action);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        action.m_exec=&Action::execImpl<EngineCodes,&EngineCodes::pageVisible>;   // only the test build listens to this page's visibility
+        addHandler(101u,11u,action);
+#endif
         code_size_=0;
         code_page_=0;
         clearRows();
@@ -121,7 +138,7 @@ public:
     }
     virtual bool onFinalize() { stopWorker(); return true; }
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
-        if (key!=kCodesPollKey) return PluginApp::invokeDataUpdate(key,data);
+        if (key!=kCodesPollKey) return DECK_BASE::invokeDataUpdate(key,data);
         unsigned generation;
         if (!data.readUInt32(generation)) return false;
         if (generation!=poll_generation_) return true;
@@ -156,7 +173,7 @@ void EngineCodes::startCodes(bool clear) {
         ko::text(this,80u,ko::pick("Could not start diagnostics","진단을 시작하지 못했습니다"));
         return;
     }
-    const DiagnosticGateway gateway("/var/opt/hmi/data/ID5/Plugins/" "EngineCodes" "/gateway-ip.txt");
+    const DiagnosticGateway gateway(DECK_DIR("EngineCodes") "gateway-ip.txt");
     const char *args[]={worker_,"--host",gateway.host(),"--transport",gateway.transport(),clear ? "--clear" : "--codes",0};  // MINI: MOST
     if (fcntl(channel[0],F_SETFL,O_NONBLOCK)>=0 &&
         fcntl(channel[0],F_SETFD,FD_CLOEXEC)>=0 && fcntl(channel[1],F_SETFD,FD_CLOEXEC)>=0)
@@ -173,6 +190,7 @@ void EngineCodes::startCodes(bool clear) {
     code_result_[0]=0;
     clearRows();
     ko::text(this,80u,clear ? ko::pick("Clearing engine codes...","지우는 중…") : ko::pick("Reading codes...","코드 읽는 중…"));
+    updateModel(98u,bmw::ImageID(61411u));   // GP2(12/26): 고장 개수 그림 — 읽는 동안 '-'
     postPoll();
 }
 
@@ -193,12 +211,32 @@ void EngineCodes::pollCodes() {
     reapWorker();
 }
 
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+// the page's rows for the full-screen picture: "CCCCCC  status SS" lines from the worker, four to a page
+void EngineCodes::sendFs(unsigned lines,const char* line) {
+    struct fs_codes f; memset(&f,0,sizeof f); f.type=FS_CODES; f.count=static_cast<uint8_t>(lines>255 ? 255 : lines);
+    snprintf(f.status,sizeof f.status,"%s",line ? "" : "'엔진 코드 읽기'를 누르세요");
+    for (unsigned i=0;line && i<4 && *line;++i) {
+        const char *end=strchr(line,'\n'); unsigned code,status;
+        if (sscanf(line,"%6x  status %2x",&code,&status)==2) {
+            struct fs_coderow& r=f.row[f.nrows++];
+            snprintf(r.code,sizeof r.code,"%06X",code); r.st=(status & 1u) ? 1 : (status & 4u) ? 2 : 3;
+            snprintf(r.desc,sizeof r.desc,"%s",dme_code_description_ko(code));
+        }
+        line=end ? end+1 : "";
+    }
+    fsl_send(&f,sizeof f);
+}
+#endif
+
 void EngineCodes::renderCodes() {
     if (!code_size_) return;
     const char *first=strchr(code_result_,'\n');
     unsigned lines=0;
     for (const char *line=first;line && line[1];line=strchr(line+1,'\n')) ++lines;
     unsigned pages=lines ? (lines+kCodePageSize-1)/kCodePageSize : 1;
+    // GP2(12/26): 왼쪽 팔각 칸의 고장 개수(그림 61400+개수, 10 = '9+'). 줄 = 코드 하나
+    updateModel(98u,bmw::ImageID(61400u+(lines>9 ? 10u : lines)));
     code_page_%=pages;
     char text[160];
     int header=first ? static_cast<int>(first-code_result_) : static_cast<int>(code_size_);
@@ -213,6 +251,9 @@ void EngineCodes::renderCodes() {
         const char *end=strchr(line,'\n');
         line=end ? end+1 : "";
     }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    sendFs(lines,line);
+#endif
     for (unsigned i=0;i<kCodePageSize;++i) {
         const char *end=strchr(line,'\n');
         int length=end ? static_cast<int>(end-line) : static_cast<int>(strlen(line));
@@ -225,6 +266,12 @@ void EngineCodes::renderCodes() {
 }
 
 extern "C" {
+#ifndef MINIAPPS
 PluginAppInfo pluginAppInfo = {1, "EngineCodes", "owner-development", 1,
                               create_app<EngineCodes>, destroy_app};
+#else
+// MINI APPS: 호스트가 이 덱을 만들어 품는다 (개별 pluginAppInfo 는 병합 빌드에서 제외).
+miniapps::SubApp* make_EngineCodes(bmw::IDispatcher& d, bmw::BasicString<char> n, bmw::RHMIInterfaceVersion v,
+                             const bmw::Bundle& c, const bmw::Bundle& r) { return new EngineCodes(d, n, 1u, 0u, v, c, r); }
+#endif
 }

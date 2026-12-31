@@ -51,7 +51,6 @@ class Package:
         st = next(s for s in a.iter("hmiState") if s.get("id") == state)
         d.text((57, 8), st.get("text"), font=font(28), fill=(230, 230, 232))
         d.text((1100, 8), "18:49", font=font(28), fill=(230, 230, 232))
-        d.rectangle((0, 46, 1260, 47), fill=(90, 209, 209))
         for c in st.find("components"):
             pr = {p.get("id"): int(p.get("value")) for p in c.iter("property") if p.get("id") in ("20", "21", "9", "10")}
             if "20" not in pr:

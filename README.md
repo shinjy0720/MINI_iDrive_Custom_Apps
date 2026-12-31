@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- **지금 릴리스: gauge-v0.9.25-beta.fullscreen** (2026-12-31, '순정' 카드에 그 차의 순정 바탕 그림 · 테마 화면에 'iDrive 다시 시작' 버튼 · GP 틀의 제목 아래 선을 뺌 · GP 카드 테두리가 또렷하게 · 틀 뒤 회색 원을 투명하게 해 보는 시험(GP·테일러드) · 설치가 20분 걸리던 차에서도 빨라지게 테마 도구가 파일 체크섬을 계산 · 테마가 iDrive 의 커서 · 패널 · 글자 · 왼쪽 메뉴 바 색도 바꿈, 테마마다 메인 화면 가운데 틀이 제 모양 — GP 카드 · 테일러드 스티치 네모 · 핑크 벚꽃 · 아쿠아 물결 · 오렌지 잔가지 고리 · 아이스 블루 눈송이, GP 는 새 바탕) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)
@@ -15,18 +15,19 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 
 | 화면 | |
 |---|---|
-| 시작 화면 — 여섯 칸 중 골라서 열기 | ![](docs/fullscreen/screen-home.png) |
+| 시작 화면 — 여섯 칸 + 오른쪽 테마 칸 | ![](docs/fullscreen/screen-home.png) |
 | 실시간 게이지 | ![](docs/fullscreen/screen-boost.png) |
 | 변속 (D / S / M + 단수) | ![](docs/fullscreen/screen-shift.png) |
 | 런치 / 가속 타이머 | ![](docs/fullscreen/screen-launch.png) |
 | 엔진 고장 코드 | ![](docs/fullscreen/screen-codes.png) |
 | 타이어 — 바퀴별 공기압 · 온도 | ![](docs/fullscreen/screen-tyres.png) |
 | 정비 주기 (보기만) | ![](docs/fullscreen/screen-service.png) |
+| 테마 — 차의 iDrive 화면 그림 바꾸기 (0.9.17~) | ![](docs/fullscreen/screen-theme.png) |
 
 사진은 차에 들어가는 그리기 코드(`native/src/fullscreen/`)를 PC 에서 돌려 만든 것이고 값은 예시입니다.
 
 **쓰는 법**
-- 앱을 열면 시작 화면. 들어가면 왼쪽에 탭 여섯 개와 "◀ 홈". 컨트롤러가 있는 자리는 흰 테두리(시작 화면은 빨간 칸)로 보입니다.
+- 앱을 열면 시작 화면. 들어가면 왼쪽 맨 위에 "◀ 홈" 버튼 하나(0.9.19 부터 탭 없음 — 화면끼리는 시작 화면을 거쳐 오감), 그 아래에 차의 실시간 값(기어 · 속도 · RPM · 냉각수 · 오일, 실시간 · 변속 화면은 토크 · 가속 페달). 컨트롤러가 있는 자리는 흰 테두리(시작 화면은 빨간 칸)로 보입니다.
 - **OPTION 버튼**: 화면마다 iDrive 기본 옵션 목록이 뜹니다(그 동안 전체 화면 그림은 비킴).
   - 실시간: 게이지 구성(9칸) · 설정(단위, 경고 기준, 엔진 종류 등) — 0.8 판과 같음
   - 변속: 속도 단위 / 런치: 0–100 · 100–200 / 고장 코드: 다음 쪽 · 코드 지우기
@@ -47,8 +48,16 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 - 타이어 값의 번호 · 자리(MOST 05/00 C02 공기압 · C09 온도 · C01 상태), 정비 주기 형식(22 10 01, 항목 12바이트)
 - 바퀴마다 센서가 있는 차에서만 타이어 값이 나옵니다.
 
-**기록** (헤드유닛 RAM — 시동을 끄면 지워짐. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
-- `/dev/shmem/mini-apps-screen.log` 창 · `/dev/shmem/mini-most-vehicle.log` 타이어 · 주행 거리 · `/dev/shmem/mini-car-info.log` 정비 주기 · D/S/M
+**기록** (gauge-v0.9.5 부터 헤드유닛을 껐다 켜도 남음. 설치 앱 iDrive 게이지 탭의 **'풀스크린 기록 받기'** 로 한 파일로 받음)
+- `/var/opt/hmi/data/ID5/MINIApps.host.log` 앱이 본 화면 선택 신호 · 그림 프로그램 시작
+- `MINIApps.screen.log` 창 · `MINIApps.vehicle.log` 타이어 · 주행 거리 · `MINIApps.carinfo.log` 정비 주기 · D/S/M (같은 폴더)
+
+**첫 실차(12/30, 0.9.4) 뒤 바꾼 것 — 0.9.5**
+- 첫 차에서는 그림이 뜨지 않고 화면이 깜빡이다 헤드유닛이 다시 켜졌습니다. 0.9.4 까지는 창을 띄우는 순서를 우리 식으로 했고,
+  화면이 '보임'(이벤트 11)일 때도 그림을 띄웠습니다 — iDrive 는 목록 옆 **미리보기**로만 보여 줄 때도 '보임'을 보냅니다.
+- 0.9.5: 창 만들기 · 층 관리자 순서를 원작 풀스크린 앱(이 헤드유닛에서 도는 방식)과 같게 — 창 묶음, 첫 그림을 보낸 뒤
+  층 관리자가 창을 잡으면 설정, **입력은 받지 않음**(조작은 iDrive 에), 층 순서에서 **iDrive 바로 앞**에만(카메라 · 팝업은 그 앞 그대로).
+  그림은 **선택됨(이벤트 1)일 때만**. 한 단계라도 실패하거나 20초에 12번 넘게 띄우고 숨기면 그 뒤로 비켜 있음.
 
 **구성** (코드는 `fullscreen-gp` 브랜치 — PR #37, 실차 확인 뒤 main 에 합침)
 - `native/src/plugins/mini_apps.cpp`(+ `fs_link.h`) — 앱. 값과 조작을 맡고 그림 프로그램에 넘김(UDP 127.0.0.1:42951, `native/src/fullscreen/fs_state.h`)
@@ -60,6 +69,23 @@ BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP �
 - 이 판에는 엠비언트 조명 앱이 들어 있지 않습니다.
 
 다른 프로젝트(CalgonDD/Custom-ID6-Apps, PolyForm Strict)의 코드 · 그림은 쓰지 않았습니다 — 헤드유닛에 대한 사실(번호 · 형식)만 참고.
+
+## iDrive 화면 테마 (gauge-v0.9.17~, 실차 미확인)
+
+MINI APPS 의 '테마' 화면에서 차의 **iDrive 화면 그림**(바탕 2장, 상태 줄 2장, 아이콘, 색 세계 미리 보기)을 테마로 바꿉니다.
+테마는 여섯: GP, 테일러드, 핑크, 아쿠아, 오렌지, 아이스 블루(뒤의 넷은 봄·여름·가을·겨울 그림). 계기판은 바꾸지 않습니다.
+설치 앱에서 **고른 테마만** 차에 올라가고, 차의 테마 화면에는 설치된 테마만 카드로 보입니다.
+
+- 카드를 눌러 고르고 **'이 테마 적용'** 을 누르면 바뀝니다. 다시 시동하면 보입니다. **'순정으로 되돌리기'** 로 원래대로.
+- 바꾸는 일은 `mini-theme-qnx`(`native/src/tools/mini_theme.c`)가 합니다: 차의 원래 그림을 처음 한 번
+  `/var/opt/hmi/data/ID5/MINITheme/factory/` 에 보관 → 임시 파일에 쓰고 다시 읽어 비교 → 하나라도 실패하면 전부 되돌림.
+  테마를 바꾼 뒤 iDrive 시작이 세 번 잇달아 1분을 못 버티면 스스로 순정으로 되돌립니다(방식은 원작 ID6 Apps 의 deck-accent-qnx, MIT).
+- 차에 있는 그림과 크기·종류가 다르면 아무것도 바꾸지 않습니다(다른 iDrive 버전은 파일 이름이 달라 여기에 걸립니다).
+  받는 바뀜은 하나: 순정이 회색+알파인 아이콘 자리에 같은 크기의 RGBA 그림(색을 담으려면 필요).
+- 테마 하나 = 파일 둘(`themes/<테마>.mth` 바탕·상태 줄, `themes/<테마>.icons.mth` 아이콘·미리 보기; `tools/theme/make_themes.py`).
+  릴리스마다 같은 바이트라 설치 앱은 바뀐 파일만 올립니다. 바탕·상태 줄은 직접 그린 그림(`tools/theme/drawn/`),
+  아이콘·미리 보기는 순정 그림을 바탕으로 만든 것(`tools/theme/derived/`, 만든 방법 `tools/theme/icons/README.md`).
+- 시험: `sh native/tests/test_mini_theme.sh`
 
 ## 0.8 판까지의 앱 (게이지 4종 + 엠비언트, iDrive 위젯 방식)
 - 실시간 게이지 (BoostDeck)

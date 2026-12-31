@@ -1,0 +1,219 @@
+# MINI APPS 풀스크린 시험판의 화면 정의(XML) — 병합된 MINIApps.xml 에 시작 화면·타이어·정비·테마 화면과 탭 8칸을 더한다(2026-12-30, 테마 12-31).
+#
+# 화면에 보이는 것은 전부 mini-apps-screen-qnx 가 그리고, iDrive 쪽 화면은 그 밑에 깔려 '조작'만 받는다:
+#   - 화면(hmiState) 이동: 버튼 action → hmiAction target (지금 MINI APPS 탭이 쓰는, 실차에서 되는 방식)
+#   - 커서가 어느 버튼에 있는지: 버튼 selectAction → raAction (원작 ID6 Apps 의 풀스크린 앱들이 쓰는 방식, MIT)
+#     → 플러그인이 받아 창 프로그램에 넘기고, 창이 그 칸을 강조해 그린다.
+#   - 버튼 자리는 우리 그림의 칸 자리와 같게(터치가 밑의 iDrive 화면으로 가는 경우 같은 칸이 눌리도록).
+# 번호는 64000~64099 를 쓴다(병합 XML 에 없어야 함 — 있으면 멈춤). native/src/plugins/fs_link.h 의 번호와 같아야 한다.
+import xml.etree.ElementTree as ET
+
+HOME, TYRES, SERVICE, THEME = 64000, 64001, 64002, 64003
+NT = 7                # 화면(탭) 수: 실시간·변속·런치·고장 코드·타이어·정비·테마
+GO = 64010            # +0..6: 실시간·변속·런치·고장 코드·타이어·정비·테마 화면으로, +7: 시작 화면으로
+HOME_FOCUS = 64020    # +0..6: 시작 화면의 칸에 커서(6 = 오른쪽의 큰 테마 칸)
+TAB_FOCUS = 64030     # +0..6: 왼쪽 탭에 커서, +7: '홈'에 커서
+SVC_READ = 64040      # 정비 '다시 읽기'
+# 타이어 화면의 옵션 목록(차 그림 고르기): 옵션 줄 4개 → 고르는 화면 4개. 고르기 동작 = CAR_PICK + 번호
+CAR_OPT_BTN, CAR_OPT_GO, CAR_STATE, CAR_PICK, CAR_BTN = 64100, 64120, 64130, 64200, 64300   # six lines each; picks 0..98
+CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64140, 64141, 64142          # the one settings page the four lines live on
+CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
+CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
+CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
+INNER_FOCUS = 64070   # +0..9: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸 / 테마 10칸)에 커서
+HOME_BTN, SVC_BTN = 64060, 64057   # 시작 화면의 칸 +0..6 / 정비 '다시 읽기'
+# 테마 화면(12/31): 카드 7장(순정·GP·테일러드·봄·여름·가을·겨울)을 누르면 고름(THEME_PICK + 번호), 그 아래 '이 테마 적용'·'순정으로 되돌리기'.
+# 전부 raAction 이라 화면이 바뀌지 않는다. 실제로 그림을 바꾸는 것은 플러그인이 부르는 mini-theme-qnx.
+THEME_PICK, THEME_APPLY, THEME_RESTORE, THEME_BTN = 64080, 64088, 64089, 64090   # 고르기 +0..6 / 적용 / 되돌리기 / 버튼 번호 +0..9
+THEME_RESTART = 64087  # 12/31: 'iDrive 다시 시작'(플러그인이 HMI 앱 리셋을 보냄 — 정차 · P/N, 두 번 눌러야)
+THEME_CARDS = 7
+# 탭·홈 버튼의 부품 번호 = BTN + 화면 * 10 + 칸(화면 0~6, 칸 0~7 → 64400~64467). 부품 번호는 앱 전체에서 하나씩이어야 한다:
+# 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
+# iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
+BTN = 64400
+TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
+TAB_RECT = lambda i: (14, 12 + i * 56, 112, 48)      # 탭이 일곱이라 간격을 64 → 56 으로(12/31)
+HOME_RECT = (14, 12, 112, 48)      # 12/31: 왼쪽 탭을 없애고 홈 버튼 하나만, 맨 위에
+# 시작 화면(12/31, 사용자: "테마를 우측에 크게 넣어줘 2칸짜리로"): 여섯 칸은 3 x 2 로 좁게, 오른쪽에 두 줄 높이의 테마 칸
+TILE_RECT = lambda i: (952, 88, 288, 348) if i == 6 else (40 + (i % 3) * 304, 88 + (i // 3) * 184, 292, 164)
+# 테마 화면의 버튼 자리: 카드 7장, 적용, 되돌리기. native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
+THEME_RECTS = [(150 + i * 161, 86, 150, 196) for i in range(THEME_CARDS)] + [(150, 414, 200, 44), (362, 414, 200, 44), (574, 414, 200, 44)]
+# 화면 안쪽 버튼이 우리 그림에서 놓이는 자리(덱 순서: 실시간·변속·런치·고장 코드). native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
+INNER_RECTS = [
+    [],
+    [(930 + i * 66, 366, 60, 34) for i in range(5)],                       # 변속 알림 5,000 ~ 7,000
+    [(150, 40, 150, 44), (310, 40, 150, 44), (1116, 40, 150, 44)],        # 0–100 · 100–200 · 기록 초기화
+    [(398, 378, 210, 52), (618, 378, 150, 52), (1086, 378, 180, 52)],     # 엔진 코드 읽기 · 다음 쪽 · 코드 지우기
+]
+SVC_RECT = (462, 396, 180, 40)
+NAMES = ["실시간 게이지", "변속 게이지", "런치/가속 타이머", "엔진 고장 코드", "타이어", "정비", "테마"]
+
+
+def _button(parent, bid, rect, image_model, action=None, select=None, first=False):
+    at = {"id": str(bid), "imageModel": str(image_model)}
+    if action is not None:
+        at["action"] = str(action)
+    if select is not None:
+        at["selectAction"] = str(select)
+    b = ET.Element("button", at)
+    parent.insert(0, b) if first else parent.append(b)
+    # 0.9.10 은 자리·크기를 뺐었다: 실차에서 방향은 그대로였고 화면 안에서 다이얼이 안 먹음 → 0.9.11 에서 되돌림.
+    pr = ET.SubElement(b, "properties")
+    x, y, w, h = rect
+    for pid, val in (("20", x), ("21", y), ("9", w), ("10", h), ("2", "true"), ("3", "true")):
+        ET.SubElement(pr, "property", id=pid, value=str(val))
+    return b
+
+
+def add_fullscreen(root):
+    app = root.find("pluginApp")
+    actions, models, states = app.find("actions"), app.find("models"), app.find("hmiStates")
+    used = set()
+    for el in app.iter():
+        if el.tag == "property":
+            continue
+        for k in ("id", "action", "selectAction", "target", "model", "textModel", "imageModel", "previewModel", "parentId"):
+            v = el.get(k)
+            if v and v.isdigit():
+                used.add(int(v))
+    clash = sorted(i for i in used if 64000 <= i <= 64499)
+    if clash:
+        raise SystemExit("fs_xml: 64000~64499 번호가 이미 쓰임: %s" % clash[:8])
+
+    tab_models = {m.get("id"): int(m.get("imageId")) for m in models if m.tag == "imageIdModel" and int(m.get("imageId")) in TAB_IMAGES}
+    off_model = next(k for k, v in sorted(tab_models.items()) if v == 60020)        # 밑에 깔리는 버튼의 그림(보이지 않음)
+    other_model = next(m.get("id") for m in models if m.tag == "imageIdModel" and m.get("id") not in tab_models)
+    # 지금 네 화면: 탭 그림을 쓰는 버튼이 있는 화면. 그 화면의 '동작 없는 탭' = 자기 탭, 순서는 탭의 y 자리
+    decks = []
+    for st in states:
+        tabs = [b for b in st.iter("button") if b.get("imageModel") in tab_models]
+        if not tabs:
+            continue
+        cur = next(b for b in tabs if b.get("action") is None)
+        y = int(next(p.get("value") for p in cur.find("properties") if p.get("id") == "21"))
+        decks.append((y, st))
+    decks = [st for _, st in sorted(decks, key=lambda t: t[0])]
+    if len(decks) != 4:
+        raise SystemExit("fs_xml: 탭 있는 화면이 %d개(4개여야 함)" % len(decks))
+    targets = [int(st.get("id")) for st in decks] + [TYRES, SERVICE, THEME]
+
+    for k, t in enumerate(targets + [HOME]):
+        ET.SubElement(actions, "hmiAction", id=str(GO + k), target=str(t))
+    for k in range(NT):
+        ET.SubElement(actions, "raAction", id=str(HOME_FOCUS + k))
+    for k in range(NT + 1):
+        ET.SubElement(actions, "raAction", id=str(TAB_FOCUS + k))
+    ET.SubElement(actions, "raAction", id=str(SVC_READ))
+    for k in range(10):
+        ET.SubElement(actions, "raAction", id=str(INNER_FOCUS + k))
+    for k in list(range(THEME_CARDS)) + [THEME_RESTART - THEME_PICK, THEME_APPLY - THEME_PICK, THEME_RESTORE - THEME_PICK]:
+        ET.SubElement(actions, "raAction", id=str(THEME_PICK + k))
+
+    # 돌리는 순서(0.9.11). 실차 12/30: 이 iDrive 는 **시계 방향 = 화면 정의에서 앞에 적힌 버튼**, 끝에서 넘어가지 않고, 화면에 들어오면
+    # 커서는 보이는 버튼 중 맨 앞 것. 그래서 버튼을 '눈에 보이는 순서의 거꾸로' 적는다(시계 방향 = 눈으로 다음 칸).
+    # 들어올 때 커서를 원하는 칸에 두는 것은 플러그인 몫: 화면을 떠날 때 그 칸만 남기고 숨겼다가(속성 3) 들어온 0.6초 뒤 다시 보임
+    # (0.8 의 실시간 화면이 터치 전용 버튼에 쓰던, 실차에서 된 방식). order[화면] = 눈에 보이는 순서의 버튼 번호 → fs_buttons.txt.
+    order = {}
+
+    def strip(st, d):
+        comps = st.find("components")
+        for b in [b for b in comps if b.tag == "button" and b.get("imageModel") in tab_models]:
+            comps.remove(b)
+        # 12/31 (사용자: "좌측 탭을 다 없애고 … 홈 버튼만"): 화면마다 커서 버튼은 홈 하나 + 그 화면의 안쪽 버튼.
+        # 실차에서 실시간 화면만 다이얼이 탭으로 안 갔다(원인 미확정). 버튼이 하나면 커서가 갈 곳을 잃을 일이 없다.
+        # 눈에 보이는 순서: 홈 → 안쪽 버튼. 화면끼리는 첫 화면을 거쳐 오간다.
+        made = [_button(comps, BTN + d * 10 + NT, HOME_RECT, off_model, action=GO + NT, select=TAB_FOCUS + NT)]
+        # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
+        if d < len(INNER_RECTS):
+            inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]
+            if len(inner) != len(INNER_RECTS[d]):
+                raise SystemExit("fs_xml: 화면 %s 의 안쪽 버튼이 %d개(기대 %d개) — 화면 정의가 바뀌었으면 INNER_RECTS 를 맞출 것" % (st.get("id"), len(inner), len(INNER_RECTS[d])))
+            for k, (b, rect) in enumerate(zip(inner, INNER_RECTS[d])):
+                b.set("selectAction", str(INNER_FOCUS + k))
+                for pr in b.find("properties"):
+                    v = dict(zip(("20", "21", "9", "10"), rect)).get(pr.get("id"))
+                    if v is not None:
+                        pr.set("value", str(v))
+                made.append(b)
+        finish(st, d, made)
+
+    def finish(st, d, made):        # 버튼들을 거꾸로 순서로 화면 끝에 다시 적고, 눈에 보이는 순서를 기록
+        comps = st.find("components")
+        for b in made:
+            if b in list(comps):
+                comps.remove(b)
+        for b in reversed(made):
+            comps.append(b)
+        order[d] = [int(b.get("id")) for b in made]
+
+    for d, st in enumerate(decks):
+        strip(st, d)
+    root_deck = str(targets[0])
+    for d, sid in ((4, TYRES), (5, SERVICE), (6, THEME)):
+        st = ET.SubElement(states, "hmiState", id=str(sid), text=NAMES[d], parentId=root_deck)
+        ET.SubElement(st, "components")
+        strip(st, d)
+        if sid == SERVICE:
+            sb = _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
+            made = [b for b in st.find("components") if b.tag == "button" and b is not sb]
+            finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
+        if sid == THEME:      # 탭·홈 뒤에 카드 7장, 적용, 되돌리기(탭 그림이 아닌 다른 그림: 탭 수 검사에 안 걸림)
+            tabs = sorted((b for b in st.find("components") if b.tag == "button"), key=lambda b: int(b.get("id")))
+            acts = [THEME_PICK + k for k in range(THEME_CARDS)] + [THEME_APPLY, THEME_RESTORE, THEME_RESTART]
+            tb = [_button(st.find("components"), THEME_BTN + k, THEME_RECTS[k], other_model, action=acts[k], select=INNER_FOCUS + k) for k in range(len(acts))]
+            finish(st, d, tabs + tb)
+    # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)
+    import json, os
+    paints = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fullscreen", "all_paints.json"), encoding="utf-8"))
+    groups = [("압력 단위", [(94, "bar"), (95, "psi"), (96, "kPa")]), ("온도 단위", [(97, "°C"), (98, "°F")]),   # 12/30 (사용자: bar 로 안 볼 수도 있다)
+              ("차종", [(k, t) for k, t in enumerate(CAR_MODELS)]),
+              ("차체 색", [(10 + k, p["ko"] + (" (%s)" % p["code"] if p.get("code") else "")) for k, p in enumerate(paints)]),
+              ("보닛 줄무늬", [(80 + k, t) for k, t in enumerate(CAR_STRIPES)]),
+              ("언더라이트", [(90 + k, t) for k, t in enumerate(CAR_UNDERS)])]
+    tyres = next(st for st in states if st.get("id") == str(TYRES))
+    # 12/30 (사용자: 하나 고르면 타이어 화면으로 나가 버림 → 다 고르고 iDrive 뒤로 버튼으로 나가게): 옵션 줄은 '타이어 설정' 하나,
+    # 그 안에 여섯 줄(단위 둘 + 차 그림 넷, 지금 앱의 '설정' 화면과 같은 짜임). 고르는 화면의 부모가 이 설정 화면이라 뒤로를 누르면 여기로 돌아온다.
+    # 값을 고르는 것은 raAction 뿐이라 화면이 바뀌지 않는다(목록에 그대로 있음).
+    oc = ET.Element("optionComponents"); tyres.insert(0, oc)
+    ET.SubElement(actions, "hmiAction", id=str(CAR_SET_GO), target=str(CAR_SET))
+    ET.SubElement(oc, "button", id=str(CAR_SET_BTN), action=str(CAR_SET_GO), text="타이어 설정")
+    cs = ET.SubElement(ET.SubElement(states, "hmiState", id=str(CAR_SET), parentId=str(TYRES), text="타이어 설정"), "components")
+    for gi, (title, rows) in enumerate(groups):
+        ET.SubElement(actions, "hmiAction", id=str(CAR_OPT_GO + gi), target=str(CAR_STATE + gi))
+        ET.SubElement(cs, "button", id=str(CAR_OPT_BTN + gi), action=str(CAR_OPT_GO + gi), text=title)
+        stg = ET.SubElement(states, "hmiState", id=str(CAR_STATE + gi), parentId=str(CAR_SET), text=title)
+        cg = ET.SubElement(stg, "components")
+        for n, text in rows:
+            ET.SubElement(actions, "raAction", id=str(CAR_PICK + n))
+            ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text=text)
+    home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
+    comps = ET.SubElement(home, "components")
+    tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k) for k in range(NT)]
+    finish(home, NT, tiles)
+    add_fullscreen.buttons = ("".join("%d %s\n" % (k, " ".join(str(i) for i in order[k])) for k in sorted(order)))
+    # 앱에 들어오면 시작 화면부터
+    entry = app.find("entryButton").get("action")
+    ea = next(a for a in actions.iter("hmiAction") if a.get("id") == entry)
+    if ea.get("target") != root_deck:
+        raise SystemExit("fs_xml: 앱 진입 동작 %s 이 실시간 화면(%s)을 가리키지 않음: %s" % (entry, root_deck, ea.get("target")))
+    ea.set("target", str(HOME))
+    return root
+
+
+def check_unique(root):
+    seen = {}
+    for st in root.iter("hmiState"):
+        for c in st.iter():
+            if c is not st and c.tag != "property" and c.get("id"):
+                seen.setdefault(c.get("id"), []).append(st.get("id"))
+    dup = sorted(k for k, v in seen.items() if len(v) > 1)
+    if dup:
+        raise SystemExit("fs_xml: 부품 번호가 겹침 %d개: %s (화면 %s)" % (len(dup), dup[:8], seen[dup[0]]))
+
+
+if __name__ == "__main__":
+    import os
+    import sys
+    t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); check_unique(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
+    open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), "fs_buttons.txt"), "w").write(add_fullscreen.buttons)
+    print("fs_xml: ok ->", sys.argv[2])

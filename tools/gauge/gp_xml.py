@@ -16,6 +16,7 @@ MINI GP 한글판 화면 XML 만들기.
 import xml.etree.ElementTree as ET
 
 import gp_art as A
+import gp2
 
 # MINI 에서 값이 안 나오는 신호(선택 목록에서 뺌) — 원작 SIGNAL 이름 그대로
 BOOST_DROP = {"Active ethanol", "STFT bank 2", "LTFT bank 2", "Intercooler coolant", "Outside air", "Fuel level", "Fuel rate"}
@@ -143,6 +144,11 @@ def boost(xml_text):
     ET.SubElement(inner, "hmiAction", id=str(sid + 2), target="520")
     actions = {"설정": sid, "게이지 구성": 500, "막대": 2060, "원형": 2061}
     y0, y1 = A.BOOST_BTN_Y
+    # 막대/원형 선택 표시(빨강): 버튼 아래 그림 690/691, 모델 680/681 — 프로그램이 지금 모양 쪽만 빨간 그림, 나머지는 투명
+    for k, (x0, x1, text, _) in enumerate(A.BOOST_BUTTONS[:2]):
+        im = ET.SubElement(comps, "image", id=str(690 + k), model=str(680 + k))
+        _props(im, x=x0 + 24, y=y0 + 13, w=x1 - x0, h=y1 - y0); _image_props(im)
+        _new_image_model(app, 680 + k, 57000)
     for k, (x0, x1, text, _) in enumerate(A.BOOST_BUTTONS):
         b = _button(comps, 600 + k, actions[text], 66, x0 + 24, y0 + 13, x1 - x0, y1 - y0)
         if text in ("설정", "게이지 구성"):   # 12/20 동영상: '게이지 구성'(목록 500, 부모 520)에 초점이 가도 설정 목록이 미리 보임
@@ -173,6 +179,7 @@ def boost(xml_text):
         main.remove(opts)
     # '속도' 단위 화면 제목(신호 이름 'Speed' 와 글자가 같아 번역표와 따로)
     _state(app, 522).set("text", "속도 단위")
+    gp2.boost_layout(app, main, sid)   # GP2 배치(사용자 12/26 시안)
     return _dump(root)
 
 
@@ -196,9 +203,9 @@ def shift(xml_text):
     keep = [m for m in models if m.get("id") in ("65300", "64801", "64803")]
     models.clear()
     ET.SubElement(models, "raDataModel", id="53", modelType="Richtext")
-    init = {54: A.SH_SWEEP, 55: A.SH_LIGHT, 56: A.SH_TARGET + 5, 57: A.SH_OFF, 60: A.SH_DIGIT + 11, 61: A.SH_DIGIT + 11,
+    init = {54: A.SH_SWEEP, 55: A.SH_LIGHT, 56: A.SH_TARGET + A.SH_DEFAULT, 57: A.SH_OFF, 60: A.SH_DIGIT + 11, 61: A.SH_DIGIT + 11,
             62: A.SH_DIGIT + 11, 63: A.SH_DIGIT + 0, 64: A.SH_SPEED_KMH, 65: A.SH_RPM_LEGEND, 66: A.SH_SCALE,
-            67: A.SH_LOWER, 68: A.SH_MARK + 5, 70: A.SH_DIGIT + 11, 71: A.SH_DIGIT + 11, 72: A.SH_DIGIT + 0,
+            67: A.SH_LOWER, 68: A.SH_MARK + A.SH_DEFAULT, 70: A.SH_DIGIT + 11, 71: A.SH_DIGIT + 11, 72: A.SH_DIGIT + 0,
             73: A.SH_BG}
     for mid, img in init.items():
         ET.SubElement(models, "imageIdModel", id=str(mid), imageId=str(img))
@@ -236,9 +243,9 @@ def shift(xml_text):
     ET.SubElement(models, "imageIdModel", id="75", imageId=str(A.SH_LOWER))
     py = A.SH_MARK_Y + A.SH_PRESET_Y
     for k, (bx0, bx1) in enumerate(A.shift_preset_boxes()):
-        act = 400 + A.SH_TARGETS.index(A.SH_PRESETS[k]) if k < len(A.SH_PRESETS) else 40
+        act = 400 + A.SH_TARGETS.index(A.SH_PRESETS[k])
         _button(comps, 230 + k, act, 75, L + bx0, py, bx1 - bx0, A.SH_PRESET_H)
-    # 변속 알림 목록(6,000~7,000)
+    # 변속 알림 목록(옵션 메뉴, 5,000~7,000 다섯 가지)
     lst = ET.SubElement(states, "hmiState", id="101", parentId="100", text="변속 알림 RPM")
     c = ET.SubElement(lst, "components")
     ET.SubElement(c, "label", id="300", model="53")
@@ -251,6 +258,11 @@ def shift(xml_text):
     ET.SubElement(c, "button", id="342", action="46", text="mph")
     for s in preview:
         states.append(s)
+    gp2.shift_layout(comps)   # GP2 배치(사용자 12/26 시안)
+    ET.SubElement(models, "imageIdModel", id="76", imageId=str(gp2.S2_GEAR))   # GP2: 기어(가운데 칸)
+    for m in models:          # 없앤 그림(시프트 라이트·'RPM' 글자)을 가리키던 모델은 투명으로
+        if m.get("id") in ("65",):
+            m.set("imageId", str(A.SH_LOWER))
     return _dump(root)
 
 
@@ -289,6 +301,7 @@ def launch(xml_text):
     ET.SubElement(cc, "button", id="300", action="60", text="기록 지우기 (최고·최근 3회)")
     ET.SubElement(cc, "button", id="301", action="62", text="취소")
     states.insert(1, conf)
+    gp2.launch_layout(app, comps, app.find("models"))   # GP2 배치(사용자 12/26 시안)
     return _dump(root)
 
 
@@ -317,6 +330,7 @@ def codes(xml_text):
     confirm = _state(app, 102)
     c = confirm.find("components")
     ET.SubElement(c, "button", id="345", action="26", text="취소")
+    gp2.codes_layout(app, comps)   # GP2 배치(사용자 12/26 시안)
     return _dump(root)
 
 

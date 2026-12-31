@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.4-beta.fullscreen** (2026-12-30) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- **Current release: gauge-v0.9.25-beta.fullscreen** (2026-12-31, the factory card shows the car's own background; a 'restart iDrive' button on the theme screen; GP frame without the line under the title; GP's card outline drawn clearly; a try at making the grey disc behind the frame see-through (GP, tailored); the theme tool computes file checksums so installing is fast on cars without a usable cksum; themes also set iDrive's cursor, panel, text and menu-bar colours; each theme has its own middle frame on the main screen - GP card, tailored stitched square, pink cherry blossom, aqua ripples, orange twig ring, ice-blue snowflake; GP has a new background) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
@@ -14,7 +14,7 @@ screen itself** (no 800 kB image-set limit, no image-number limit, no fixed aspe
 open, OPTION for settings, BACK to leave. Screenshots (made on a PC from the on-car drawing code, example values) are in the Korean README
 and in `docs/fullscreen/`.
 
-- Start screen with six tiles; inside, six tabs on the left and "home". The controller's position is drawn as a white frame.
+- Start screen with six tiles and a tall theme tile; inside, one "home" button at the top left (no tabs since 0.9.19: screens are reached through the start screen) with the car's live values under it. The controller's position is drawn as a white frame.
 - OPTION: iDrive's own option list per screen (the picture steps aside meanwhile). Tyres: pressure unit (bar / psi / kPa), temperature unit
   (°C / °F), car model, 62 body colours, bonnet stripes, light under the car — saved in `/var/opt/hmi/data/ID5/MINIApps.car`.
 - Service: the car's service intervals and the odometer, **read only**; "read again" after a workshop reset.
@@ -22,10 +22,23 @@ and in `docs/fullscreen/`.
   signal. Nothing is written to the car (MOST Get and UDS 22 only).
 - Not yet seen on a car: the window itself, focus / cursor events, the option list, touch, the tyre function numbers and layout, the service
   interval layout.
-- Logs (in the head unit's RAM, gone when it powers down; the installer's "full-screen logs" button collects them):
-  `/dev/shmem/mini-apps-screen.log`, `mini-most-vehicle.log`, `mini-car-info.log`.
+- Logs (kept across a head-unit restart since 0.9.5; the installer's "full-screen logs" button collects them):
+  `/var/opt/hmi/data/ID5/MINIApps.host.log`, `.screen.log`, `.vehicle.log`, `.carinfo.log`.
+- 0.9.5, after the first car (no picture, a flickering screen, a head-unit restart): the window and layer-manager steps now follow the
+  original full-screen apps' sequence (window group, set up once the layer manager has the surface, no input, placed directly in front
+  of the iDrive picture only); the picture comes up on focus only (iDrive also reports a page as visible when it is merely a preview).
 - Code (on the `fullscreen-gp` branch, PR #37, until it has been verified on a car): `native/src/plugins/mini_apps.cpp`, `native/src/tools/miniapps_screen.c`, `most_vehicle.c`, `car_info.c`, `native/src/fullscreen/`,
   `tools/fullscreen/`, `tools/gauge/fs_xml.py`. No code or art from other projects' restricted-licence apps was used — facts about the head unit only.
+
+## iDrive screen themes (gauge-v0.9.17 and later, not verified on a car)
+
+The MINI APPS "theme" screen replaces the car's own iDrive pictures (two backgrounds, two status-bar strips, icons, the
+colour-world previews) with one of six themes: GP, tailored, pink, aqua, orange, ice blue (the last four are the spring, summer, autumn and winter pictures); the installer puts only the chosen themes on the car and the screen shows only those. The instrument cluster is not touched.
+`mini-theme-qnx` (`native/src/tools/mini_theme.c`) does the writing: the factory picture is saved once, every write goes
+through a temporary file and is read back, any failure puts everything back, and three iDrive starts in a row that do not
+last a minute after a change restore the factory pictures by themselves (the method of ID6 Apps' deck-accent-qnx, MIT).
+A picture of another size or kind than the car's is refused before anything is written. One theme is one file
+(`themes/<theme>.mth` and `themes/<theme>.icons.mth`, made by `tools/theme/make_themes.py`, the same bytes every release so the installer sends only a file that changed). Test: `sh native/tests/test_mini_theme.sh`.
 
 ## Apps up to 0.8 (4 gauges + ambient, iDrive widgets)
 - Live gauges (BoostDeck)

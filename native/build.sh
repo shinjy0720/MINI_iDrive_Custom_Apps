@@ -18,8 +18,14 @@ for f in dsi_bind dsi_client most_link most_proto; do "${CC[@]}" -Isrc/most -c s
 for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes ambient:MINIAmbient; do
   "${CXX[@]}" -Isrc/most -c src/plugins/${p%%:*}.cpp -o out/${p##*:}.o
 done
+# 12/30 풀스크린 시험판 객체(out/f)는 스텁을 만들기 전에 컴파일한다 — 시험판만 쓰는 libc 이름(sendto 등)도 스텁에 들어가야 점검을 통과
+FXX=("${CXX[@]}" -Isrc/most -Isrc/fullscreen -DMINIAPPS -DMINIAPPS_FS)
+mkdir -p out/f
+for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes mini_apps:mini_apps; do
+  "${FXX[@]}" -c src/plugins/${p%%:*}.cpp -o out/f/${p##*:}.o
+done
 # stubs: every undefined name, bmw::/C++ runtime into the framework / libstdc++ stubs, the rest into libc
-U=$(llvm-nm-18 -u out/*.o 2>/dev/null || llvm-nm -u out/*.o)
+U=$(llvm-nm-18 -u out/*.o out/f/*.o 2>/dev/null || llvm-nm -u out/*.o out/f/*.o)
 printf '.text\n' > out/stubs/fw.s; printf '.text\n' > out/stubs/c.s; printf '.text\n' > out/stubs/cxx.s
 for s in $(echo "$U" | awk 'NF==2{print $2}' | sort -u); do
   case $s in __aeabi_*|__udivmoddi4|__divmoddi4|__cxa_pure_virtual|__dso_handle) continue;;
@@ -40,12 +46,46 @@ L=(-Lout/stubs -l:libAppFramework.A.so -l:libCoreFramework.A.so -l:libsocket.so.
 "${LD[@]}" -soname libLaunchDeck.so -o out/libLaunchDeck.so out/LaunchDeck.o out/core.o out/launch_timer.o out/rt.o out/rt_s.o "${L[@]}"
 "${LD[@]}" -soname libEngineCodes.so -o out/libEngineCodes.so out/EngineCodes.o out/rt.o out/rt_s.o "${L[@]}"
 "${LD[@]}" -soname libMINIAmbient.so -o out/libMINIAmbient.so out/MINIAmbient.o out/most_*.o out/rt.o out/rt_s.o "${L[@]}"
-ls -l out/*.so
+
+# MINI APPS (2026-12-23): 게이지 4덱(엠비언트 제외 — 용량)을 한 앱으로 묶은 병합 .so. 같은 소스를 -DMINIAPPS 로 다시 컴파일(덱=SubApp, 호스트=실제 앱) →
+# out/m/ 에 따로 빌드해 일반 5앱 객체는 건드리지 않는다. 스텁은 일반 빌드 것을 그대로 쓴다(심볼 집합 동일).
+MXX=("${CXX[@]}" -Isrc/most -DMINIAPPS)
+mkdir -p out/m
+for p in boost_deck:BoostDeck shift_deck:ShiftDeck launch_deck:LaunchDeck engine_codes:EngineCodes mini_apps:mini_apps; do
+  "${MXX[@]}" -c src/plugins/${p%%:*}.cpp -o out/m/${p##*:}.o
+done
+"${LD[@]}" -soname libMINIApps.so -o out/libMINIApps.so \
+  out/m/BoostDeck.o out/m/ShiftDeck.o out/m/LaunchDeck.o out/m/EngineCodes.o out/m/mini_apps.o \
+  out/core.o out/launch_timer.o out/rt.o out/rt_s.o "${L[@]}"
+
+# 12/30: 풀스크린 시험판 — 같은 소스를 -DMINIAPPS -DMINIAPPS_FS 로 한 번 더(out/f/). 덱이 자기 값을 mini-apps-screen-qnx 에 넘긴다.
+# 일반 libMINIApps.so 는 그대로(이 스위치가 없으면 넘기는 코드는 빈 함수).
+mkdir -p out/fs
+"${LD[@]}" -soname libMINIApps.so -o out/fs/libMINIApps.so \
+  out/f/BoostDeck.o out/f/ShiftDeck.o out/f/LaunchDeck.o out/f/EngineCodes.o out/f/mini_apps.o \
+  out/core.o out/launch_timer.o out/rt.o out/rt_s.o "${L[@]}"
+ls -l out/*.so out/fs/*.so
+# 12/24: 각 .so 에 남은 '없는 이름'(정의 안 된 심볼)이 헤드유닛 라이브러리(스텁이 흉내 낸 이름)에 없는 것이면 멈춤 — 실차에서는
+# 그런 .so 가 로드되지 않아 앱이 메뉴에서 통째로 빠진다(MINI APPS 0.8.0/0.8.1: make_* 를 C++ 이름으로 찾아 안 뜸).
+NM=$(command -v llvm-nm-18 || command -v llvm-nm)
+HAVE=$($NM -D --defined-only out/stubs/lib*.so* 2>/dev/null | awk 'NF==3{print $3}' | sort -u)
+for so in out/*.so out/fs/*.so; do
+  MISS=$($NM -D -u "$so" | awk '{print $NF}' | sort -u | grep -vxF -e "$HAVE" | grep -v -e '^__aeabi_' -e '^__udivmoddi4$' -e '^__divmoddi4$' -e '^__cxa_pure_virtual$' -e '^__dso_handle$' -e '^_ITM_' -e '^__gmon_start__$' || true)
+  if [ -n "$MISS" ]; then echo "정의 안 된 이름이 남은 $so:"; echo "$MISS" | head -20; exit 1; fi
+done
+echo "정의 안 된 이름 점검 OK"
 # 12/20: ambient-bdc-qnx — 엠비언트 조사용 읽기 전용 도구(헤드유닛 MOST 진단 통로로 UDS 22). 실행 파일: 우리 _start(crt_start.S) +
 # src/most(ID6 Apps, MIT) + 헤드유닛의 libc.so.3·libsocket.so.3(DSI 라이브러리가 libsocket 을 씀), 로더 /usr/lib/ldqnx.so.2.
 "${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/ambient_bdc.c -o out/ambient_bdc.o
 clang "${T[@]}" -c crt_start.S -o out/crt_start.o
-U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/crt_start.o out/rt.o out/rt_s.o)
+# 12/24: mini-most-collector-qnx — MINI 실시간 게이지용 빠른 MOST 수집기(묶음 요청, 읽기만). 같은 _start·src/most·스텁.
+"${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/most_collector.c -o out/mmc_collector.o
+# 12/30: 풀스크린 시험판의 읽기 전용 도구 둘 — mini-car-info-qnx(정비 주기 22 10 01, D/S/M 구분), mini-most-vehicle-qnx(타이어 공기압·온도, MOST 05/00 Get)
+"${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/car_info.c -o out/mci_car_info.o
+"${CC[@]}" -Isrc/most -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/most_vehicle.c -o out/mmv_vehicle.o
+# 12/31: mini-theme-qnx — 테마 그림을 순정 화면 그림 자리에 넣고 되돌리는 도구(순정 파일 백업·쓰기 검사·부팅 실패 시 자동 복구; 방식은 ID6 Apps deck-accent, MIT)
+"${CC[@]}" -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/mini_theme.c -o out/mth_theme.o
+U2=$(llvm-nm-18 -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/mth_theme.o out/crt_start.o out/rt.o out/rt_s.o 2>/dev/null || llvm-nm -u out/most_*.o out/ambient_bdc.o out/mmc_collector.o out/mci_car_info.o out/mmv_vehicle.o out/mth_theme.o out/crt_start.o out/rt.o out/rt_s.o)
 printf '.text\n' > out/stubs/c2.s
 for s in $(echo "$U2" | awk 'NF==2{print $2}' | sort -u); do
   case $s in __aeabi_*|__udivmoddi4|__divmoddi4|main) continue;; esac
@@ -57,4 +97,28 @@ mkdir -p out/stubs/exe
 "${LD[@]}" -soname libsocket.so.3 -o out/stubs/exe/libsocket.so.3 out/stubs/e.o
 ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
   -o out/ambient-bdc-qnx out/crt_start.o out/ambient_bdc.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
-ls -l out/ambient-bdc-qnx
+ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+  -o out/mini-most-collector-qnx out/crt_start.o out/mmc_collector.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
+for t in mci_car_info:mini-car-info-qnx mmv_vehicle:mini-most-vehicle-qnx; do
+  ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+    -o out/${t##*:} out/crt_start.o out/${t%%:*}.o out/most_*.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libsocket.so.3 -l:libc.so.3
+done
+ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+  -o out/mini-theme-qnx out/crt_start.o out/mth_theme.o out/rt.o out/rt_s.o -Lout/stubs/exe -l:libc.so.3
+ls -l out/mini-car-info-qnx out/mini-most-vehicle-qnx out/mini-theme-qnx
+# 12/30: mini-apps-screen-qnx — MINI APPS 풀스크린 그림 프로그램(화면 창 하나, 플러그인이 UDP 로 값을 넘김). 같은 _start·스텁, 화면·압축 라이브러리는
+# 실행 때 dlopen 으로 연다. 그림 묶음 fs_pack.bin 은 tools/fullscreen/pack.py 가 만든다(릴리스 워크플로).
+"${CC[@]}" -Isrc/fullscreen -DGAUGE_TAG="\"${GAUGE_TAG:-gauge-dev}\"" -c src/tools/miniapps_screen.c -o out/mas_screen.o
+U3=$($NM -u out/mas_screen.o out/crt_start.o out/rt.o out/rt_s.o)
+printf '.text\n' > out/stubs/c3.s
+for s in $(echo "$U3" | awk 'NF==2{print $2}' | sort -u); do
+  case $s in __aeabi_*|__udivmoddi4|__divmoddi4|main) continue;; esac
+  printf '.globl %s\n.type %s,%%function\n%s: bx lr\n' $s $s $s >> out/stubs/c3.s
+done
+clang "${T[@]}" -c out/stubs/c3.s -o out/stubs/c3.o
+mkdir -p out/stubs/exe3
+"${LD[@]}" -soname libc.so.3 -o out/stubs/exe3/libc.so.3 out/stubs/c3.o
+"${LD[@]}" -soname libsocket.so.3 -o out/stubs/exe3/libsocket.so.3 out/stubs/e.o
+ld.lld -m armelf --hash-style=sysv -z norelro --no-rosegment -z max-page-size=0x1000 -e _start --image-base=0x100000 -dynamic-linker /usr/lib/ldqnx.so.2 \
+  -o out/mini-apps-screen-qnx out/crt_start.o out/mas_screen.o out/rt.o out/rt_s.o -Lout/stubs/exe3 -l:libsocket.so.3 -l:libc.so.3
+ls -l out/ambient-bdc-qnx out/mini-most-collector-qnx out/mini-apps-screen-qnx

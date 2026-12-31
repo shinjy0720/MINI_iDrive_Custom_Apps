@@ -28,6 +28,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gp_xml  # noqa: E402
+import merge_apps  # noqa: E402
 sys.path.insert(0, str(HERE.parent / "ambient"))
 import ambient_app  # noqa: E402
 
@@ -91,6 +92,12 @@ def copy_app(appdir: Path, dest_app: Path, mapping=None, theme=None):
         if not so.is_file():
             raise SystemExit("한글판 프로그램이 없습니다: %s (먼저 bash native/build.sh)" % so)
         shutil.copyfile(so, dest_app / ("lib" + name + ".so"))
+        if name == "BoostDeck":   # 12/24: MINI(MOST) 전용 빠른 수집기(우리 빌드)
+            fast = NATIVE_OUT / "mini-most-collector-qnx"
+            if not fast.is_file():
+                raise SystemExit("빠른 수집기가 없습니다: %s (먼저 bash native/build.sh)" % fast)
+            shutil.copyfile(fast, dest_app / fast.name)
+            os.chmod(dest_app / fast.name, 0o755)
         for w in dest_app.iterdir():
             if w.is_file() and w.name.endswith("-qnx"):
                 aa_most(w)
@@ -138,18 +145,20 @@ def merge_images(target: Path, overlay: Path, app: str = ""):
 
 # 설치 때 차에 없을 때만 쓰는 기본값(형식은 원작 gauge_preferences.h / boost_preferences.h / boost_deck.cpp)
 def mini_defaults():
-    # BoostDeck.prefs: 'G',2,0, 압력 bar(1), 속도 km/h(1), 온도 °C(1), 막대(0), 화면+알림음(0), 경고 3개 끔
-    boost_prefs = bytes([ord("G"), 2, 0, 1, 1, 1, 0, 0, 0, 0, 0])
+    # BoostDeck.prefs: 'G',2,0, 압력 bar(1), 속도 km/h(1), 온도 °C(1), 막대(0), 화면+알림음(0),
+    # 경고(사용자 12/26 '기본으로 켜 두기'): 냉각수 4 = 235°F ≈ 112.8°C, 엔진 오일 온도 9 = 260°F ≈ 126.7°C(목록의 가장 높은 값),
+    # 유압 2 = 10 psi ≈ 0.69 bar (boost_preferences.h boostAlertThreshold: 온도 220°F+5°F×(n-1), 유압 n×5 psi)
+    boost_prefs = bytes([ord("G"), 2, 0, 1, 1, 1, 0, 0, 4, 9, 2])
     # BoostDeck.signals: 'B',2,가솔린(0), 가솔린 9칸, 디젤 9칸(원작 기본).
     # 칸 순서: 0 위1, 1 아래1, 2 위2, 3 아래2, … 8 세로. 위: 터보 부스트·공기 연료 비율·점화시기·엔진 오일 온도,
     # 아래: 흡기 온도·냉각수 온도·배터리 전압·엔진 사용률, 세로: RPM
     gasoline = [0, 3, 1, 7, 2, 10, 9, 13, 11]
     diesel = [0, 13, 11, 3, 4, 5, 15, 7, 14]
     boost_signals = bytes([ord("B"), 2, 0] + gasoline + diesel)
-    shift = bytes([ord("G"), 1, 5, 1])      # 6,500 RPM(5), km/h
+    shift = bytes([ord("G"), 1, 3, 1])      # 6,500 RPM(5단계 중 3), km/h
     launch = bytes([ord("G"), 1, 2, 1])     # 0–100 km/h(LT_0_100 = 2)
     return {"BoostDeck.prefs": boost_prefs, "BoostDeck.signals": boost_signals,
-            "ShiftDeck.v2.prefs": shift, "LaunchDeck.prefs": launch}
+            "ShiftDeck.v3.prefs": shift, "LaunchDeck.prefs": launch}
 
 
 def write_sums(root: Path):
@@ -172,6 +181,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True, help="원작 zip 들을 풀어둔 트리")
     ap.add_argument("--out", required=True, help="출력 폴더")
+    ap.add_argument("--fullscreen", help="풀스크린 시험판도 만든다: fs_pack.bin 이 있는 폴더(tools/fullscreen/pack.py 출력). 결과는 <out>/fullscreen/ 아래 같은 이름의 zip")
+    ap.add_argument("--themes", help="풀스크린 시험판에 넣을 iDrive 화면 테마: tools/theme/make_themes.py 의 출력 폴더(<테마>.mth 여섯 개 + themes.txt)")
     args = ap.parse_args()
     src, out = Path(args.src), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -217,21 +228,79 @@ def main():
                 picked.append(name)
         if not picked:
             raise SystemExit("KO 대상 앱을 원작에서 찾지 못했습니다: " + ", ".join(ko_apps))
-        # MINI 엠비언트 조명(우리 플러그인, 원작에 없음) — 게이지와 같은 자리에 설치(12/20)
-        ambient_app.build(ko, NATIVE_OUT / "libMINIAmbient.so")
-        picked.append(ambient_app.APP)
+        # 엠비언트는 게이지 패키지에서 제외(12/23 — 코딩으로 선회). 게이지 4종만 MINI APPS 한 앱으로 병합(좌측 스트립 전환).
+        merge_apps.build_miniapps(ko, NATIVE_OUT)
+        picked = ["MINIApps"]
         (ko / "_defaults").mkdir()
         for fname, data in mini_defaults().items():
             (ko / "_defaults" / fname).write_bytes(data)
         (ko / "LICENSE").write_text(lic_text, encoding="utf-8")
         (ko / "README-KO.md").write_text(
             "# MINI iDrive 게이지 — GP 스타일 한글판 (%s)\n\n"
-            "실시간 게이지·변속 게이지·런치/가속 타이머·엔진 고장 코드 4종 + 엠비언트 조명(MINIAmbient). 화면 XML 과 이미지를 MINI 용으로 바꿨고,\n"
+            "실시간 게이지·변속 게이지·런치/가속 타이머·엔진 고장 코드 4종을 MINI APPS 한 앱으로(좌측 스트립 전환). 화면 XML 과 이미지를 MINI 용으로 바꿨고,\n"
             "프로그램(.so)·작업 프로그램은 원작 그대로입니다. _defaults/ 는 설치 앱이 차에 설정이 없을 때만 써 주는 기본값.\n"
             "포함(%d): %s.\n\n원작: inotbarnacle/ID6_apps_prerelease (MIT).\n"
             % (label, len(picked), ", ".join(picked)), encoding="utf-8")
         write_sums(ko)
         zipdir(ko, out / zip_name)
+        if args.fullscreen:
+            # 12/30 풀스크린 시험판(테스트카 전용, 따로 올림): 같은 패키지에서 프로그램만 시험판(-DMINIAPPS_FS)으로 바꾸고,
+            # 화면 프로그램과 그림 묶음을 MINIApps 폴더에 더한다. 화면 XML·이미지 묶음·작업 프로그램은 일반판과 같다.
+            fs_src = Path(args.fullscreen)
+            for need in (NATIVE_OUT / "fs" / "libMINIApps.so", NATIVE_OUT / "mini-apps-screen-qnx", NATIVE_OUT / "mini-car-info-qnx", NATIVE_OUT / "mini-most-vehicle-qnx", fs_src / "fs_pack.bin"):
+                if not need.is_file():
+                    raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(need))
+            shutil.copyfile(NATIVE_OUT / "fs" / "libMINIApps.so", ko / "MINIApps" / "libMINIApps.so")
+            shutil.copyfile(NATIVE_OUT / "mini-apps-screen-qnx", ko / "MINIApps" / "mini-apps-screen-qnx")
+            (ko / "MINIApps" / "mini-apps-screen-qnx").chmod(0o755)
+            shutil.copyfile(fs_src / "fs_pack.bin", ko / "MINIApps" / "fs_pack.bin")
+            for tool in ("mini-car-info-qnx", "mini-most-vehicle-qnx"):   # 읽기 전용 도구: 정비 주기·D/S/M, 타이어
+                shutil.copyfile(NATIVE_OUT / tool, ko / "MINIApps" / tool)
+                (ko / "MINIApps" / tool).chmod(0o755)
+            # 12/31 iDrive 화면 테마: 테마 화면이 부르는 도구(mini-theme-qnx)와 테마 파일(테마 하나 = 파일 하나)
+            if not args.themes:
+                raise SystemExit("풀스크린 시험판에는 --themes <tools/theme/make_themes.py 출력 폴더> 가 필요합니다")
+            th_src = Path(args.themes)
+            keys = [l.split("\t")[0] for l in (th_src / "themes.txt").read_text(encoding="utf-8").splitlines() if l]
+            if keys != ["gp", "tailored", "spring", "summer", "autumn", "winter"]:   # 프로그램(mini_apps.cpp kThemeKey)·화면(fs_scenes.c)과 같은 순서
+                raise SystemExit("테마 순서가 프로그램과 다릅니다: %s" % keys)
+            if not (NATIVE_OUT / "mini-theme-qnx").is_file():
+                raise SystemExit("풀스크린 시험판에 필요한 파일이 없습니다: " + str(NATIVE_OUT / "mini-theme-qnx"))
+            shutil.copyfile(NATIVE_OUT / "mini-theme-qnx", ko / "MINIApps" / "mini-theme-qnx")
+            (ko / "MINIApps" / "mini-theme-qnx").chmod(0o755)
+            (ko / "MINIApps" / "themes").mkdir(exist_ok=True)
+            for k in keys:
+                data = (th_src / (k + ".mth")).read_bytes()
+                if not data.startswith(b"MINITHEME1\nmini/") or len(data) > 6 * 1024 * 1024:
+                    raise SystemExit("테마 파일이 이상합니다: " + k)
+                (ko / "MINIApps" / "themes" / (k + ".mth")).write_bytes(data)
+                # 테마의 둘째 파일(아이콘·미리 보기): 업데이트 때 바뀐 파일만 차에 올라가도록 나눠 둔다(12/31)
+                if (th_src / (k + ".icons.mth")).is_file():
+                    idata = (th_src / (k + ".icons.mth")).read_bytes()
+                    if not idata.startswith(b"MINITHEME1\nmini/") or len(idata) > 6 * 1024 * 1024:
+                        raise SystemExit("테마 아이콘 파일이 이상합니다: " + k)
+                    (ko / "MINIApps" / "themes" / (k + ".icons.mth")).write_bytes(idata)
+            # 테마 이름표: 설치 앱이 '설치할 테마 고르기'에 이 이름을 보여 준다(12/31)
+            shutil.copyfile(th_src / "themes.txt", ko / "MINIApps" / "themes" / "themes.txt")
+            # 화면 정의에 시작 화면·타이어·정비·테마 화면, 탭 8칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)
+            import fs_xml
+            import xml.etree.ElementTree as _ET
+            _t = _ET.parse(str(ko / "MINIApps" / "MINIApps.xml")); fs_xml.add_fullscreen(_t.getroot())
+            _t.write(str(ko / "MINIApps" / "MINIApps.xml"), encoding="utf-8", xml_declaration=True)
+            # 커서 버튼 번호(화면마다 눈에 보이는 순서) — 플러그인이 읽어, 화면에 들어올 때 커서를 원하는 칸에 둔다
+            (ko / "MINIApps" / "fs_buttons.txt").write_text(fs_xml.add_fullscreen.buttons, encoding="ascii")
+            (ko / "README-KO.md").write_text(
+                "# MINI APPS 풀스크린 시험판 (테스트카 전용)\n\n"
+                "일반 MINI APPS 와 같은 앱에, 화면 전체에 직접 그리는 창(mini-apps-screen-qnx)을 더한 시험판입니다. 실차에서 확인된 적이 없습니다.\n"
+                "앱을 열면 덱 화면 위에 전체 화면 그림이 뜨고, 앱을 나가거나 후진 기어를 넣으면 사라져야 합니다.\n"
+                "기록: /dev/shmem/mini-apps-screen.log\n\n"
+                "## iDrive 화면 테마 (12/31)\n\n"
+                "MINI APPS 의 '테마' 화면에서 고르면 mini-theme-qnx 가 차의 iDrive 그림(바탕·상태 줄·아이콘)을 themes/<테마>.mth 의 그림으로 바꿉니다.\n"
+                "차의 원래 그림은 /var/opt/hmi/data/ID5/MINITheme/factory/ 에 처음 한 번 보관하고, '순정으로 되돌리기'가 그것을 되돌려 놓습니다.\n"
+                "기록: /var/opt/hmi/data/ID5/MINITheme/log.txt\n", encoding="utf-8")
+            write_sums(ko)
+            (out / "fullscreen").mkdir(exist_ok=True)
+            zipdir(ko, out / "fullscreen" / zip_name)
         built.append(ko)
 
     for sub in [en] + built:

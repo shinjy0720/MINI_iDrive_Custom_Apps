@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "릴리스 태그 (gauge- 로 시작)"
+        description: "릴리스 태그 (gauge- 로 시작. 태그에 fullscreen 이 들어 있으면 한글판 zip 이 MINI APPS 풀스크린 판)"
         required: true
         default: "gauge-v4"
       upstream_tag:
@@ -64,12 +64,31 @@ jobs:
           clang --version | head -1
           bash native/build.sh
           ls -l native/out/*.so
+          # 빠른 MOST 수집기 호스트 시험(묶음 요청·답 풀기·프레임)
+          (cd native && gcc -w -DGAUGE_TAG='"t"' -Isrc/most -Isrc/common tests/test_most_collector.c src/common/gauge_core.c -lm -o /tmp/tmc && /tmp/tmc)
+          (cd native && gcc -std=c99 -Wall -Werror tests/test_gear_estimate.c -lm -o /tmp/tge && /tmp/tge)
+          # 풀스크린 시험판의 읽기 도구: 정비 주기 목록 풀기, D/S/M 판단
+          (cd native && gcc -std=gnu99 -w -Isrc/most tests/test_car_info.c -o /tmp/tci && /tmp/tci)
+          # 순정 카드의 그림: 차의 PNG 를 읽어 줄이기(줄 필터 다섯 가지)
+          (cd native && gcc -std=gnu99 -w -Isrc/fullscreen tests/test_fs_png.c -lz -o /tmp/tpng && /tmp/tpng)
+          # 테마 도구: 적용·거부·실패한 쓰기 되돌리기·순정 복구·자동 복구
+          sh native/tests/test_mini_theme.sh
 
       - name: Build gauge packages
         run: |
-          python3 tools/gauge/build.py --src up/tree --out dist
+          python3 -m pip install --quiet --break-system-packages pillow numpy || python3 -m pip install --quiet pillow numpy
+          # iDrive 화면 테마 여섯 개: 바탕·상태 줄은 tools/theme/drawn/*.zip(릴리스마다 같은 바이트), 아이콘·미리 보기는 tools/theme/derived/*.zip 에서
+          python3 tools/theme/make_themes.py dist-themes
+          # 풀스크린 시험판의 그림 묶음은 레포에 든 것(tools/fullscreen/pack/fs_pack.bin — pack.py 로 만들고 PC 에서 그려 본 그 파일)을 쓴다
+          python3 tools/gauge/build.py --src up/tree --out dist --fullscreen tools/fullscreen/pack --themes dist-themes
           python3 tools/gauge/check.py dist/MINI-iDrive-Gauges-KO.zip
+          python3 tools/gauge/check.py dist/fullscreen/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist
+
+      # 12/30 (사용자: "그냥 게이지 레포에 릴리스업해"): 태그에 fullscreen 이 들어 있으면 한글판 zip 자리에 풀스크린 시험판을 올린다
+      - name: Full-screen test as the Korean package
+        if: ${{ github.event_name != 'pull_request' && contains(github.event.inputs.tag, 'fullscreen') }}
+        run: cp dist/fullscreen/MINI-iDrive-Gauges-KO.zip dist/MINI-iDrive-Gauges-KO.zip
 
       # 12/30 (사용자): 릴리스 이름 = 레포 이름 + v<버전> (태그 gauge-v0.9.4-beta.fullscreen → "MINI_iDrive_Custom_Apps v0.9.4-beta.fullscreen")
       - name: Release title
@@ -85,8 +104,29 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag }}
           name: ${{ env.REL_TITLE }}
+          prerelease: false   # 12/30: 설치 앱은 정식 릴리스 중 최신 1개만 보여 줌 — 프리릴리스로 올리면 앱에 안 나옴
           body: |
             BMW/MINI NBT Evo iDrive 센터 화면용 게이지(ID6 Apps). 앱의 'iDrive 게이지' 탭이 여기서 받아 설치합니다.
+
+            ※ 태그에 fullscreen 이 들어 있는 판은 **MINI APPS 풀스크린 시험판**입니다(실차 미확인): 시작 화면 + 실시간·변속·런치·고장 코드·타이어·정비를 화면 전체에 직접 그립니다. 문제가 있으면 이전 판(gauge-v0.8.18-beta.miniapps)을 다시 설치하세요. 기록: /dev/shmem/mini-apps-screen.log, mini-most-vehicle.log, mini-car-info.log
+
+            ※ 0.9.17 부터 **iDrive 화면 테마**(MINI APPS 의 '테마' 화면, 실차 미확인): 차의 iDrive 바탕·상태 줄·아이콘을 여섯 테마로 바꿉니다. 차의 원래 그림은 보관해 두고 '순정으로 되돌리기'로 되돌립니다.
+            게이지를 제거하기 전에는 먼저 테마를 순정으로 되돌려 주세요(되돌리는 도구가 같이 지워집니다).
+            0.9.18: 테마 이름을 색으로(핑크·아쿠아·오렌지·아이스 블루), 차의 테마 화면에는 설치한 테마만 보임. **설치 앱 PC v3.2.145 / Android v3.2.150 이상으로 설치하세요**(설치할 테마를 고르고, 바뀐 파일만 올립니다).
+
+            0.9.19: 화면 왼쪽의 탭을 없애고 맨 위에 '◀ 홈' 버튼 하나만 둠(실시간 화면에서 다이얼로 다른 화면에 못 가던 문제 때문 — 화면끼리는 시작 화면을 거쳐 오갑니다). 그 아래에 차의 실시간 값(기어·속도·RPM·냉각수·오일).
+
+            0.9.20: 테마가 iDrive 의 **색**(커서 · 패널 · 컨트롤러 · 글자 · 왼쪽 메뉴 바)도 바꿉니다(차의 색 표 두 개에서 색 값만 바꿈 — 이름 · 크기가 다른 iDrive 판에서는 테마 전체가 거절되고 아무것도 안 바뀜). 테마마다 메인 화면 가운데 틀이 제 모양입니다(GP 카드 · 테일러드 스티치 둥근 네모 · 핑크 벚꽃 · 아쿠아 물결 · 오렌지 잔가지 고리 · 아이스 블루 눈송이 테두리). GP 는 포지드 카본과 빨간 띠의 새 바탕. 차의 테마 화면 작은 그림에도 틀이 보입니다. **실차 미확인: 색 표가 실제로 먹는지, 가운데 틀이 그림대로 나오는지.** 문제가 있으면 테마 화면의 '순정으로 되돌리기'.
+
+            0.9.21: 테마 도구에 파일 체크섬 계산(`--sum`, 읽기만). 차에 쓸 수 있는 cksum 이 없어 설치 앱이 큰 파일을 통째로 다시 읽어 비교하던 차(설치 20분)에서, 설치 앱 PC v3.2.149 / Android v3.2.154 이상이 이 도구로 비교합니다. 화면·테마 그림은 0.9.20 과 같습니다.
+
+            0.9.22: 실차에서 틀 모양과 색 표가 먹는 것을 확인. GP 는 카드 테두리가 거의 안 보였음(옅게 그려지는 그림에 넣었던 것) → 또렷한 선으로 옮김. 모든 테마에서 틀 뒤에 보이는 회색 원을 투명하게 해 보는 **시험**: GP 는 MAIN_LENS, 테일러드는 MAIN_SHADOW 색의 투명도를 0 으로(테마 도구가 색의 투명도 변경도 받음). 될지는 실차에서 봐야 합니다.
+
+            0.9.23: GP 틀의 제목 아래 가로 선을 뺌(CarPlay 위젯의 큰 아이콘과 겹쳤음). 테두리와 위아래 막대만 남습니다.
+
+            0.9.24: 테마 화면에 **'iDrive 다시 시작'** 버튼 — 테마를 바꾼 뒤 시동을 껐다 켜지 않아도 화면 프로그램만 다시 시작해 새 그림을 봅니다(설치 앱의 'HMI 리셋'과 같은 명령, 헤드유닛 재부팅 아님). 차가 서 있고 기어가 P(수동은 중립)일 때만, 두 번 눌러야 실행, 테마를 바꾸는 중에는 안 됨. **실차 미확인: 플러그인이 보낸 명령이 먹는지.**
+
+            0.9.25: 테마 화면의 '순정' 카드와 첫 화면의 테마 칸이 **그 차의 순정 바탕 그림**을 보여 줍니다. 그림은 패키지에 들어 있지 않고, 화면 프로그램이 차에 있는 순정 파일(테마를 적용했으면 보관해 둔 순정 사본)을 읽어 작게 줄입니다(읽기만). 파일 이름이 다른 iDrive 판에서는 지금처럼 글자만.
 
             - MINI-iDrive-ID6Apps-EN.zip : 원작자 전체(영문, 무변경)
             - MINI-iDrive-Gauges-KO.zip : MINI 한글 커스텀 4종(실시간 게이지·변속 게이지·런치/가속 타이머·엔진 고장 코드) — GP 스타일, 바탕·칸 투명(iDrive 테마 바탕이 비침)
