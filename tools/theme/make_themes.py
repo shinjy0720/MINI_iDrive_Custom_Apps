@@ -20,6 +20,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import theme_frames as FR
+import theme_calendar as CAL
 
 BG = "mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/"
 SB = "mini/id6l/widgetasset/deliveries/Statusbar/id6light_statusbar/bitmaps/"
@@ -45,7 +46,8 @@ def bar(cols, sport):
     alpha = np.clip(shape * 25 + 2, 0, 25) if sport else np.full((bh, bw), 255, np.float32)
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha]).astype(np.uint8), "RGBA")
 
-EXTRA = dict(FR.FRAMES)                 # more drawn pictures of a theme, {head-unit path: picture}: its middle frame
+# more drawn pictures of a theme, {head-unit path: picture}: its middle frame and its calendar pad
+EXTRA = {k: (lambda k=k, f=f: {**f(), **CAL.pieces(k)}) for k, f in FR.FRAMES.items()}
 TABLES = ["mini/id6l/widget/CID_colorregistry.pbc", "mini/id6l/widget/colorregistry.pbc"]
 
 THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow colours
