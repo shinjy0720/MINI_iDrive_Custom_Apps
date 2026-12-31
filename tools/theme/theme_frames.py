@@ -1,7 +1,7 @@
 """Each theme's own middle frame ("lens") of the main screen, and GP's background (owner 12/31 14:30-15:23).
    The car draws the frame from four mask pictures on plain rectangles; which channel means what, and the sizes, were measured
    on the factory files (HMI NBTEvo_ID5_2403) - see theme_gp.py. The frame's middle is the middle of each picture.
-     gp        a card: small cut corners, a fine line, a line under the title, a lit bar let into the top and bottom edge
+     gp        a card: small cut corners, a fine line, a lit bar let into the top and bottom edge
                (car, 12/31 16:39: the outline sat in tex_lens, which iDrive draws very faintly, and only the bars showed;
                 the outline is in tex_cursor now, as the other themes' is)
      tailored  a rounded square with a row of stitches inside its edge
@@ -115,7 +115,8 @@ def _lines(w, h):
     d.line(_pts(w, h, _OUT + _OUT[:2]), fill=255, width=lw, joint="curve")
     for s in (-1, 1):                                                       # the recess the bar sits in, top and bottom
         d.line(_pts(w, h, [(-_BAR - 26, s * _HH), (-_BAR - 8, s * (_HH - _DIP)), (_BAR + 8, s * (_HH - _DIP)), (_BAR + 26, s * _HH)]), fill=255, width=lw, joint="curve")
-    d.line(_pts(w, h, [(-_HW, -86), (_HW, -86)]), fill=150, width=int(1.6 * _K))                                     # under the title
+    # no line under the title (car, 12/31 18:29): the widgets lay their content out differently - it ran through the top of
+    # the CarPlay widget's large icon
     return _small(im, w, h)
 def _bars(w, h):                                                            # drawn in the cursor's colour: silver in normal, red in sport
     im = Image.new("L", (w * _K, h * _K), 0); d = ImageDraw.Draw(im)
