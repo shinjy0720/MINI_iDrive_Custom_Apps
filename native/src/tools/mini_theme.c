@@ -76,6 +76,7 @@ static char g_rel[MAX_FILES][MAX_REL];
 static char g_old[MAX_FILES][MAX_REL];   /* every file ever replaced (the list restore reads), as it was before this run */
 static int g_oldn;
 static int g_n;
+static unsigned char g_refit[MAX_FILES];  /* 1: a colour table of another length - this car's own table gets the theme's colours by name */
 static unsigned char g_skip[MAX_FILES];   /* 1: this file of the theme does not fit this car - it is left out, never written */
 static int g_write_no;
 static long g_tsize[MAX_FILES];
@@ -199,6 +200,75 @@ static int table_fits(const unsigned char *factory, long nf, const unsigned char
   memset(g_colour, 0, sizeof g_colour); pb_walk(factory, 0, nf, 1, 0);
   for (i = 0; i < nf; ++i) if (factory[i] != theme[i] && !g_colour[i]) return 0;
   return 1;
+}
+
+/* 12/31 23:20 (a second car, iDrive 2103: its two tables are a few colours shorter than the ones the themes were made from,
+ * so 0.9.31 left the colours out). A table of another length is not written; instead THIS car's own table is taken and only
+ * the colour bytes of the entries the theme's table has under the same name (with the same count of colours) are set from
+ * it. Names, order, length and every other byte stay this car's. An entry the car has and the theme has not keeps its colour. */
+enum { MAX_ENTRIES = 400, MAX_NAME = 96, MAX_COLS = 6 };
+struct tentry { char name[MAX_NAME]; long col[MAX_COLS]; int ncol; };
+static struct tentry g_te[2][MAX_ENTRIES];
+static int entry_walk(const unsigned char *b, long lo, long hi, struct tentry *e, int depth) {
+  long i = lo;
+  if (depth > 8) return 0;
+  while (i < hi) {
+    unsigned long key, n; long a;
+    if (!pb_number(b, &i, hi, &key) || (key >> 3) == 0) return 0;
+    switch ((int)(key & 7)) {
+      case 0: if (!pb_number(b, &i, hi, &n)) return 0; break;
+      case 1: if (i + 8 > hi) return 0; i += 8; break;
+      case 5: if (i + 4 > hi) return 0; if (e->ncol < MAX_COLS) e->col[e->ncol] = i; ++e->ncol; i += 4; break;
+      case 2:
+        if (!pb_number(b, &i, hi, &n) || n > (unsigned long)(hi - i)) return 0;
+        a = i; i += (long)n;
+        if (pb_text(b, a, i)) { if (!e->name[0] && n < MAX_NAME) { memcpy(e->name, b + a, n); e->name[n] = 0; } }
+        else if (n > 1 && pb_walk(b, a, i, 0, depth + 1)) entry_walk(b, a, i, e, depth + 1);
+        break;
+      default: return 0;
+    }
+  }
+  return 1;
+}
+static int table_entries(const unsigned char *b, long n, struct tentry *out) {
+  long i = 0; int count = 0;
+  if (n <= 0 || n > MAX_TABLE || !pb_walk(b, 0, n, 0, 0)) return -1;
+  while (i < n) {
+    unsigned long key, len;
+    if (!pb_number(b, &i, n, &key)) return -1;
+    switch ((int)(key & 7)) {
+      case 0: if (!pb_number(b, &i, n, &len)) return -1; break;
+      case 1: i += 8; break;
+      case 5: i += 4; break;
+      case 2:
+        if (!pb_number(b, &i, n, &len) || len > (unsigned long)(n - i)) return -1;
+        if (count >= MAX_ENTRIES) return -1;
+        memset(&out[count], 0, sizeof out[count]);
+        if (entry_walk(b, i, i + (long)len, &out[count], 1) && out[count].name[0] && out[count].ncol > 0 && out[count].ncol <= MAX_COLS) ++count;
+        i += (long)len; break;
+      default: return -1;
+    }
+  }
+  return count;
+}
+/* the car's table (nf bytes) with the theme's colours by name, left in `theme`; returns its length (nf), 0 if it cannot be done */
+static long table_refit(const unsigned char *factory, long nf, unsigned char *theme, long nt, int *set) {
+  static unsigned char out[MAX_TABLE];
+  int na = table_entries(factory, nf, g_te[0]), nb = table_entries(theme, nt, g_te[1]), i, j, k, done = 0, from = 0;
+  if (na <= 0 || nb <= 0) return 0;
+  memcpy(out, factory, (size_t)nf);
+  for (i = 0; i < na; ++i) {
+    for (k = 0; k < nb; ++k) { j = (from + k) % nb; if (!strcmp(g_te[0][i].name, g_te[1][j].name)) break; }   /* same order: the next one, almost always */
+    if (k == nb) continue;
+    from = j + 1;
+    if (g_te[0][i].ncol != g_te[1][j].ncol) continue;
+    for (k = 0; k < g_te[0][i].ncol; ++k) memcpy(out + g_te[0][i].col[k], theme + g_te[1][j].col[k], 4);
+    ++done;
+  }
+  if (done * 2 < na) return 0;                              /* less than half the names known: not the same kind of table */
+  memcpy(theme, out, (size_t)nf);
+  if (set) *set = done;
+  return table_fits(factory, nf, theme, nf) ? nf : 0;       /* the same rule as ever: only colour bytes differ from this car's table */
 }
 
 /* every folder of path (not its last part) */
@@ -430,7 +500,11 @@ int main(int argc, char **argv) {
       long nf;
       if (na <= 0) { say("not on this iDrive, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
       saved_path(s, sizeof s, i); nf = read_file(s, g_a); if (nf <= 0) nf = read_file(p, g_a);
-      if (!table_fits(g_a, nf, g_b, nb)) { say("another colour table than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
+      if (!table_fits(g_a, nf, g_b, nb)) {
+        int set = 0; char num[24];
+        if (table_refit(g_a, nf, g_b, nb, &set) > 0) { g_refit[i] = 1; snprintf(num, sizeof num, " (%d colours by name)", set); say("this iDrive's own colour table takes the theme's colours: %s%s", g_rel[i], num); }
+        else { say("another colour table than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
+      }
       continue;
     }
     if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
@@ -507,6 +581,11 @@ int main(int argc, char **argv) {
     live_path(p, sizeof p, i);
     n = theme_picture(i, g_b);
     if (n <= 0) { result = 15; break; }
+    if (g_refit[i]) {                                       /* this car's own table (its saved factory copy) with the theme's colours */
+      long nf; saved_path(s, sizeof s, i); nf = read_file(s, g_a);
+      n = nf > 0 ? table_refit(g_a, nf, g_b, n, 0) : 0;
+      if (n <= 0) { say("%s: %s", g_rel[i], "colour table could not be fitted"); result = 15; break; }
+    }
     if (same_contents(p, g_b, n)) continue;
     if (replace_file(p, g_b, n, 1) != 0) result = 15;
     else if (!same_contents(p, g_b, n)) result = 16;

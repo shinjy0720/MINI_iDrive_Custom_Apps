@@ -52,8 +52,12 @@ T = "mini/id6l/widget/CID_colorregistry.pbc"
 base = [("CID_MINI_GLOBAL_MAIN_CURSOR", [(255, 255, 247, 115)]), ("CID_MINI_GOKART_MAIN_CURSOR", [(255, 17, 5, 204)]), ("Domain1_Active", [(255, 0, 212, 255), (255, 19, 6, 227)])]
 def recol(f): return [(n, [f(c) for c in cs]) for n, cs in base]
 tables = {"live": table(base), "tbl-ok": table(recol(lambda c: (c[0], 10, 20, 30))), "tbl-ok2": table(recol(lambda c: (c[0], 90, 80, 70))),
-          "tbl-alpha": table(recol(lambda c: (128, c[1], c[2], c[3]))), "tbl-name": table(base).replace(b"MAIN_CURSOR", b"MAIN_CURSOX", 1),
-          "tbl-long": table(base) + b"\x08\x01", "tbl-junk": bytes(len(table(base)))}
+          "tbl-alpha": table(recol(lambda c: (128, c[1], c[2], c[3]))), "tbl-junk": bytes(len(table(base))),
+          "tbl-strange": table([("A_" + n, cs) for n, cs in base]),
+          # a table from another iDrive version: one more entry in the middle, one name this car has not - colours go over by name
+          "tbl-other": table([(n, [(c[0], 10, 20, 30) for c in cs]) for n, cs in base[:1] + [("CID_MINI_GOKART_PANEL_WAITING", [(255, 1, 2, 3)])] + base[1:]]),
+          "tbl-name": table(recol(lambda c: (c[0], 10, 20, 30))).replace(b"GLOBAL_MAIN_CURSOR", b"GLOBAL_MAIN_CURSOX", 1),
+          "want-name": table([base[0]] + recol(lambda c: (c[0], 10, 20, 30))[1:])}
 for th, data in tables.items():
     q = os.path.join(d, th, T); os.makedirs(os.path.dirname(q), exist_ok=True); open(q, "wb").write(data)
     if th != "live": open(os.path.join(d, th, "files.txt"), "w").write(T + "\n")
@@ -147,9 +151,13 @@ run --restore; [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" && grep -q factory 
 [ -z "$(find "$D/live" -name '*.minitheme-new')" ] || { echo "a temporary file was left"; exit 1; }
 # colour tables: only colour values may differ from the car's table
 T=mini/id6l/widget/CID_colorregistry.pbc
-for bad in tbl-name tbl-long tbl-junk; do
+for bad in tbl-strange tbl-junk; do
   run --apply "$D/$bad.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/orig/$T" || { echo "$bad was not refused ($RC)"; exit 1; }
 done
+# a table of another iDrive version (another length, another set of names): this car's own table with the theme's colours by name
+run --apply "$D/tbl-other.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "a table of another version was not fitted by name ($RC)"; exit 1; }
+run --apply "$D/tbl-name.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/want-name/$T" || { echo "an entry the theme does not know did not keep its colour ($RC)"; exit 1; }
+run --restore; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" || { echo "restore after a fitted table failed ($RC)"; exit 1; }
 run --check "$D/tbl-ok.mth"; [ $RC = 0 ] || { echo "a fitting colour table was refused ($RC)"; exit 1; }
 run --apply "$D/tbl-ok.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the colour table was not applied ($RC)"; exit 1; }
 # 0.9.22: a colour's alpha may change too (to try making the round disc behind the middle frame see-through)
