@@ -34,6 +34,29 @@ for base, (depth, ct) in (("live", (8, 4)), ("colour", (8, 6)), ("greyagain", (8
     if base != "live": open(os.path.join(d, base, "files.txt"), "w").write(g + "\n")
 os.makedirs(os.path.join(d, "outside"), exist_ok=True); open(os.path.join(d, "outside", "files.txt"), "w").write("bmw/id6l/x/y.png\n")
 os.makedirs(os.path.join(d, "dots"), exist_ok=True); open(os.path.join(d, "dots", "files.txt"), "w").write("mini/../../etc/x.png\n")
+# a colour table (.pbc, 12/31): entries of a name and one or two 4-byte colours (alpha, blue, green, red), as iDrive's are.
+# A theme's table may differ from the car's only in blue, green, red.
+def vi(n):
+    o = b""
+    while True:
+        b = n & 0x7f; n >>= 7; o += bytes([b | (0x80 if n else 0)])
+        if not n: return o
+def fld(no, wire, body): return vi(no << 3 | wire) + (vi(len(body)) + body if wire == 2 else body)
+def table(cols):
+    out = b""
+    for k, (name, cs) in enumerate(cols):
+        inner = fld(1, 2, fld(1, 0, vi(k + 1)) + fld(2, 2, name.encode())) + b"".join(fld(2, 2, fld(1, 5, bytes(c))) for c in cs)
+        out += fld(1, 2, inner)
+    return out
+T = "mini/id6l/widget/CID_colorregistry.pbc"
+base = [("CID_MINI_GLOBAL_MAIN_CURSOR", [(255, 255, 247, 115)]), ("CID_MINI_GOKART_MAIN_CURSOR", [(255, 17, 5, 204)]), ("Domain1_Active", [(255, 0, 212, 255), (255, 19, 6, 227)])]
+def recol(f): return [(n, [f(c) for c in cs]) for n, cs in base]
+tables = {"live": table(base), "tbl-ok": table(recol(lambda c: (c[0], 10, 20, 30))), "tbl-ok2": table(recol(lambda c: (c[0], 90, 80, 70))),
+          "tbl-alpha": table(recol(lambda c: (128, c[1], c[2], c[3]))), "tbl-name": table(base).replace(b"MAIN_CURSOR", b"MAIN_CURSOX", 1),
+          "tbl-long": table(base) + b"\x08\x01", "tbl-junk": bytes(len(table(base)))}
+for th, data in tables.items():
+    q = os.path.join(d, th, T); os.makedirs(os.path.dirname(q), exist_ok=True); open(q, "wb").write(data)
+    if th != "live": open(os.path.join(d, th, "files.txt"), "w").write(T + "\n")
 # each theme folder -> one theme file (<name>.mth), the form the tool takes
 for th in os.listdir(d):
     lst = os.path.join(d, th, "files.txt")
@@ -120,4 +143,15 @@ for n in 1 2 3; do run --started; run --healthy; done
 run --started; [ $RC = 0 ] && same "$D/live/$A" "$D/theme1/$A" || { echo "a start after the probation changed something"; exit 1; }
 run --restore; [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" && grep -q factory "$D/var/applied" || { echo "final restore failed ($RC)"; exit 1; }
 [ -z "$(find "$D/live" -name '*.minitheme-new')" ] || { echo "a temporary file was left"; exit 1; }
+# colour tables: only colour values may differ from the car's table
+T=mini/id6l/widget/CID_colorregistry.pbc
+for bad in tbl-alpha tbl-name tbl-long tbl-junk; do
+  run --apply "$D/$bad.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/orig/$T" || { echo "$bad was not refused ($RC)"; exit 1; }
+done
+run --check "$D/tbl-ok.mth"; [ $RC = 0 ] || { echo "a fitting colour table was refused ($RC)"; exit 1; }
+run --apply "$D/tbl-ok.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the colour table was not applied ($RC)"; exit 1; }
+run --apply "$D/tbl-alpha.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/tbl-ok/$T" || { echo "tbl-alpha over a theme was not refused ($RC)"; exit 1; }
+run --apply "$D/tbl-ok2.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok2/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the second colour table was not applied ($RC)"; exit 1; }
+run --apply "$D/theme1.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" || { echo "a theme without a table left the old theme's table ($RC)"; exit 1; }
+run --restore; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" && same "$D/live/$A" "$D/orig/$A" || { echo "restore after the tables failed ($RC)"; exit 1; }
 echo "mini theme tool: ok"

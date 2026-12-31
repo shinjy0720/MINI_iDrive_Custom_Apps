@@ -1,0 +1,149 @@
+"""Theme colour tables (12/31): the car's two colour registries with only colour values changed - the same names, the same
+   size, every other byte the same (mini-theme-qnx refuses anything else: table_fits in native/src/tools/mini_theme.c).
+       python3 tools/theme/colours/make_colours.py <the car's mini/id6l/widget folder> [out = this folder]
+           -> <out>/<theme>/CID_colorregistry.pbc   cursor, panels, controller, menu bar ... (122 names; GLOBAL = normal, GOKART = sport)
+              <out>/<theme>/colorregistry.pbc       text colours (195 names, each normal and sport)
+   The made tables are kept in this folder (the factory tables are not in the repo, so a build cannot make them); they are for
+   HMI NBTEvo_ID5_2403, the test car the factory tables were read from (installer: 'theme files' fetch).
+   A colour is 4 bytes A, B, G, R. Normal colours: the teal family goes to the theme's hue, the yellow accent to the theme's
+   accent. Sport colours: the red family goes to the theme's sport hue. Then each theme's own choices by name (cursor, panels,
+   menu bar, titles). Warnings, drive-type colours, efficiency, parking, on-board computer, route and status colours stay."""
+import sys, os, re, colorsys, json
+
+THEMES = {   # lh/ls: lounge hue and saturation factor; acc: lounge accent; sh/ss: sport hue and saturation factor
+    "gp":       dict(name="GP",          lh=215, ls=0.22, ll=1.00, acc=(232, 18, 40),   sh=356, ss=1.00),
+    "tailored": dict(name="테일러드",     lh=214, ls=1.00, ll=1.00, acc=(244, 196, 48),  sh=335, ss=0.95),
+    "spring":   dict(name="핑크",        lh=338, ls=0.85, ll=1.00, acc=(200, 240, 140), sh=318, ss=0.90),
+    "summer":   dict(name="아쿠아",      lh=172, ls=1.00, ll=1.00, acc=(255, 154, 60),  sh=202, ss=1.00),
+    "autumn":   dict(name="오렌지",      lh=30,  ls=0.95, ll=1.00, acc=(255, 233, 168), sh=14,  ss=1.00),
+    "winter":   dict(name="아이스 블루",  lh=204, ls=0.55, ll=1.05, acc=(191, 233, 255), sh=212, ss=0.55),
+}
+# GP, second take (owner 12/31 13:44: too plain, too close to the factory sport world). The two modes mirror each other:
+# normal = racing grey with a silver cursor and red titles; sport = an all-red world (deep red panels, red cursor), silver titles.
+RED, SILVER, DARK = (232, 18, 40), (226, 231, 238), (14, 14, 14)
+_FOC = r"^(\(Round\)Speller Focused\?_Active|Active Focused\?_Active|SeeAll Focused_(Active|Inactive))$"
+_ACC = r"^(Domain\d_Active|Highlighted_Active|EditText_Domain\d_Active)$"
+# GP, fourth take (owner 12/31 14:00: the silver-and-graphite background with thin red lines). The background is grey now,
+# so red can sit on it again: normal = silver cursor, red titles and trim; sport = red cursor, silver titles. Panels black.
+WHITE, INK2, RED2 = (255, 255, 255), (176, 182, 191), (255, 42, 60)
+_PANELS = lambda m, k: {
+    m + "PANEL_POPUP": (22 * k // 10, 23 * k // 10, 27 * k // 10), m + "PANEL_POPUPFB_DARK": (18 * k // 10, 19 * k // 10, 22 * k // 10),
+    m + "PANEL_POPUPFB_LIGHT": (52, 55, 62), m + "PANEL_POPUPBORDER": RED, m + "PANEL_FUNCTIONBAR_DARK": (16 * k // 10, 17 * k // 10, 20 * k // 10),
+    m + "PANEL_FUNCTIONBAR_LIGHT": (26, 28, 32), m + "PANEL_SPLITSCREEN_DARK": (16 * k // 10, 17 * k // 10, 20 * k // 10),
+    m + "PANEL_SPLITSCREEN_LIGHT": (44, 47, 54), m + "ARROW_BACKPLATE": (34, 36, 42), m + "MAIN_DOTS": (124, 128, 136),
+    m + "CALENDAR_BACKGROUND": (34, 36, 42), m + "CONTROLLER_OUTLINE": (120, 126, 136)}
+THEMES["gp"]["cid"] = dict(_PANELS("GLOBAL_", 10), **_PANELS("GOKART_", 5))
+THEMES["gp"]["cid"].update({
+    "GLOBAL_MAIN_CURSOR": SILVER, "GLOBAL_PANEL_PREVIEW": SILVER, "GLOBAL_CURSOR_SECOND": RED, "GLOBAL_CONTROLLER_BLUE": RED,
+    "GLOBAL_BACKGROUND_HIGHLIGHT": (214, 220, 228), "GLOBAL_CALENDAR_UNFOCUSEDDARK": (196, 24, 34), "GLOBAL_SARAHRING_COMPLETE": SILVER,
+    "GLOBAL_SPLITSCREEN_LIGHT": SILVER,
+    "GOKART_MAIN_CURSOR": RED, "GOKART_PANEL_PREVIEW": RED, "GOKART_CONTROLLER_BLUE": RED, "GOKART_CONTROLLER_OUTLINE": SILVER,
+    "GOKART_BACKGROUND_HIGHLIGHT": (200, 206, 214), "GOKART_CALENDAR_UNFOCUSEDDARK": RED, "GOKART_SARAHRING_COMPLETE": RED})
+THEMES["gp"]["txt"] = [(_ACC, (RED2, SILVER))]
+THEMES["gp"]["txtmap"] = ({(0x83, 0xB8, 0xC2): INK2, (0x94, 0xAD, 0xB2): INK2, (0xAD, 0xE5, 0xF5): (232, 236, 242)},
+                          {(0x72, 0x85, 0x93): INK2, (0x77, 0x85, 0x8A): INK2, (0xBE, 0xD9, 0xEC): (232, 236, 242)})
+# the other themes, fitted to their own backgrounds (12/31 14:02): what the first sheets showed as hard to read
+THEMES["tailored"]["txt"] = [(_ACC, ((255, 255, 255), None)), (r"^Status_", ((24, 28, 48), None))]   # yellow title / grey clock on the yellow corner
+THEMES["spring"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (240, 210, 222), (0x94, 0xAD, 0xB2): (240, 210, 222)}, {})   # faint text sank into the pink
+THEMES["winter"]["acc"] = (255, 224, 140)                                                                # the title was as pale as plain text
+# the menu bar at the left (owner 12/31 14:04): PANEL_FUNCTIONBAR_DARK / _LIGHT, the dark tone of each theme's own background.
+# GP: graphite in normal, deep red in sport (the one large red surface of the theme).
+_BAR = {"gp": ((26, 28, 32), (128, 12, 22)), "tailored": ((18, 44, 110), (70, 12, 44)), "spring": ((86, 34, 58), (58, 14, 52)),
+        "summer": ((10, 62, 70), (8, 34, 64)), "autumn": ((74, 40, 18), (64, 22, 10)), "winter": ((40, 58, 86), (18, 30, 56))}
+for _k, (_l, _s) in _BAR.items():
+    _lt = lambda c: tuple(min(255, v + 10) for v in c)
+    THEMES[_k].setdefault("cid", {}).update({"GLOBAL_PANEL_FUNCTIONBAR_DARK": _l, "GLOBAL_PANEL_FUNCTIONBAR_LIGHT": _lt(_l),
+                                             "GOKART_PANEL_FUNCTIONBAR_DARK": _s, "GOKART_PANEL_FUNCTIONBAR_LIGHT": _lt(_s)})
+KEEP_CID =re.compile(r"PURE_|WARNING_|VEHICLE_|ECO_|CLIMATE|PDC_|PMA_|BOARDCOMPUTER_|QUIBLA")
+KEEP_TEXT = re.compile(r"^(Alternative|Bypass|Current_|Green_|Highway_|Normal_|Short_|Recom_|Warn|Accept|Decline|PHEV|Status_|Functionbar)")
+
+def hls(c): h, l, s = colorsys.rgb_to_hls(c[0] / 255, c[1] / 255, c[2] / 255); return h * 360, l, s
+def rgb(h, l, s): return tuple(int(round(v * 255)) for v in colorsys.hls_to_rgb((h % 360) / 360, max(0, min(1, l)), max(0, min(1, s))))
+def lounge(c, t):
+    h, l, s = hls(c)
+    if s >= 0.6 and 35 <= h <= 62 and l > 0.3:                      # the yellow accent
+        a = t["acc"]; ah, al, as_ = hls(a); return rgb(ah, al * (l / 0.5) if l < 0.5 else al, as_)
+    if s >= 0.12 and 150 <= h <= 235: return rgb(t["lh"], l * t["ll"], s * t["ls"])
+    return c
+def sport(c, t):
+    h, l, s = hls(c)
+    if s >= 0.3 and (h >= 340 or h <= 25): return rgb(t["sh"], l, s * t["ss"])
+    return c
+
+def varint(b, i):
+    v = s = 0
+    while True:
+        c = b[i]; i += 1; v |= (c & 0x7f) << s; s += 7
+        if not c & 0x80: return v, i
+def walk(b, lo, hi):
+    """fields of b[lo:hi] as (field, wire, value offset, value end); None if it is not a message"""
+    out = []; i = lo
+    try:
+        while i < hi:
+            key, i = varint(b, i); f, w = key >> 3, key & 7
+            if f == 0: return None
+            if w == 0: _, j = varint(b, i); out.append((f, w, i, j)); i = j
+            elif w == 2:
+                n, i = varint(b, i)
+                if i + n > hi: return None
+                out.append((f, w, i, i + n)); i += n
+            elif w == 5: out.append((f, w, i, i + 4)); i += 4
+            elif w == 1: out.append((f, w, i, i + 8)); i += 8
+            else: return None
+        return out if i == hi else None
+    except IndexError: return None
+def is_text(v): return len(v) >= 3 and all(32 <= c < 127 for c in v)
+def entry(b, lo, hi, name, cols):
+    fs = walk(b, lo, hi)
+    if fs is None: return
+    for f, w, a, e in fs:
+        if w == 5: cols.append(a)
+        elif w == 2:
+            if is_text(b[a:e]): name.append(b[a:e].decode("ascii"))
+            elif e - a > 1: entry(b, a, e, name, cols)
+def entries(b):
+    out = []
+    for f, w, a, e in walk(b, 0, len(b)):
+        if w != 2: continue
+        name, cols = [], []; entry(b, a, e, name, cols)
+        out.append((name[0] if name else "?", cols))
+    return out
+def get(b, o): return (b[o + 3], b[o + 2], b[o + 1])
+def put(b, o, c): b[o + 1], b[o + 2], b[o + 3] = c[2], c[1], c[0]
+
+def make(src, t):
+    cid = bytearray(open(os.path.join(src, "CID_colorregistry.pbc"), "rb").read())
+    txt = bytearray(open(os.path.join(src, "colorregistry.pbc"), "rb").read())
+    n = 0
+    for name, cols in entries(bytes(cid)):
+        if KEEP_CID.search(name) or len(cols) != 1: continue
+        f = lounge if "_GLOBAL_" in name else sport if "_GOKART_" in name else None
+        if not f: continue
+        c = get(cid, cols[0]); d = f(c, t)
+        d = t.get("cid", {}).get(name.replace("CID_MINI_", ""), d)
+        if d != c: put(cid, cols[0], d); n += 1
+    m = 0
+    for name, cols in entries(bytes(txt)):
+        over = next((v for k, v in t.get("txt", []) if re.search(k, name)), None)
+        if len(cols) != 2 or (KEEP_TEXT.search(name) and not over): continue
+        over = over or (None, None)
+        for o, f, ov in zip(cols, (lounge, sport), over):
+            c = get(txt, o); d = ov or f(c, t)
+            if not ov and "txtmap" in t: d = t["txtmap"][0 if f is lounge else 1].get(c, d)
+            if d != c: put(txt, o, d); m += 1
+    return bytes(cid), bytes(txt), n, m
+
+if __name__ == "__main__":
+    src, out = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else os.path.dirname(os.path.abspath(__file__))
+    f0 = open(os.path.join(src, "CID_colorregistry.pbc"), "rb").read(); f1 = open(os.path.join(src, "colorregistry.pbc"), "rb").read()
+    e0, e1 = entries(f0), entries(f1); assert len(e0) == 122 and len(e1) == 195, (len(e0), len(e1))
+    for k, t in THEMES.items():
+        cid, txt, n, m = make(src, t)
+        assert len(cid) == len(f0) and len(txt) == len(f1)
+        assert [x[0] for x in entries(cid)] == [x[0] for x in e0] and [x[0] for x in entries(txt)] == [x[0] for x in e1]
+        diff = lambda a, b: {i for i in range(len(a)) if a[i] != b[i]}
+        ok0 = {o + j for _, cs in e0 for o in cs for j in (1, 2, 3)}; ok1 = {o + j for _, cs in e1 for o in cs for j in (1, 2, 3)}
+        assert diff(cid, f0) <= ok0 and diff(txt, f1) <= ok1          # only colour bytes differ, alpha untouched
+        os.makedirs(os.path.join(out, k), exist_ok=True)
+        open(os.path.join(out, k, "CID_colorregistry.pbc"), "wb").write(cid); open(os.path.join(out, k, "colorregistry.pbc"), "wb").write(txt)
+        print("%-9s 부품 색 %d개, 글자 색 %d개 바뀜" % (k, n, m))

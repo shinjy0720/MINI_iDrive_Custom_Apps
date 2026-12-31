@@ -19,7 +19,7 @@
  *   mini-theme-qnx --healthy             this start has lasted a minute
  *
  * Safety:
- *   - only .png files below mini/ (no "..", no absolute path); the file must exist on this iDrive and be a PNG with the same
+ *   - only .png files (and, 12/31, .pbc colour tables: see table_fits) below mini/ (no "..", no absolute path); the file must exist on this iDrive and be a PNG with the same
  *     header as the new one - a theme made for another screen size is refused before anything is written (code 30);
  *   - the factory file is saved once to /var/opt/hmi/data/ID5/MINITheme/factory/<path> and compared; a saved copy is never
  *     written again, so it stays the factory file whatever is applied later;
@@ -148,7 +148,53 @@ static int kind_fits(const unsigned char a[10], const unsigned char b[10]) {
 static int rel_ok(const char *rel) {
   size_t n = strlen(rel);
   if (n < 10 || n >= MAX_REL || memcmp(rel, "mini/", 5) != 0 || strstr(rel, "..") || strstr(rel, "//")) return 0;
-  return strcmp(rel + n - 4, ".png") == 0;
+  return strcmp(rel + n - 4, ".png") == 0 || strcmp(rel + n - 4, ".pbc") == 0;
+}
+static int is_table(const char *rel) { size_t n = strlen(rel); return n > 4 && strcmp(rel + n - 4, ".pbc") == 0; }
+
+/* A colour table (.pbc, 12/31): iDrive's list of named colours - cursor, panels, text. It is a protobuf message; a colour is a
+ * 4-byte field: alpha, blue, green, red. A theme's table may differ from the factory one ONLY in the blue, green and red bytes
+ * of those fields: the same length, the same names, the same everything else. So a table made for another iDrive version, or
+ * a damaged one, is refused and nothing is changed. */
+enum { MAX_TABLE = 65536 };
+static unsigned char g_colour[MAX_TABLE];
+static int pb_number(const unsigned char *b, long *i, long hi, unsigned long *v) {
+  int shift = 0; *v = 0;
+  while (*i < hi && shift < 35) { unsigned char c = b[(*i)++]; *v |= (unsigned long)(c & 0x7f) << shift; shift += 7; if (!(c & 0x80)) return 1; }
+  return 0;
+}
+static int pb_text(const unsigned char *b, long lo, long hi) {
+  long i; if (hi - lo < 3) return 0;
+  for (i = lo; i < hi; ++i) if (b[i] < 32 || b[i] > 126) return 0;
+  return 1;
+}
+/* is b[lo..hi) a message? with mark set, its colour bytes are noted (those of the messages inside it too) */
+static int pb_walk(const unsigned char *b, long lo, long hi, int mark, int depth) {
+  long i = lo;
+  if (depth > 8) return 0;
+  while (i < hi) {
+    unsigned long key, n; long a;
+    if (!pb_number(b, &i, hi, &key) || (key >> 3) == 0) return 0;
+    switch ((int)(key & 7)) {
+      case 0: if (!pb_number(b, &i, hi, &n)) return 0; break;
+      case 1: if (i + 8 > hi) return 0; i += 8; break;
+      case 5: if (i + 4 > hi) return 0; if (mark) { g_colour[i + 1] = g_colour[i + 2] = g_colour[i + 3] = 1; } i += 4; break;
+      case 2:
+        if (!pb_number(b, &i, hi, &n) || n > (unsigned long)(hi - i)) return 0;
+        a = i; i += (long)n;
+        if (mark && n > 1 && !pb_text(b, a, i) && pb_walk(b, a, i, 0, depth + 1)) pb_walk(b, a, i, 1, depth + 1);
+        break;
+      default: return 0;
+    }
+  }
+  return 1;
+}
+static int table_fits(const unsigned char *factory, long nf, const unsigned char *theme, long nt) {
+  long i;
+  if (nf <= 0 || nf != nt || nf > MAX_TABLE || !pb_walk(factory, 0, nf, 0, 0)) return 0;
+  memset(g_colour, 0, sizeof g_colour); pb_walk(factory, 0, nf, 1, 0);
+  for (i = 0; i < nf; ++i) if (factory[i] != theme[i] && !g_colour[i]) return 0;
+  return 1;
 }
 
 /* every folder of path (not its last part) */
@@ -360,6 +406,13 @@ int main(int argc, char **argv) {
     live_path(p, sizeof p, i);
     na = read_file(p, g_a); nb = theme_picture(i, g_b);
     if (nb <= 0) { say("missing in the theme: %s%s", g_rel[i], 0); return 12; }
+    if (is_table(g_rel[i])) {                               /* a colour table: against the factory one (its saved copy once a theme is in its place) */
+      long nf;
+      if (na <= 0) { say("not on this iDrive: %s%s", g_rel[i], 0); return 30; }
+      saved_path(s, sizeof s, i); nf = read_file(s, g_a); if (nf <= 0) nf = read_file(p, g_a);
+      if (!table_fits(g_a, nf, g_b, nb)) { say("another colour table than this iDrive's: %s%s", g_rel[i], 0); return 30; }
+      continue;
+    }
     if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture: %s%s", g_rel[i], 0); return 30; }
     saved_path(s, sizeof s, i);                             /* the kind to fit is the factory file's: its saved copy once an earlier theme is in its place */
     { long ns = read_file(s, g_a); unsigned char ks[10]; if (ns > 0 && png_kind(g_a, ns, ks)) memcpy(ka, ks, 10); }

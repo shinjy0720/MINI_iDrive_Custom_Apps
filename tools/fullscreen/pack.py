@@ -215,7 +215,7 @@ def add_bg_with(name, s, pastes):
     return add(name, K_RGB, 0, 0, np.dstack([a, np.full((H, W), 255, np.uint8)]).astype(np.uint8))
 
 
-s = gp.Scr(6); s.text(150, 30, "iDrive 화면 테마", ko(22), INK, "lm"); s.text(150, 60, "차의 iDrive 화면 바탕 · 상태 줄 · 아이콘을 바꿉니다. 다시 시동하면 보입니다.", ko(14), DIM, "lm")
+s = gp.Scr(6); s.text(150, 30, "iDrive 화면 테마", ko(22), INK, "lm"); s.text(150, 60, "차의 iDrive 화면 바탕 · 상태 줄 · 아이콘 · 색을 바꿉니다. 다시 시동하면 보입니다.", ko(14), DIM, "lm")
 # 12/31 (the owner: only the installed themes show on the car): the cards are drawn by the program, one for each theme
 # whose file is there, side by side from the left; the background has none
 s.cell(150, 300, 1116, 100, 14)

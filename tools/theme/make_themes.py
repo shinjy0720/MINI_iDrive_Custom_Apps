@@ -11,12 +11,14 @@
    Every picture here is our own drawing (no factory picture is copied or recoloured): the two backgrounds and the two
    status-bar strips of each theme. They are saved in the factory files' own format - 8-bit RGBA, not interlaced - because the
    tool refuses a picture whose header differs from the one on the car.
-   Six themes (owner 12/30): GP, tailored (four-colour fan), spring, summer, autumn, winter."""
-import sys, os, math, zipfile, struct
+   Six themes (owner 12/30): GP, tailored (four-colour fan), spring, summer, autumn, winter.
+   12/31: each theme's first file also carries its two colour tables (tools/theme/colours/<theme>/, see make_colours.py there),
+   and GP has its own background and the main screen's middle frame as a cut square (theme_gp.py)."""
+import sys, os, math, zipfile, struct, shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import theme_bg as B, theme_fan as F
+import theme_bg as B, theme_fan as F, theme_gp as G
 
 W, H, xx, yy = B.W, B.H, B.xx, B.yy
 BG = "mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/"
@@ -85,8 +87,11 @@ def bar(cols, sport):
     alpha = np.clip(shape * 25 + 2, 0, 25) if sport else np.full((bh, bw), 255, np.float32)
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), alpha]).astype(np.uint8), "RGBA")
 
+EXTRA = {"gp": G.lens_pictures}        # more drawn pictures of one theme: {head-unit path: picture}
+TABLES = ["mini/id6l/widget/CID_colorregistry.pbc", "mini/id6l/widget/colorregistry.pbc"]
+
 THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow colours
-    ("gp", "GP", B.gp, gp_sport, [(226, 24, 40)]),
+    ("gp", "GP", lambda: G.background(False), lambda: G.background(True), [(226, 24, 40)]),
     ("tailored", "테일러드", lambda: F.fan([LIME, YEL, PINK, BLUE], ORIGIN, ANG), fan_sport, [BLUE, PINK, YEL, LIME]),
     ("spring", "핑크", B.spring, lambda: night(B.spring(), 0.26, (22, 16, 20), (240, 150, 180)), [(236, 130, 168)]),
     ("summer", "아쿠아", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
@@ -120,17 +125,27 @@ def main(out, icons=True, redraw=False):
         if redraw or not os.path.isfile(drawn):
             pics = {"global": normal(), "gokart": sport(), "bar_global": bar(cols, False), "bar_gokart": bar(cols, True)}
             for k, img in pics.items(): save(img, folder, PATHS[k])
+            more = EXTRA[key]() if key in EXTRA else {}
+            for rel, img in more.items(): save(img, folder, rel)
             os.makedirs(os.path.dirname(drawn), exist_ok=True)
             with zipfile.ZipFile(drawn, "w", zipfile.ZIP_STORED) as z:
-                for k in kinds:
-                    zi = zipfile.ZipInfo(PATHS[k], (2026, 12, 31, 0, 0, 0)); zi.external_attr = 0o644 << 16
-                    z.writestr(zi, open(os.path.join(folder, PATHS[k]), "rb").read())
+                for rel in [PATHS[k] for k in kinds] + sorted(more):
+                    zi = zipfile.ZipInfo(rel, (2026, 12, 31, 0, 0, 0)); zi.external_attr = 0o644 << 16
+                    z.writestr(zi, open(os.path.join(folder, rel), "rb").read())
+            extra = sorted(more)
         else:
             with zipfile.ZipFile(drawn) as z:
-                if sorted(z.namelist()) != sorted(PATHS[k] for k in kinds): raise SystemExit("drawn %s: other pictures than the four" % key)
-                for k in kinds:
-                    p = os.path.join(folder, PATHS[k]); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(z.read(PATHS[k]))
-        rels = [PATHS[k] for k in kinds]; base = list(rels)
+                four = [PATHS[k] for k in kinds]; extra = sorted(n for n in z.namelist() if n not in four)
+                if not set(four) <= set(z.namelist()) or any(not (n.startswith("mini/") and n.endswith(".png") and ".." not in n) for n in extra):
+                    raise SystemExit("drawn %s: not the four pictures (and a theme's own extra ones)" % key)
+                for rel in four + extra:
+                    p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(z.read(rel))
+        rels = [PATHS[k] for k in kinds] + extra
+        for rel in TABLES:                                                  # the colour tables, as made (make_colours.py)
+            t = os.path.join(here, "colours", key, os.path.basename(rel))
+            if os.path.isfile(t):
+                p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(t, p); rels.append(rel)
+        base = list(rels)
         derived = os.path.join(here, "derived", key + ".zip")
         if icons and os.path.isfile(derived):
             with zipfile.ZipFile(derived) as z:
