@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.21-beta.fullscreen** (2026-12-31, 설치가 20분 걸리던 차에서도 빨라지게 테마 도구가 파일 체크섬을 계산 · 테마가 iDrive 의 커서 · 패널 · 글자 · 왼쪽 메뉴 바 색도 바꿈, 테마마다 메인 화면 가운데 틀이 제 모양 — GP 카드 · 테일러드 스티치 네모 · 핑크 벚꽃 · 아쿠아 물결 · 오렌지 잔가지 고리 · 아이스 블루 눈송이, GP 는 새 바탕) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
+- **지금 릴리스: gauge-v0.9.22-beta.fullscreen** (2026-12-31, GP 카드 테두리가 또렷하게 · 틀 뒤 회색 원을 투명하게 해 보는 시험(GP·테일러드) · 설치가 20분 걸리던 차에서도 빨라지게 테마 도구가 파일 체크섬을 계산 · 테마가 iDrive 의 커서 · 패널 · 글자 · 왼쪽 메뉴 바 색도 바꿈, 테마마다 메인 화면 가운데 틀이 제 모양 — GP 카드 · 테일러드 스티치 네모 · 핑크 벚꽃 · 아쿠아 물결 · 오렌지 잔가지 고리 · 아이스 블루 눈송이, GP 는 새 바탕) · 원작 ID6 Apps v0.7.20 바탕 · **MINI APPS 풀스크린 판, 실차 확인 전**
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)

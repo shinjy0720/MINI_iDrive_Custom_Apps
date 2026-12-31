@@ -145,12 +145,13 @@ run --restore; [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" && grep -q factory 
 [ -z "$(find "$D/live" -name '*.minitheme-new')" ] || { echo "a temporary file was left"; exit 1; }
 # colour tables: only colour values may differ from the car's table
 T=mini/id6l/widget/CID_colorregistry.pbc
-for bad in tbl-alpha tbl-name tbl-long tbl-junk; do
+for bad in tbl-name tbl-long tbl-junk; do
   run --apply "$D/$bad.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/orig/$T" || { echo "$bad was not refused ($RC)"; exit 1; }
 done
 run --check "$D/tbl-ok.mth"; [ $RC = 0 ] || { echo "a fitting colour table was refused ($RC)"; exit 1; }
 run --apply "$D/tbl-ok.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the colour table was not applied ($RC)"; exit 1; }
-run --apply "$D/tbl-alpha.mth"; [ $RC = 30 ] && same "$D/live/$T" "$D/tbl-ok/$T" || { echo "tbl-alpha over a theme was not refused ($RC)"; exit 1; }
+# 0.9.22: a colour's alpha may change too (to try making the round disc behind the middle frame see-through)
+run --apply "$D/tbl-alpha.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-alpha/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "a table with another alpha was not applied ($RC)"; exit 1; }
 run --apply "$D/tbl-ok2.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok2/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the second colour table was not applied ($RC)"; exit 1; }
 run --apply "$D/theme1.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" || { echo "a theme without a table left the old theme's table ($RC)"; exit 1; }
 run --restore; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" && same "$D/live/$A" "$D/orig/$A" || { echo "restore after the tables failed ($RC)"; exit 1; }

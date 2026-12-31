@@ -131,6 +131,12 @@ def entries(b):
 def get(b, o): return (b[o + 3], b[o + 2], b[o + 1])
 def put(b, o, c): b[o + 1], b[o + 2], b[o + 3] = c[2], c[1], c[0]
 
+# 12/31 17:20 (owner, after the first car photos: a grey round disc shows behind every theme's middle frame - not one of our
+# four frame pictures - "can it be made see-through?"). A try: the alpha of one candidate colour set to 0, both modes, a
+# different candidate in each of two themes so that one install answers two questions. Not known: whether iDrive uses the
+# table's alpha at all, and which name the disc takes its colour from.
+CLEAR = {"gp": ["MAIN_LENS"], "tailored": ["MAIN_SHADOW"]}
+
 def make(src, t):
     cid = bytearray(open(os.path.join(src, "CID_colorregistry.pbc"), "rb").read())
     txt = bytearray(open(os.path.join(src, "colorregistry.pbc"), "rb").read())
@@ -142,6 +148,7 @@ def make(src, t):
         c = get(cid, cols[0]); d = f(c, t)
         d = t.get("cid", {}).get(name.replace("CID_MINI_", ""), d)
         if d != c: put(cid, cols[0], d); n += 1
+        if name.replace("CID_MINI_GLOBAL_", "").replace("CID_MINI_GOKART_", "") in t.get("clear", []): cid[cols[0]] = 0
     m = 0
     for name, cols in entries(bytes(txt)):
         over = next((v for k, v in t.get("txt", []) if re.search(k, name)), None)
@@ -158,12 +165,14 @@ if __name__ == "__main__":
     f0 = open(os.path.join(src, "CID_colorregistry.pbc"), "rb").read(); f1 = open(os.path.join(src, "colorregistry.pbc"), "rb").read()
     e0, e1 = entries(f0), entries(f1); assert len(e0) == 122 and len(e1) == 195, (len(e0), len(e1))
     for k, t in THEMES.items():
+        t = dict(t, clear=CLEAR.get(k, []))
         cid, txt, n, m = make(src, t)
         assert len(cid) == len(f0) and len(txt) == len(f1)
         assert [x[0] for x in entries(cid)] == [x[0] for x in e0] and [x[0] for x in entries(txt)] == [x[0] for x in e1]
         diff = lambda a, b: {i for i in range(len(a)) if a[i] != b[i]}
-        ok0 = {o + j for _, cs in e0 for o in cs for j in (1, 2, 3)}; ok1 = {o + j for _, cs in e1 for o in cs for j in (1, 2, 3)}
-        assert diff(cid, f0) <= ok0 and diff(txt, f1) <= ok1          # only colour bytes differ, alpha untouched
+        ok0 = {o + j for _, cs in e0 for o in cs for j in (1, 2, 3)} | {cs[0] for nm, cs in e0 if nm.split("_", 3)[-1] in t["clear"]}; ok1 = {o + j for _, cs in e1 for o in cs for j in (1, 2, 3)}
+        assert diff(cid, f0) <= ok0 and diff(txt, f1) <= ok1          # only colour bytes differ; alpha only where CLEAR names it
+        assert sum(1 for i in diff(cid, f0) if cid[i] == 0 and f0[i] == 255 and any(i == cs[0] for _, cs in e0)) == 2 * len(t["clear"])
         os.makedirs(os.path.join(out, k), exist_ok=True)
         open(os.path.join(out, k, "CID_colorregistry.pbc"), "wb").write(cid); open(os.path.join(out, k, "colorregistry.pbc"), "wb").write(txt)
         print("%-9s 부품 색 %d개, 글자 색 %d개 바뀜" % (k, n, m))

@@ -2,6 +2,8 @@
    The car draws the frame from four mask pictures on plain rectangles; which channel means what, and the sizes, were measured
    on the factory files (HMI NBTEvo_ID5_2403) - see theme_gp.py. The frame's middle is the middle of each picture.
      gp        a card: small cut corners, a fine line, a line under the title, a lit bar let into the top and bottom edge
+               (car, 12/31 16:39: the outline sat in tex_lens, which iDrive draws very faintly, and only the bars showed;
+                the outline is in tex_cursor now, as the other themes' is)
      tailored  a rounded square with a row of stitches inside its edge
      spring    a cherry blossom, one petal at the top, loose petals around it
      summer    the ring, and three thin rings spreading out from it
@@ -123,7 +125,8 @@ def _bars(w, h):                                                            # dr
 def gp():
     ins = _fill(1440, 540) / 255; bb = _lines(1440, 540) / 255
     soft = np.array(Image.fromarray((ins * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(34)), np.float32) / 255 * (1 - ins)
-    return _named(rgba(g=_bars(502, 502)), rgba(g=_lines(608, 540)), rgba(r=np.zeros((540, 608), np.float32)), rgba(r=128 * ins, g=13 * ins + 26 * bb, b=100 * soft))
+    cur = np.maximum(_bars(502, 502), _lines(502, 502))                     # the outline with the bars: what iDrive draws clearly
+    return _named(rgba(g=cur), rgba(g=np.zeros((540, 608), np.float32)), rgba(r=np.zeros((540, 608), np.float32)), rgba(r=128 * ins, g=13 * ins + 26 * bb, b=100 * soft))
 def gp_background(sport=False):
     """the owner's picture, widened to 1440 and cut to 540 high; the cut sits a little above the middle so the small mark
        at the picture's lower right stays out. The same picture for normal and sport (owner: use it as it is)."""

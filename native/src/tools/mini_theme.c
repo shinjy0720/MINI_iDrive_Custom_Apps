@@ -181,7 +181,7 @@ static int pb_walk(const unsigned char *b, long lo, long hi, int mark, int depth
     switch ((int)(key & 7)) {
       case 0: if (!pb_number(b, &i, hi, &n)) return 0; break;
       case 1: if (i + 8 > hi) return 0; i += 8; break;
-      case 5: if (i + 4 > hi) return 0; if (mark) { g_colour[i + 1] = g_colour[i + 2] = g_colour[i + 3] = 1; } i += 4; break;
+      case 5: if (i + 4 > hi) return 0; if (mark) { g_colour[i] = g_colour[i + 1] = g_colour[i + 2] = g_colour[i + 3] = 1; } i += 4; break;   /* A, B, G, R (0.9.22: the alpha too) */
       case 2:
         if (!pb_number(b, &i, hi, &n) || n > (unsigned long)(hi - i)) return 0;
         a = i; i += (long)n;

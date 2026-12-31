@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.21-beta.fullscreen** (2026-12-31, the theme tool computes file checksums so installing is fast on cars without a usable cksum; themes also set iDrive's cursor, panel, text and menu-bar colours; each theme has its own middle frame on the main screen - GP card, tailored stitched square, pink cherry blossom, aqua ripples, orange twig ring, ice-blue snowflake; GP has a new background) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- **Current release: gauge-v0.9.22-beta.fullscreen** (2026-12-31, GP's card outline drawn clearly; a try at making the grey disc behind the frame see-through (GP, tailored); the theme tool computes file checksums so installing is fast on cars without a usable cksum; themes also set iDrive's cursor, panel, text and menu-bar colours; each theme has its own middle frame on the main screen - GP card, tailored stitched square, pink cherry blossom, aqua ripples, orange twig ring, ice-blue snowflake; GP has a new background) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
