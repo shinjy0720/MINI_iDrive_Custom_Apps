@@ -365,7 +365,11 @@ static void scene_theme(void) {
   /* the restart button (owner 12/31 19:12): iDrive's screen program only, standing still in P, a second press to do it */
   else if (st == 5) { snprintf(t, sizeof t, "iDrive 화면을 다시 시작할까요?"); l1 = "한 번 더 누르면 화면이 잠깐 꺼졌다 켜집니다. 그동안 음악과 CarPlay · 안드로이드 오토가 끊길 수 있습니다."; l2 = "그만두려면 다이얼을 돌리거나 다른 버튼을 누르세요."; col = AMB; }
   else if (st == 6) { snprintf(t, sizeof t, "iDrive 화면을 다시 시작합니다…"); l1 = "화면이 잠깐 꺼졌다 켜집니다."; col = AMB; }
-  else if (st == 7) { snprintf(t, sizeof t, "지금은 다시 시작할 수 없습니다"); l1 = "차를 세우고 기어를 P(수동은 중립)에 둔 뒤 다시 눌러 주세요."; l2 = "후진 · 주행 중에는 화면이 꺼지면 안 되기 때문입니다."; col = RED; }
+  else if (st == 7) {      /* code = the gear value x 1000 + the speed (999 = the car has not told it): which value kept it from starting */
+    static char why[96]; const int g = (int)th->code / 1000, v = (int)th->code % 1000;
+    snprintf(t, sizeof t, "지금은 다시 시작할 수 없습니다"); l1 = "차를 세우고 기어를 P(수동은 중립)에 둔 뒤 다시 눌러 주세요.";
+    if (v == 999) snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 없음 (P 는 3, 중립은 1)", g); else snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 %d km/h (P 는 3, 중립은 1)", g, v);
+    l2 = why; col = RED; }
   else if (st == 4) {
     col = RED;
     if (th->code == 30) { snprintf(t, sizeof t, "이 차의 iDrive 버전에는 맞지 않습니다"); l1 = "그림 파일이 이 테마와 달라서 아무것도 바꾸지 않았습니다."; }

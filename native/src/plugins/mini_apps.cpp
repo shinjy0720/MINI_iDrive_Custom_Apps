@@ -340,9 +340,15 @@ void fsRestartPress() {
     if (g_restart.child > 0 && !fsEnded(g_restart.child, &code)) return;                 // already asked
     const bool have = g_cd[1].have; if (have) speed = g_cd[1].value;
     const unsigned gear = cdsgear::g_gear;                                              // 1 N, 2 R, 3 P, 4.. a gear
-    if (!(have && speed == 0 && (gear == 3u || gear == 1u))) {
+    // 12/31 21:36 (car: refused while standing in P): the speed is only told when it changes, so a car that has stood since
+    // iDrive started may never have sent it. In P the car stands: P alone is enough (a known speed must still be 0);
+    // neutral still needs the speed to be known and 0.
+    const bool still = gear == 3u ? (!have || speed == 0) : (gear == 1u && have && speed == 0);
+    if (!still) {
         fsLog("restart: refused (speed %d%s, gear %u)", speed, have ? "" : " not known", gear);
-        g_restart.armed = false; g_theme.state = 7; fsThemeSend(); return;
+        g_restart.armed = false; g_theme.state = 7;
+        g_theme.code = static_cast<int>(gear & 0xffu) * 1000 + (have ? (speed < 0 ? 998 : speed > 997 ? 997 : speed) : 999);   // shown, to tell which value was missing
+        fsThemeSend(); return;
     }
     if (!g_restart.armed) { g_restart.armed = true; g_theme.state = 5; fsLog("restart: asked once (speed 0, gear %u), waiting for the second press", gear); fsThemeSend(); return; }
     g_restart.armed = false;
