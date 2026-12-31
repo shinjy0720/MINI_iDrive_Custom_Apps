@@ -179,12 +179,21 @@ void fsButtonsLoad() {
     fclose(f);
     fsLog("cursor buttons: %d screens", rows);
 }
+int fsThemeShown();                                          // bit k: theme k has a card on the theme screen (below)
 void fsButtonsSet(int slot, int only) {                     // only >= 0: that one alone is visible; -1: all of them
     if (!g_fs.host || slot < 0 || slot >= kFsSlots) return;
     { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == kFsHomeSlot ? 255 : slot, g_btn[slot].n);
                                              else fsLog("buttons of screen %d: only %d left", slot == kFsHomeSlot ? 255 : slot, only); } }
     const FsButtons& b = g_btn[slot];
-    for (int i = 0; i < b.n; ++i) { bmw::Parcel v(only < 0 || i == only); g_fs.host->setProperty(b.id[i], kPropVisibleFs, v); }
+    // the theme screen (12/31): its list is 7 tabs, home, 7 theme cards, apply, back. A theme that is not on the car has no card
+    // in the picture, so the cursor must not stop there either: its button stays hidden.
+    const int shown = slot == FS_TAB_THEME ? fsThemeShown() : 0x7f;
+    for (int i = 0; i < b.n; ++i) {
+        const int card = slot == FS_TAB_THEME ? i - (FS_TABS + 1) : -1;
+        const bool there = card < 0 || card >= FS_THEME_COUNT || (shown >> card & 1);
+        bmw::Parcel v((only < 0 || i == only) && there);
+        g_fs.host->setProperty(b.id[i], kPropVisibleFs, v);
+    }
 }
 int fsSlot(int tab) { return tab == FS_TAB_HOME ? kFsHomeSlot : (tab >= 0 && tab < FS_TABS) ? tab : -1; }
 void fsButtonsPark(int slot) {
@@ -300,7 +309,9 @@ void fsThemeRead() {
         FILE* t = fopen(path, "r");
         if (t) { fclose(t); g_theme.avail |= 1 << k; }
     }
+    if (!(fsThemeShown() >> g_theme.picked & 1)) { g_theme.picked = found; g_theme.picked_set = false; }   // its card is gone
 }
+int fsThemeShown() { return g_theme.avail | 1 | 1 << g_theme.applied; }
 void fsThemeSend() {
     struct fs_theme t; memset(&t, 0, sizeof t);
     t.magic = FS_MAGIC; t.type = FS_THEME; t.applied = static_cast<uint8_t>(g_theme.applied); t.picked = static_cast<uint8_t>(g_theme.picked);
@@ -327,7 +338,7 @@ void fsThemePoll() {
     fsThemeSend();
 }
 void fsThemeStart(int which) {                               // 0 = the factory pictures back, 1.. = that theme
-    static char dir[160];
+    static char dir[160], icons[170];
     int code = 0;
     if (which < 0 || which >= FS_THEME_COUNT) return;
     if (g_theme.child > 0 && !fsEnded(g_theme.child, &code)) { fsLog("theme: still working, press not taken"); return; }
@@ -338,7 +349,11 @@ void fsThemeStart(int which) {                               // 0 = the factory 
     }
     if (which) {
         snprintf(dir, sizeof dir, DECK_DIR("MINIApps") "themes/%s.mth", kThemeKey[which]);
-        const char* const args[] = {kThemeTool, "--apply", dir, 0};
+        // the theme's second file (its icons), when it is there: one theme in two files, so that an update sends only what changed
+        snprintf(icons, sizeof icons, DECK_DIR("MINIApps") "themes/%s.icons.mth", kThemeKey[which]);
+        FILE* f = fopen(icons, "r");
+        if (f) fclose(f);
+        const char* const args[] = {kThemeTool, "--apply", dir, f ? icons : 0, 0};
         g_theme.child = launch(args, -1);
     } else {
         const char* const args[] = {kThemeTool, "--restore", 0};

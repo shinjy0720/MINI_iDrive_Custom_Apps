@@ -1,6 +1,10 @@
 """The MINI APPS iDrive themes as files mini-theme-qnx can apply (native/src/tools/mini_theme.c).
-   python3 tools/theme/make_themes.py <out dir> [--no-icons]
-        -> <out>/<theme>.mth                 the theme as the tool takes it: one file with every picture
+   python3 tools/theme/make_themes.py <out dir> [--no-icons] [--redraw]
+        -> <out>/<theme>.mth                 the theme's backgrounds and status strips, as the tool takes them
+           <out>/<theme>.icons.mth           its icons and colour-world previews (a second file of the same theme)
+           Two files, and the same bytes from one release to the next (12/31): the installer sends the car only a file
+           that changed. So the drawn pictures are kept in tools/theme/drawn/<theme>.zip and taken from there; a build on
+           another machine would draw them a few bytes different. --redraw draws them again and rewrites those zips.
            <out>/<theme>/files.txt + the pictures at their head-unit paths, <out>/<theme>/name.txt (to look at, and for the
            small pictures of the app's theme screen: tools/fullscreen/pack.py), <out>/themes.txt (the order of the screen)
    The icons and colour-world previews come from tools/theme/derived/<theme>.zip (see tools/theme/icons/README.md).
@@ -96,15 +100,38 @@ def save(img, folder, rel):
     d = open(p, "rb").read()
     assert d[24] == 8 and d[25] == 6 and d[28] == 0, rel
 
-def main(out, icons=True):
+def _mth(path, folder, rels):
+    with open(path, "wb") as f:
+        f.write(b"MINITHEME1\n")
+        for rel in rels:
+            d = open(os.path.join(folder, rel), "rb").read(); assert 0 < len(d) <= 4 * 1024 * 1024, rel
+            f.write(rel.encode("ascii") + b"\n" + str(len(d)).encode() + b"\n" + d + b"\n")
+    return os.path.getsize(path)
+
+
+def main(out, icons=True, redraw=False):
     os.makedirs(out, exist_ok=True); total = 0
+    here = os.path.dirname(os.path.abspath(__file__))
     for key, name, normal, sport, cols in THEMES:
         B.rng = np.random.default_rng(7)                                    # the same drawing every build
         folder = os.path.join(out, key)
-        pics = {"global": normal(), "gokart": sport(), "bar_global": bar(cols, False), "bar_gokart": bar(cols, True)}
-        for k, img in pics.items(): save(img, folder, PATHS[k])
-        rels = [PATHS[k] for k in pics]
-        derived = os.path.join(os.path.dirname(os.path.abspath(__file__)), "derived", key + ".zip")
+        kinds = ["global", "gokart", "bar_global", "bar_gokart"]
+        drawn = os.path.join(here, "drawn", key + ".zip")
+        if redraw or not os.path.isfile(drawn):
+            pics = {"global": normal(), "gokart": sport(), "bar_global": bar(cols, False), "bar_gokart": bar(cols, True)}
+            for k, img in pics.items(): save(img, folder, PATHS[k])
+            os.makedirs(os.path.dirname(drawn), exist_ok=True)
+            with zipfile.ZipFile(drawn, "w", zipfile.ZIP_STORED) as z:
+                for k in kinds:
+                    zi = zipfile.ZipInfo(PATHS[k], (2026, 12, 31, 0, 0, 0)); zi.external_attr = 0o644 << 16
+                    z.writestr(zi, open(os.path.join(folder, PATHS[k]), "rb").read())
+        else:
+            with zipfile.ZipFile(drawn) as z:
+                if sorted(z.namelist()) != sorted(PATHS[k] for k in kinds): raise SystemExit("drawn %s: other pictures than the four" % key)
+                for k in kinds:
+                    p = os.path.join(folder, PATHS[k]); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(z.read(PATHS[k]))
+        rels = [PATHS[k] for k in kinds]; base = list(rels)
+        derived = os.path.join(here, "derived", key + ".zip")
         if icons and os.path.isfile(derived):
             with zipfile.ZipFile(derived) as z:
                 for n in sorted(z.namelist()):
@@ -113,17 +140,16 @@ def main(out, icons=True):
                     if d[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">BBBBB", d[24:29])[0] != 8 or d[28] != 0: raise SystemExit("derived %s: not an 8-bit PNG: %s" % (key, n))
                     p = os.path.join(folder, n); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(d); rels.append(n)
         open(os.path.join(folder, "files.txt"), "w", encoding="utf-8").write("\n".join(rels) + "\n")
-        with open(os.path.join(out, key + ".mth"), "wb") as f:                # the one file the tool reads
-            f.write(b"MINITHEME1\n")
-            for rel in rels:
-                d = open(os.path.join(folder, rel), "rb").read(); assert 0 < len(d) <= 4 * 1024 * 1024, rel
-                f.write(rel.encode("ascii") + b"\n" + str(len(d)).encode() + b"\n" + d + b"\n")
+        size = _mth(os.path.join(out, key + ".mth"), folder, base)             # the theme's two files
+        ipath = os.path.join(out, key + ".icons.mth")
+        if len(rels) > len(base): size += _mth(ipath, folder, rels[len(base):])
+        elif os.path.exists(ipath): os.remove(ipath)
         open(os.path.join(folder, "name.txt"), "w", encoding="utf-8").write(name + "\n")
-        size = os.path.getsize(os.path.join(out, key + ".mth")); total += size
+        total += size
         print("%-9s %s  %d files  %.2f MB" % (key, name, len(rels), size / 1e6))
     open(os.path.join(out, "themes.txt"), "w", encoding="utf-8").write("".join("%s\t%s\n" % (k, n) for k, n, *_ in THEMES))
     print("all themes: %.2f MB" % (total / 1e6))
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
-    main(a[0] if a else "out/themes", icons="--no-icons" not in sys.argv)
+    main(a[0] if a else "out/themes", icons="--no-icons" not in sys.argv, redraw="--redraw" in sys.argv)

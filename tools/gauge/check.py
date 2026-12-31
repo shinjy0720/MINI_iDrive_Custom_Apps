@@ -129,10 +129,11 @@ def check_app(z, app):
             names = set(z.namelist())
             if "MINIApps/mini-theme-qnx" not in names:
                 bad.append("테마: mini-theme-qnx 가 없음")
-            for k in ("gp", "tailored", "spring", "summer", "autumn", "winter"):
+            for k in [x + y for x in ("gp", "tailored", "spring", "summer", "autumn", "winter") for y in ("", ".icons")]:
                 n = "MINIApps/themes/%s.mth" % k
                 if n not in names:
-                    bad.append("테마: %s 가 없음" % n); continue
+                    if not k.endswith(".icons"): bad.append("테마: %s 가 없음" % n)
+                    continue
                 d = z.read(n); pos = d.find(b"\n") + 1; count = 0
                 if not d.startswith(b"MINITHEME1\n"):
                     bad.append("테마: %s 의 첫 줄이 다름" % n); continue
@@ -143,7 +144,7 @@ def check_app(z, app):
                     if size <= 0 or not rel.startswith("mini/") or not rel.endswith(".png") or ".." in rel or pic[:4] != b"\x89PNG" or d[e2 + 1 + size:e2 + 2 + size] != b"\n":
                         bad.append("테마: %s 의 %d번째 그림이 이상함(%s)" % (n, count + 1, rel[:60])); break
                     pos = e2 + 2 + size; count += 1
-                if count < 4:
+                if count < (1 if k.endswith(".icons") else 4):
                     bad.append("테마: %s 에 그림이 %d개뿐" % (n, count))
             entry = a.find("entryButton").get("action")
             if hmi.get(entry) != "64000":

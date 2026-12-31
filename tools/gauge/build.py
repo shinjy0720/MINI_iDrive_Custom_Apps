@@ -274,6 +274,12 @@ def main():
                 if not data.startswith(b"MINITHEME1\nmini/") or len(data) > 6 * 1024 * 1024:
                     raise SystemExit("테마 파일이 이상합니다: " + k)
                 (ko / "MINIApps" / "themes" / (k + ".mth")).write_bytes(data)
+                # 테마의 둘째 파일(아이콘·미리 보기): 업데이트 때 바뀐 파일만 차에 올라가도록 나눠 둔다(12/31)
+                if (th_src / (k + ".icons.mth")).is_file():
+                    idata = (th_src / (k + ".icons.mth")).read_bytes()
+                    if not idata.startswith(b"MINITHEME1\nmini/") or len(idata) > 6 * 1024 * 1024:
+                        raise SystemExit("테마 아이콘 파일이 이상합니다: " + k)
+                    (ko / "MINIApps" / "themes" / (k + ".icons.mth")).write_bytes(idata)
             # 테마 이름표: 설치 앱이 '설치할 테마 고르기'에 이 이름을 보여 준다(12/31)
             shutil.copyfile(th_src / "themes.txt", ko / "MINIApps" / "themes" / "themes.txt")
             # 화면 정의에 시작 화면·타이어·정비·테마 화면, 탭 8칸, 커서 알림을 더한다(tools/gauge/fs_xml.py)

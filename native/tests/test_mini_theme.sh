@@ -46,6 +46,13 @@ for th in os.listdir(d):
     open(os.path.join(d, th + ".mth"), "wb").write(out)
 open(os.path.join(d, "cut.mth"), "wb").write(open(os.path.join(d, "theme1.mth"), "rb").read()[:-40])      # a theme file cut short
 open(os.path.join(d, "other.mth"), "wb").write(b"something else\n")
+# a theme in two files (backgrounds / icon), and the same picture named by both files
+def mth(pairs): return b"MINITHEME1\n" + b"".join(r.encode() + b"\n" + str(len(x)).encode() + b"\n" + x + b"\n" for r, x in pairs)
+def pic(th, rel): return open(os.path.join(d, th, rel), "rb").read()
+bgs = [l for l in open(os.path.join(d, "theme2", "files.txt")).read().split("\n") if l and not l.startswith("#") and os.path.isfile(os.path.join(d, "theme2", l))]
+open(os.path.join(d, "two-a.mth"), "wb").write(mth([(r, pic("theme2", r)) for r in bgs]))
+open(os.path.join(d, "two-b.mth"), "wb").write(mth([(g, pic("colour", g))]))
+open(os.path.join(d, "two-dup.mth"), "wb").write(mth([(bgs[0], pic("theme1", bgs[0]))]))
 PY
 export MINITHEME_TEST_ROOT="$D"
 run() { set +e; "$D/mt" "$@" 2>/dev/null; RC=$?; set -e; }
@@ -83,6 +90,15 @@ same "$D/live/$A" "$D/orig/$A" || { echo "a theme that does not name the backgro
 run --apply "$D/rgb.mth";       [ $RC = 30 ] && same "$D/live/$G" "$D/colour/$G" || { echo "grey icon under a colour one: RGB was not refused ($RC)"; exit 1; }
 run --apply "$D/greyagain.mth"; [ $RC = 0 ] && same "$D/live/$G" "$D/greyagain/$G" || { echo "grey icon under a colour one: a grey picture was not taken ($RC)"; exit 1; }
 run --apply "$D/theme1.mth";    [ $RC = 0 ] && same "$D/live/$G" "$D/orig/$G" && same "$D/live/$A" "$D/theme1/$A" || { echo "a theme without the icon did not put its factory copy back ($RC)"; exit 1; }
+
+# a theme in two files is one theme: both parts land, the second part alone would have put the first part's pictures back;
+# the same picture in two parts is refused, and so are more than four files
+run --apply "$D/two-a.mth" "$D/two-b.mth"; [ $RC = 0 ] && same "$D/live/$A" "$D/theme2/$A" && same "$D/live/$G" "$D/colour/$G" || { echo "a theme in two files was not applied whole ($RC)"; exit 1; }
+run --apply "$D/two-b.mth" "$D/two-a.mth"; [ $RC = 0 ] && same "$D/live/$A" "$D/theme2/$A" && same "$D/live/$G" "$D/colour/$G" || { echo "the two files the other way round ($RC)"; exit 1; }
+run --apply "$D/two-a.mth" "$D/two-dup.mth"; [ $RC = 12 ] && same "$D/live/$A" "$D/theme2/$A" || { echo "a picture named by two files was not refused ($RC)"; exit 1; }
+run --apply "$D/two-a.mth" "$D/two-b.mth" "$D/two-a.mth" "$D/two-b.mth" "$D/two-a.mth"; [ $RC = 2 ] || { echo "five files were not refused ($RC)"; exit 1; }
+run --apply "$D/two-a.mth" "$D/nothere.mth"; [ $RC = 12 ] || { echo "a missing second file was not refused ($RC)"; exit 1; }
+run --apply "$D/two-a.mth"; [ $RC = 0 ] && same "$D/live/$G" "$D/orig/$G" || { echo "the backgrounds alone did not put the icon back ($RC)"; exit 1; }
 
 # a write that fails in the middle: everything back to factory, no probation left
 run --restore; [ $RC = 0 ] || { echo "restore failed ($RC)"; exit 1; }

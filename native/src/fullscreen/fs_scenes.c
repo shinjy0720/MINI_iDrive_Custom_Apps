@@ -278,6 +278,10 @@ static void scene_service(void) {
 /* the four season pictures are named by their colour (owner 12/31); their files are still spring, summer, autumn, winter */
 static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "핑크", "아쿠아", "오렌지", "아이스 블루"};
 static int theme_applied(void) { return A.theme.magic && A.theme.applied < FS_THEME_COUNT ? A.theme.applied : 0; }
+/* the themes that get a card: the factory one, the ones whose file is on the car, and the applied one (bit k = theme k) */
+static int theme_shown(void) { return (A.theme.magic ? A.theme.avail : 0x7f) | 1 | 1 << theme_applied(); }
+/* where theme k's card stands: the cards are side by side from the left, without gaps for the themes that are not there */
+static int theme_card_x(int k) { int slot = 0; const int m = theme_shown(); for (int i = 0; i < k; i++) slot += m >> i & 1; return 150 + slot * 161; }
 
 /* the start screen: six tiles, each with its picture, name and one live line, and at the right the tall theme tile (sel 6) */
 static void scene_home(int sel) {
@@ -325,17 +329,21 @@ static void scene_theme(void) {
     "겨울의 푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.",
   };
   const struct fs_theme *th = &A.theme;
-  const int ap = theme_applied(), pk = th->magic && th->picked < FS_THEME_COUNT ? th->picked : ap, st = th->magic ? th->state : 0;
-  const int avail = th->magic ? (th->avail | 1) : 0x7f;      /* the factory card is always there */
+  const int ap = theme_applied(), pk0 = th->magic && th->picked < FS_THEME_COUNT ? th->picked : ap, pk = (theme_shown() >> pk0 & 1) ? pk0 : ap, st = th->magic ? th->state : 0;
+  const int shown = theme_shown(), avail = th->magic ? (th->avail | 1) : 0x7f;
   const char *l1 = "", *l2 = ""; uint32_t col = INK; char t[160];
   fs_bg(S_BG_THEME);
   for (int i = 0; i < FS_THEME_COUNT; i++) {
-    const int x = 150 + i * 161;
+    const int x = theme_card_x(i);
+    if (!(shown >> i & 1)) continue;
+    fs_put(S_CARD, x, 86, 0, 255);
+    fs_put(S_TCARD_N_0 + 2 * i, x + 8, 96, 0, 255); fs_put(S_TCARD_N_0 + 2 * i + 1, x + 8, 152, 0, 255);
+    fs_text(1, 19, x + 75, 226, kThemeName[i], INK, 1, 1);
     if (i == pk) fs_put(S_CARD_ON, x, 86, 0, 255);
     if (i == ap) { fs_dot((x + 46) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 58, 258, "적용됨", OKC, 0, 1); }
-    else if (!(avail >> i & 1)) fs_text(1, 13, x + 75, 258, "설치 안 됨", i == pk ? AMB : DIM, 1, 1);
     else if (i == pk) fs_text(1, 13, x + 75, 258, "고름", RED, 1, 1);
   }
+  if (shown == 1) fs_text(1, 15, 330, 184, "설치된 테마가 없습니다. 설치 앱에서 게이지를 설치할 때 테마를 골라 주세요.", DIM, 0, 1);
   if (st == 1) { snprintf(t, sizeof t, "바꾸는 중…"); l1 = "그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요."; col = AMB; }
   else if (st == 2) { snprintf(t, sizeof t, "%s 테마를 적용했습니다", kThemeName[ap]); l1 = "시동을 껐다 켜면 새 그림이 보입니다."; l2 = "차의 원래 그림은 보관해 두었습니다. 화면이 제대로 켜지지 않으면 스스로 순정으로 돌아갑니다."; col = OKC; }
   else if (st == 3) { snprintf(t, sizeof t, "순정으로 되돌렸습니다"); l1 = "시동을 껐다 켜면 차의 원래 그림이 보입니다."; col = OKC; }
@@ -382,6 +390,10 @@ static void fs_render(int tab, int sel) {
          {150, 414, 200, 44}, {362, 414, 200, 44}},   /* the theme screen: seven cards, apply, back to factory */
       };
       const short *r = kInner[tab][sel - 10];
+      short tr[4];
+      if (tab == FS_TAB_THEME && sel - 10 < FS_THEME_COUNT) {      /* a theme card stands where its theme stands now (no card: no frame) */
+        tr[0] = (short)theme_card_x(sel - 10); tr[1] = 86; tr[2] = (theme_shown() >> (sel - 10) & 1) ? 150 : 0; tr[3] = 196; r = tr;
+      }
       if (r[2]) {
         const int x = r[0] - 3, y = r[1] - 3, w = r[2] + 6, h = r[3] + 6;
         fs_fill(x, y, w, 2, INK, 255); fs_fill(x, y + h - 2, w, 2, INK, 255); fs_fill(x, y, 2, h, INK, 255); fs_fill(x + w - 2, y, 2, h, INK, 255);

@@ -216,15 +216,17 @@ def add_bg_with(name, s, pastes):
 
 
 s = gp.Scr(6); s.text(150, 30, "iDrive 화면 테마", ko(22), INK, "lm"); s.text(150, 60, "차의 iDrive 화면 바탕 · 상태 줄 · 아이콘을 바꿉니다. 다시 시동하면 보입니다.", ko(14), DIM, "lm")
-pastes = []
-for i, (key, nm) in enumerate(THEMES):
-    x = 150 + i * 161; s.cell(x, 86, 150, 196, 14, tab=False)
-    pastes += [(thumb(key, "global", 134, 50), x + 8, 96), (thumb(key, "gokart", 134, 50), x + 8, 152)]
-    s.text(x + 75, 226, nm, ko(19), INK, "mm")
+# 12/31 (the owner: only the installed themes show on the car): the cards are drawn by the program, one for each theme
+# whose file is there, side by side from the left; the background has none
 s.cell(150, 300, 1116, 100, 14)
 s.button(150, 414, 200, 44, "이 테마 적용", on=True); s.button(362, 414, 200, 44, "순정으로 되돌리기")
 s.text(582, 436, "순정 그림은 처음 한 번 따로 보관합니다 · 문제가 생기면 스스로 순정으로 돌아갑니다", ko(13), DIM, "lm")
-add_bg_with("BG_THEME", s, pastes)
+add_bg_with("BG_THEME", s, [])
+l = Lay(); l.cell(100, 100, 150, 196, 14, tab=False, hl=False); add_rgba("CARD", l, rel=(100, 100))
+for i, (key, nm) in enumerate(THEMES):          # a card's two small pictures: TCARD_N_<theme>, TCARD_S_<theme>
+    for which, suf in (("global", "N"), ("gokart", "S")):
+        a = np.asarray(thumb(key, which, 134, 50))[..., ::-1]
+        add("TCARD_%s_%d" % (suf, i), K_RGB, 0, 0, np.ascontiguousarray(np.dstack([a, np.full(a.shape[:2], 255, np.uint8)]).astype(np.uint8)))
 l = Lay(); l.cell(100, 100, 150, 196, 14, fill=(0, 0, 0, 0), outline=RED + (255,), wd=2, tab=True, hl=False); add_rgba("CARD_ON", l, rel=(100, 100))
 for i, (key, nm) in enumerate(THEMES):          # the start screen's theme tile shows the applied theme's two backgrounds
     for which, suf in (("global", "N"), ("gokart", "S")):

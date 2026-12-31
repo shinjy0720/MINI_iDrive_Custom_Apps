@@ -10,6 +10,9 @@
  *                                        that installing six themes is six uploads, not four thousand:
  *                                          "MINITHEME1\n", then for each picture "<path below .../data/ro>\n<bytes>\n",
  *                                          the PNG file itself, "\n"
+ *                                        A theme may come in up to four files (--apply <file> <file> ...): its backgrounds in
+ *                                        one, its icons in another, so that an update of the app sends the car only the part
+ *                                        that changed. Together they are one theme; no picture may be named twice.
  *   mini-theme-qnx --check <theme file>  would --apply work on this iDrive? changes nothing
  *   mini-theme-qnx --restore             every file this tool ever replaced, back to the saved factory copy
  *   mini-theme-qnx --started             iDrive started: counts it; after 3 starts in a row that did not last a minute, restores
@@ -158,7 +161,10 @@ static void make_folders(const char *path) {
 }
 
 /* ---- a theme file, read from its start to its end (pictures are asked for in rising order; going back opens it again) ---- */
-static char g_tpath[300];
+enum { MAX_PARTS = 4 };
+static char g_parts[MAX_PARTS][300];
+static int g_nparts, g_tpart = -1;
+static int g_part_of[MAX_FILES], g_at[MAX_FILES];         /* picture i: in which of the theme's files, and where in it */
 static unsigned char g_tbuf[8192];
 static int g_tfd = -1, g_tlen, g_tpos, g_tcur;
 static int t_byte(void) {
@@ -175,10 +181,11 @@ static int t_line(char *out, int cap) {                       /* a line's length
   out[n] = 0;
   return (c < 0 && n == 0) ? -1 : n;
 }
-static int t_open(void) {
+static int t_open(int part) {
   char head[32];
   if (g_tfd >= 0) close(g_tfd);
-  g_tfd = open(g_tpath, O_RDONLY); g_tlen = g_tpos = g_tcur = 0;
+  g_tpart = part;
+  g_tfd = open(g_parts[part], O_RDONLY); g_tlen = g_tpos = g_tcur = 0;
   return (g_tfd >= 0 && t_line(head, sizeof head) > 0 && !strcmp(head, "MINITHEME1")) ? 0 : -1;
 }
 /* the next picture: its path and size read, its bytes into dst (0: passed over). The size, or -1. */
@@ -191,12 +198,14 @@ static long t_next(char *rel, int cap, unsigned char *dst) {
   ++g_tcur;
   return size;
 }
-/* the theme's pictures: g_rel, g_n. The count; 0 or less when the file is not a theme or names a path a theme may not name. */
-static int theme_list(const char *path) {
+/* the theme's pictures, of all its files: g_rel, g_n. The count; 0 or less when a file is not a theme, names a path a theme
+   may not name, or names a picture another of the files has already named. */
+static int theme_list(void) {
   char rel[400];
-  snprintf(g_tpath, sizeof g_tpath, "%s", path);
+  int part, j;
   g_n = 0;
-  if (t_open() != 0) return -1;
+  for (part = 0; part < g_nparts; ++part) {
+  if (t_open(part) != 0) return -1;
   for (;;) {
     long size;
     if (t_byte() < 0) break;                                  /* the end of the file, between two pictures */
@@ -204,15 +213,18 @@ static int theme_list(const char *path) {
     size = t_next(rel, sizeof rel, 0);
     if (size < 0) return -1;
     if (!rel_ok(rel) || g_n >= MAX_FILES) { say("not a path a theme may name: %s%s", rel, 0); return -2; }
+    for (j = 0; j < g_n; ++j) if (!strcmp(g_rel[j], rel)) { say("named twice in the theme: %s%s", rel, 0); return -2; }
+    g_part_of[g_n] = part; g_at[g_n] = g_tcur - 1;
     g_tsize[g_n] = size; snprintf(g_rel[g_n++], MAX_REL, "%s", rel);
+  }
   }
   return g_n;
 }
 /* picture i of the theme into dst. Its size, or -1. */
 static long theme_picture(int i, unsigned char *dst) {
   char rel[400];
-  if (i < g_tcur && t_open() != 0) return -1;
-  while (g_tcur < i) if (t_next(rel, sizeof rel, 0) < 0) return -1;
+  if ((g_tpart != g_part_of[i] || g_at[i] < g_tcur) && t_open(g_part_of[i]) != 0) return -1;
+  while (g_tcur < g_at[i]) if (t_next(rel, sizeof rel, 0) < 0) return -1;
   { const long size = t_next(rel, sizeof rel, dst); return (size > 0 && !strcmp(rel, g_rel[i])) ? size : -1; }
 }
 
@@ -337,7 +349,9 @@ int main(int argc, char **argv) {
   }
   if ((strcmp(mode, "--apply") && strcmp(mode, "--check")) || !theme) return 2;
 
-  if (theme_list(theme) <= 0) { say("not a theme file: %s%s", theme, 0); return 12; }
+  for (g_nparts = 0; g_nparts < MAX_PARTS && 2 + g_nparts < argc; ++g_nparts) snprintf(g_parts[g_nparts], sizeof g_parts[0], "%s", argv[2 + g_nparts]);
+  if (2 + g_nparts < argc) return 2;                          /* more files than a theme may have */
+  if (theme_list() <= 0) { say("not a theme file: %s%s", theme, 0); return 12; }
 
   /* 1. every picture must fit this iDrive - nothing is changed while this runs */
   for (i = 0; i < g_n; ++i) {
