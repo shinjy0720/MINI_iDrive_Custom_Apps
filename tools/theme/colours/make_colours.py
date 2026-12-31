@@ -145,7 +145,7 @@ def put(b, o, c): b[o + 1], b[o + 2], b[o + 3] = c[2], c[1], c[0]
 # four frame pictures - "can it be made see-through?"). A try: the alpha of one candidate colour set to 0, both modes, a
 # different candidate in each of two themes so that one install answers two questions. Not known: whether iDrive uses the
 # table's alpha at all, and which name the disc takes its colour from.
-CLEAR = {"gp": ["MAIN_LENS"], "tailored": ["MAIN_SHADOW"]}
+CLEAR = {}   # 12/31 21:20 car: the see-through test of 0.9.22 (gp MAIN_LENS, tailored MAIN_SHADOW) changed nothing - the disc is a picture (theme_frames.ROUND)
 
 def make(src, t):
     cid = bytearray(open(os.path.join(src, "CID_colorregistry.pbc"), "rb").read())

@@ -176,7 +176,23 @@ def spring_background(sport=False): return _owner_background("spring_background.
 def summer_background(sport=False): return _owner_background("summer_background.png", True)
 def tailored_background(sport=False): return _owner_background("tailored_background.png", True)
 
-FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}
+# ---- the car's own round plates of the main menu, made see-through (car photos 12/31 21:20, owner: "all of them")
+# They are plain pictures outside the frame's four (mini-theme-mainmenu bundle 12/31 21:14):
+#   mainmenumask_overlay   1440x540: one grey disc (#2C323A, half see-through, 490 across) in the middle - the round plate that
+#                          stayed behind every theme's frame whatever its shape
+#   main_menu_mask_background_lounge/_gokart, mask_mainmenu_lupe_lounge/_gokart  360x360: the round ground and the round
+#                          cover of the small preview at the frame's upper right (the next widget's icon, the album cover)
+# The preview's cut-out (main_menu_mask_alpha) is left: without it the album cover would not show at all.
+ROUND = {"mini/id6l/widgetasset/mainmenu_lens_background/mainmenumask_overlay.png": (1440, 540),
+         "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_lounge.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_gokart.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_lounge.png": (360, 360),
+         "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_gokart.png": (360, 360)}
+def _with_round(fn):
+    def f():
+        d = dict(fn()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()}); return d
+    return f
+FRAMES = {k: _with_round(f) for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
 # the background with the frame laid over it the way the car does - shadow, dark patch, pale band, line - in the colours
