@@ -194,6 +194,13 @@ def add_fullscreen(root):
     add_fullscreen.buttons = ("".join("%d %s\n" % (k, " ".join(str(i) for i in order[k])) for k in sorted(order)))
     # 12/31 22:51 (실차: OPTION → '게이지 구성'·'설정'을 고르면 그림이 안 비켜 아무 반응이 없음): 우리 그림이 없는 화면들의 번호.
     # 플러그인이 이 화면들이 포커스를 받으면 그림을 내린다. 줄 번호 90(옛 플러그인은 모르는 줄을 건너뜀), 한 줄에 16개까지.
+    # 12/31 22:54 기록: OPTION 의 '게이지 구성'·'설정'을 고르면 실시간 화면이 포커스를 다시 받고(focus 0 on) 그 뒤로 잃지 않아
+    # 그림이 구성 화면을 덮고 있었다(44초 동안 홈 버튼이 안 먹음). 같은 차에서 타이어의 '타이어 설정'(부모가 타이어 화면)은 잘 됨.
+    # 다른 점: 실시간의 설정(520)은 부모가 없는 독립 상태(0.8 판에서 미리 보기 때문에 그렇게 함 — 풀스크린에서는 그림이 덮어
+    # 미리 보기가 안 보임). → 풀스크린 판에서는 520 을 다시 실시간 화면의 하위 상태로(타이어 설정과 같은 짜임).
+    for st in states.iter("hmiState"):
+        if st.get("id") == "520" and st.get("parentId") is None:
+            st.set("parentId", str(root_deck))
     pictured = set(targets) | {HOME}
     other = sorted(int(st.get("id")) for st in states.iter("hmiState") if int(st.get("id")) not in pictured)
     add_fullscreen.buttons += "".join("90 %s\n" % " ".join(str(i) for i in other[k:k + 16]) for k in range(0, len(other), 16))

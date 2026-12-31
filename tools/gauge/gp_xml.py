@@ -168,8 +168,8 @@ def boost(xml_text):
     # → 설정을 하위 상태가 아닌 독립 상태로(parentId 없음): 전체 화면으로 열리게. 뒤로 가기는 iDrive 기록대로 게이지로.
     settings.attrib.pop("parentId", None)
     # 게이지 선택 목록(510~518): MINI 에서 안 나오는 신호 빼기
-    for sid in range(510, 519):
-        st = _state(app, sid)
+    for slot_state in range(510, 519):   # 12/31: this loop used the name 'sid' and left it at 518 - the option list's '설정' then opened
+        st = _state(app, slot_state)     # page 518 ('게이지 9') instead of the settings (log 12/31 22:54: action 518 on the '설정' entry)
         _remove(st, lambda c: c.tag == "radiobutton" and c.get("text") in BOOST_DROP)
     # 옵션 메뉴의 '설정' 은 뺌: iDrive 가 옵션 칸(오른쪽) 안에 설정 목록을 띄워 게이지 위에 겹쳐 보임(실차 12/19).
     # 화면 아래 '설정' 버튼으로 열면 전체 화면
