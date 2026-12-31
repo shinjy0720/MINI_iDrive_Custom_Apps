@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.46-beta.fullscreen** (2027-01-01, 일곱 테마: 메인 메뉴에서 앨범아트가 없을 때 나오는 음원 그림 여섯 가지(음표 · AUX · 내장 음악 저장소 · CarPlay · 블루투스 · USB)를 테마 분위기로 — 고리가 일반은 옅은 색, 스포츠는 빨강 두 가지뿐이던 것. 그리고 정리: 테마 · 배치 코드를 한 곳으로, 배치 숫자 검사를 모든 차에서). 바로 앞 판 gauge-v0.9.45-beta.fullscreen: 일곱 테마의 메인 메뉴 앨범아트를 틀 가운데의 '틀 모양 창'(330)에. 그 이전 판의 내용은 [릴리스 목록](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases)에 있습니다.
+- **지금 릴리스: gauge-v0.9.47-beta.fullscreen** (2027-01-01, 일곱 테마: 메인 메뉴 커뮤니케이션 카드의 달력 판을 테마마다 새로 — 머리띠 · 핀이 테마 색, 모서리와 핀이 테마 모양. 설치 뒤 테마를 다시 적용). 바로 앞 판 gauge-v0.9.46-beta.fullscreen: 앨범아트가 없을 때 나오는 음원 그림 여섯 가지를 테마 분위기로, 코드 정리. 그 이전 판의 내용은 [릴리스 목록](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases)에 있습니다.
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)
