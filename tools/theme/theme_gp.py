@@ -1,4 +1,5 @@
-"""The GP theme's own pictures (owner 12/31 14:00-14:07): the background of brushed silver and graphite bands, carbon weave and
+"""(12/31 15:23: no longer in the theme - GP now uses theme_frames.py; kept for the frame files' names and the measured
+   channel notes below.)  The GP theme's first own pictures (owner 12/31 14:00-14:07): the background of brushed silver and graphite bands, carbon weave and
    thin red lines, and the middle frame of the main screen as a square with two cut corners instead of the ring.
    All of it is our own drawing; nothing is taken from a factory picture but the sizes and which colour channel means what."""
 import numpy as np

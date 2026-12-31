@@ -197,10 +197,11 @@ assert [k for k, _ in THEMES] == ["", "gp", "tailored", "spring", "summer", "aut
 
 
 def thumb(key, which, w, h):
-    """a theme's background, small. The factory theme has no picture of ours to show (the car's own pictures are not copied
+    """a theme's main screen, small: its background with its middle frame. The factory theme has no picture of ours to show (the car's own pictures are not copied
     into this package): a plain dark card."""
     if key:
-        return Image.open(os.path.join(THEME_DIR, key, MT.PATHS[which])).convert("RGB").resize((w, h), Image.LANCZOS)
+        pics = {rel: Image.open(os.path.join(THEME_DIR, key, rel)) for rel in MT.FR.LENS_FILES.values()}       # with its middle frame on it
+        return MT.FR.shown(key, which == "gokart", Image.open(os.path.join(THEME_DIR, key, MT.PATHS[which])), pics).resize((w, h), Image.LANCZOS)
     im = Image.new("RGB", (w, h), (30, 32, 37) if which == "global" else (16, 17, 20)); d = ImageDraw.Draw(im)
     for i in range(-h, w, 9): d.line((i, h, i + h, 0), fill=(36, 38, 44) if which == "global" else (21, 22, 26), width=1)
     f = ImageFont.truetype(gp.F + "Pretendard-Bold.otf", max(11, h // 5)); d.text((w / 2, h / 2), "차의 원래 그림", font=f, fill=(150, 155, 164), anchor="mm")
