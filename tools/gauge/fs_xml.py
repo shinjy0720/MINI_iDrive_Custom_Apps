@@ -20,11 +20,12 @@ CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64140, 64141, 64142          # the one settin
 CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
 CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
 CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
-INNER_FOCUS = 64070   # +0..8: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸 / 테마 9칸)에 커서
+INNER_FOCUS = 64070   # +0..9: 화면 안쪽 버튼(변속 알림 5칸 / 런치 3칸 / 고장 코드 3칸 / 정비 1칸 / 테마 10칸)에 커서
 HOME_BTN, SVC_BTN = 64060, 64057   # 시작 화면의 칸 +0..6 / 정비 '다시 읽기'
 # 테마 화면(12/31): 카드 7장(순정·GP·테일러드·봄·여름·가을·겨울)을 누르면 고름(THEME_PICK + 번호), 그 아래 '이 테마 적용'·'순정으로 되돌리기'.
 # 전부 raAction 이라 화면이 바뀌지 않는다. 실제로 그림을 바꾸는 것은 플러그인이 부르는 mini-theme-qnx.
-THEME_PICK, THEME_APPLY, THEME_RESTORE, THEME_BTN = 64080, 64088, 64089, 64090   # 고르기 +0..6 / 적용 / 되돌리기 / 버튼 번호 +0..8
+THEME_PICK, THEME_APPLY, THEME_RESTORE, THEME_BTN = 64080, 64088, 64089, 64090   # 고르기 +0..6 / 적용 / 되돌리기 / 버튼 번호 +0..9
+THEME_RESTART = 64087  # 12/31: 'iDrive 다시 시작'(플러그인이 HMI 앱 리셋을 보냄 — 정차 · P/N, 두 번 눌러야)
 THEME_CARDS = 7
 # 탭·홈 버튼의 부품 번호 = BTN + 화면 * 10 + 칸(화면 0~6, 칸 0~7 → 64400~64467). 부품 번호는 앱 전체에서 하나씩이어야 한다:
 # 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
@@ -36,7 +37,7 @@ HOME_RECT = (14, 12, 112, 48)      # 12/31: 왼쪽 탭을 없애고 홈 버튼 �
 # 시작 화면(12/31, 사용자: "테마를 우측에 크게 넣어줘 2칸짜리로"): 여섯 칸은 3 x 2 로 좁게, 오른쪽에 두 줄 높이의 테마 칸
 TILE_RECT = lambda i: (952, 88, 288, 348) if i == 6 else (40 + (i % 3) * 304, 88 + (i // 3) * 184, 292, 164)
 # 테마 화면의 버튼 자리: 카드 7장, 적용, 되돌리기. native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
-THEME_RECTS = [(150 + i * 161, 86, 150, 196) for i in range(THEME_CARDS)] + [(150, 414, 200, 44), (362, 414, 200, 44)]
+THEME_RECTS = [(150 + i * 161, 86, 150, 196) for i in range(THEME_CARDS)] + [(150, 414, 200, 44), (362, 414, 200, 44), (574, 414, 200, 44)]
 # 화면 안쪽 버튼이 우리 그림에서 놓이는 자리(덱 순서: 실시간·변속·런치·고장 코드). native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
 INNER_RECTS = [
     [],
@@ -103,9 +104,9 @@ def add_fullscreen(root):
     for k in range(NT + 1):
         ET.SubElement(actions, "raAction", id=str(TAB_FOCUS + k))
     ET.SubElement(actions, "raAction", id=str(SVC_READ))
-    for k in range(9):
+    for k in range(10):
         ET.SubElement(actions, "raAction", id=str(INNER_FOCUS + k))
-    for k in list(range(THEME_CARDS)) + [THEME_APPLY - THEME_PICK, THEME_RESTORE - THEME_PICK]:
+    for k in list(range(THEME_CARDS)) + [THEME_RESTART - THEME_PICK, THEME_APPLY - THEME_PICK, THEME_RESTORE - THEME_PICK]:
         ET.SubElement(actions, "raAction", id=str(THEME_PICK + k))
 
     # 돌리는 순서(0.9.11). 실차 12/30: 이 iDrive 는 **시계 방향 = 화면 정의에서 앞에 적힌 버튼**, 끝에서 넘어가지 않고, 화면에 들어오면
@@ -158,7 +159,7 @@ def add_fullscreen(root):
             finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
         if sid == THEME:      # 탭·홈 뒤에 카드 7장, 적용, 되돌리기(탭 그림이 아닌 다른 그림: 탭 수 검사에 안 걸림)
             tabs = sorted((b for b in st.find("components") if b.tag == "button"), key=lambda b: int(b.get("id")))
-            acts = [THEME_PICK + k for k in range(THEME_CARDS)] + [THEME_APPLY, THEME_RESTORE]
+            acts = [THEME_PICK + k for k in range(THEME_CARDS)] + [THEME_APPLY, THEME_RESTORE, THEME_RESTART]
             tb = [_button(st.find("components"), THEME_BTN + k, THEME_RECTS[k], other_model, action=acts[k], select=INNER_FOCUS + k) for k in range(len(acts))]
             finish(st, d, tabs + tb)
     # 타이어 화면의 옵션 목록 — 지금 앱의 옵션 줄과 같은 모양(글자 버튼 → 고르는 화면의 글자 버튼, 고르면 raAction)

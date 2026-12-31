@@ -49,7 +49,7 @@ struct FsLink {
 } g_fs = {0, -1, {0}, 0, false, false, -1, 0, 0, 0, 255};
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
 const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsTheme = 64003u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
-const unsigned kFsThemePick = 64080u, kFsThemeApply = 64088u, kFsThemeRestore = 64089u;
+const unsigned kFsThemePick = 64080u, kFsThemeRestart = 64087u, kFsThemeApply = 64088u, kFsThemeRestore = 64089u;
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
 const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
@@ -326,8 +326,39 @@ int fsEnded(pid_t& child, int* code) {                      // 1 = it has ended 
     if (ended < 0 && errno == ECHILD && kill(c, 0) != 0 && errno == ESRCH) { child = -1; *code = 999; return 1; }   // gone, no status to read
     return 0;
 }
+// ---- 'iDrive 다시 시작' on the theme screen (owner 12/31 19:12: "a safe way to restart"): the HMI app reset the installer app's
+// 'HMI 리셋' button sends (OnOffDSICommander appreset - iDrive's screen program only, never a shutdown or reboot of the unit).
+// Only standing still (iDrive's own speed 0, known) in P or N, never while the theme tool writes, and only on a second press.
+// Not yet seen on a car: whether the command runs when the HMI itself starts it.
+struct FsRestart { bool armed; pid_t child; } g_restart = {false, -1};
+void fsThemeSend();
+void fsRestartDisarm() { if (!g_restart.armed) return; g_restart.armed = false; if (g_theme.state == 5) { g_theme.state = 0; fsThemeSend(); } }
+void fsRestartPress() {
+    int code = 0, speed = -1;
+    if (g_theme.child > 0 && !fsEnded(g_theme.child, &code)) { fsLog("restart: the theme tool still works, press not taken"); return; }
+    if (g_restart.child > 0 && !fsEnded(g_restart.child, &code)) return;                 // already asked
+    const bool have = g_cd[1].have; if (have) speed = g_cd[1].value;
+    const unsigned gear = cdsgear::g_gear;                                              // 1 N, 2 R, 3 P, 4.. a gear
+    if (!(have && speed == 0 && (gear == 3u || gear == 1u))) {
+        fsLog("restart: refused (speed %d%s, gear %u)", speed, have ? "" : " not known", gear);
+        g_restart.armed = false; g_theme.state = 7; fsThemeSend(); return;
+    }
+    if (!g_restart.armed) { g_restart.armed = true; g_theme.state = 5; fsLog("restart: asked once (speed 0, gear %u), waiting for the second press", gear); fsThemeSend(); return; }
+    g_restart.armed = false;
+    static const char kCmd[] = "on -f hu-jacinto /opt/car/bin/OnOffDSICommander appreset || /opt/car/bin/OnOffDSICommander appreset"
+                               " || /opt/core/bin/OnOffDSICommander appreset || on -f hu-omap /opt/core/bin/OnOffDSICommander appreset";
+    const char* const args[] = {"/bin/sh", "-c", kCmd, 0};
+    g_restart.child = launch(args, -1);
+    fsLog("restart: HMI app reset started, pid %d", static_cast<int>(g_restart.child));
+    if (g_restart.child > 0) g_theme.state = 6; else { g_theme.state = 4; g_theme.code = 90; }
+    fsThemeSend();
+}
 void fsThemePoll() {
     int code = 0;
+    if (fsEnded(g_restart.child, &code)) {                   // it ended and iDrive is still here: with 0 the reset is on its way
+        fsLog("restart: the command ended with %d", code);
+        if (code != 0 && g_theme.state == 6) { g_theme.state = 4; g_theme.code = 90; fsThemeSend(); }
+    }
     if (fsEnded(g_theme.aux, &code)) fsLog("theme: start check ended with %d%s", code, code == 20 ? " (the factory pictures were put back automatically)" : "");
     if (!fsEnded(g_theme.child, &code)) return;
     fsThemeRead();
@@ -505,9 +536,10 @@ class MiniApps : public bmw::PluginApp {
     template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // the theme screen: a card picks, the two buttons under them do it (nothing is written to the car by a pick)
-    template <int K> bool themePick(const bmw::Parcel&) { fsLog("theme: picked %d", K); g_theme.picked = K; g_theme.picked_set = true; if (g_theme.state != 1) g_theme.state = 0; fsThemeSend(); return true; }
-    bool themeApply(const bmw::Parcel&) { fsLog("theme: apply pressed (picked %d, applied %d)", g_theme.picked, g_theme.applied); fsThemeStart(g_theme.picked); return true; }
-    bool themeRestore(const bmw::Parcel&) { fsLog("theme: back to factory pressed"); g_theme.picked = 0; g_theme.picked_set = true; fsThemeStart(0); return true; }
+    template <int K> bool themePick(const bmw::Parcel&) { fsRestartDisarm(); fsLog("theme: picked %d", K); g_theme.picked = K; g_theme.picked_set = true; if (g_theme.state != 1) g_theme.state = 0; fsThemeSend(); return true; }
+    bool themeRestart(const bmw::Parcel&) { fsRestartPress(); return true; }
+    bool themeApply(const bmw::Parcel&) { fsRestartDisarm(); fsLog("theme: apply pressed (picked %d, applied %d)", g_theme.picked, g_theme.applied); fsThemeStart(g_theme.picked); return true; }
+    bool themeRestore(const bmw::Parcel&) { fsRestartDisarm(); fsLog("theme: back to factory pressed"); g_theme.picked = 0; g_theme.picked_set = true; fsThemeStart(0); return true; }
     // 0.9.8: every cursor move is a line in the log (the unit restarted when leaving the start screen; the log could not tell a turn
     // of the controller from a press). fsLog stops by itself after kFsLogLines lines in one iDrive run.
     // 0.9.15: counted for each screen, and the count starts again each time that screen is opened, so the lines of the
@@ -518,6 +550,7 @@ class MiniApps : public bmw::PluginApp {
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) {
         if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
+        if (K != 19) fsRestartDisarm();                       // the cursor left the restart button: the first press is forgotten
         cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
@@ -545,7 +578,7 @@ class MiniApps : public bmw::PluginApp {
         TF(0); TF(1); TF(2); TF(3); TF(4); TF(5); TF(6); TF(7);
 #undef TF
 #define IF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tabFocus<10 + k> >; addHandler(kFsInnerFocus + k, a)   /* a button inside the screen */
-        IF(0); IF(1); IF(2); IF(3); IF(4); IF(5); IF(6); IF(7); IF(8);
+        IF(0); IF(1); IF(2); IF(3); IF(4); IF(5); IF(6); IF(7); IF(8); IF(9);
 #undef IF
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::serviceRead>; addHandler(64040u, a);
 #define TP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themePick<k> >; addHandler(kFsThemePick + k, a)
@@ -553,6 +586,7 @@ class MiniApps : public bmw::PluginApp {
 #undef TP
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeApply>; addHandler(kFsThemeApply, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeRestore>; addHandler(kFsThemeRestore, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::themeRestart>; addHandler(kFsThemeRestart, a);
     }
 #endif
 

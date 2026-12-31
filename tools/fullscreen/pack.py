@@ -220,8 +220,8 @@ s = gp.Scr(6); s.text(150, 30, "iDrive 화면 테마", ko(22), INK, "lm"); s.tex
 # 12/31 (the owner: only the installed themes show on the car): the cards are drawn by the program, one for each theme
 # whose file is there, side by side from the left; the background has none
 s.cell(150, 300, 1116, 100, 14)
-s.button(150, 414, 200, 44, "이 테마 적용", on=True); s.button(362, 414, 200, 44, "순정으로 되돌리기")
-s.text(582, 436, "순정 그림은 처음 한 번 따로 보관합니다 · 문제가 생기면 스스로 순정으로 돌아갑니다", ko(13), DIM, "lm")
+s.button(150, 414, 200, 44, "이 테마 적용", on=True); s.button(362, 414, 200, 44, "순정으로 되돌리기"); s.button(574, 414, 200, 44, "iDrive 다시 시작")
+s.text(794, 428, "순정 그림은 처음 한 번 따로 보관합니다", ko(13), DIM, "lm"); s.text(794, 446, "문제가 생기면 스스로 순정으로 돌아갑니다 · 다시 시작은 P 에서만", ko(13), DIM, "lm")
 add_bg_with("BG_THEME", s, [])
 l = Lay(); l.cell(100, 100, 150, 196, 14, tab=False, hl=False); add_rgba("CARD", l, rel=(100, 100))
 for i, (key, nm) in enumerate(THEMES):          # a card's two small pictures: TCARD_N_<theme>, TCARD_S_<theme>

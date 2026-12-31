@@ -345,14 +345,19 @@ static void scene_theme(void) {
   }
   if (shown == 1) fs_text(1, 15, 330, 184, "설치된 테마가 없습니다. 설치 앱에서 게이지를 설치할 때 테마를 골라 주세요.", DIM, 0, 1);
   if (st == 1) { snprintf(t, sizeof t, "바꾸는 중…"); l1 = "그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요."; col = AMB; }
-  else if (st == 2) { snprintf(t, sizeof t, "%s 테마를 적용했습니다", kThemeName[ap]); l1 = "시동을 껐다 켜면 새 그림이 보입니다."; l2 = "차의 원래 그림은 보관해 두었습니다. 화면이 제대로 켜지지 않으면 스스로 순정으로 돌아갑니다."; col = OKC; }
-  else if (st == 3) { snprintf(t, sizeof t, "순정으로 되돌렸습니다"); l1 = "시동을 껐다 켜면 차의 원래 그림이 보입니다."; col = OKC; }
+  else if (st == 2) { snprintf(t, sizeof t, "%s 테마를 적용했습니다", kThemeName[ap]); l1 = "'iDrive 다시 시작'을 누르거나 시동을 껐다 켜면 새 그림이 보입니다."; l2 = "차의 원래 그림은 보관해 두었습니다. 화면이 제대로 켜지지 않으면 스스로 순정으로 돌아갑니다."; col = OKC; }
+  else if (st == 3) { snprintf(t, sizeof t, "순정으로 되돌렸습니다"); l1 = "'iDrive 다시 시작'을 누르거나 시동을 껐다 켜면 차의 원래 그림이 보입니다."; col = OKC; }
+  /* the restart button (owner 12/31 19:12): iDrive's screen program only, standing still in P, a second press to do it */
+  else if (st == 5) { snprintf(t, sizeof t, "iDrive 화면을 다시 시작할까요?"); l1 = "한 번 더 누르면 화면이 잠깐 꺼졌다 켜집니다. 그동안 음악과 CarPlay · 안드로이드 오토가 끊길 수 있습니다."; l2 = "그만두려면 다이얼을 돌리거나 다른 버튼을 누르세요."; col = AMB; }
+  else if (st == 6) { snprintf(t, sizeof t, "iDrive 화면을 다시 시작합니다…"); l1 = "화면이 잠깐 꺼졌다 켜집니다."; col = AMB; }
+  else if (st == 7) { snprintf(t, sizeof t, "지금은 다시 시작할 수 없습니다"); l1 = "차를 세우고 기어를 P(수동은 중립)에 둔 뒤 다시 눌러 주세요."; l2 = "후진 · 주행 중에는 화면이 꺼지면 안 되기 때문입니다."; col = RED; }
   else if (st == 4) {
     col = RED;
     if (th->code == 30) { snprintf(t, sizeof t, "이 차의 iDrive 버전에는 맞지 않습니다"); l1 = "그림 파일이 이 테마와 달라서 아무것도 바꾸지 않았습니다."; }
     else if (th->code == 19) { snprintf(t, sizeof t, "일부 그림을 되돌리지 못했습니다 (코드 19)"); l1 = "'순정으로 되돌리기'를 한 번 더 눌러 주세요."; }
     else if (th->code == 18) { snprintf(t, sizeof t, "보관해 둔 순정 그림 일부가 없습니다 (코드 18)"); l1 = "남아 있는 그림만 되돌렸습니다."; }
     else if (th->code == 12) { snprintf(t, sizeof t, "%s 테마는 설치되어 있지 않습니다", kThemeName[pk]); l1 = "설치 앱에서 이 테마를 골라 다시 설치해 주세요."; col = AMB; }
+    else if (th->code == 90) { snprintf(t, sizeof t, "다시 시작 명령을 보내지 못했습니다"); l1 = "시동을 껐다 켜면 새 그림이 보입니다."; }
     else if (th->code == 14) { snprintf(t, sizeof t, "차의 저장 공간에 쓸 수 없습니다 (코드 14)"); l1 = "아무것도 바꾸지 않았습니다."; }
     else { snprintf(t, sizeof t, "바꾸지 못했습니다 (코드 %d)", (int)th->code); l1 = "차의 그림은 그대로입니다."; }
   } else {
@@ -396,8 +401,8 @@ static void fs_render(int tab, int sel) {
   if (tab < FS_TABS) {
     fs_side_column(tab);
     if (sel == FS_TABS) fs_put(S_TAB_FOCUS, 14, 12, 0, 255);
-    else if (sel >= 10 && sel < 19) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
-      static const short kInner[FS_TABS][9][4] = {
+    else if (sel >= 10 && sel < 20) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
+      static const short kInner[FS_TABS][10][4] = {
         {{0}},
         {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
         {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
@@ -405,7 +410,7 @@ static void fs_render(int tab, int sel) {
         {{0}},
         {{462, 396, 180, 40}},
         {{150, 86, 150, 196}, {311, 86, 150, 196}, {472, 86, 150, 196}, {633, 86, 150, 196}, {794, 86, 150, 196}, {955, 86, 150, 196}, {1116, 86, 150, 196},
-         {150, 414, 200, 44}, {362, 414, 200, 44}},   /* the theme screen: seven cards, apply, back to factory */
+         {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: seven cards, apply, back to factory, restart iDrive */
       };
       const short *r = kInner[tab][sel - 10];
       short tr[4];
