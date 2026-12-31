@@ -139,13 +139,17 @@ static void scene_codes(void) {
   int now = 0, pend = 0, stored = 0;
   fs_bg(S_BG_CODES);
   for (int i = 0; i < c->nrows && i < 4; i++) now += c->row[i].st == 1, pend += c->row[i].st == 2, stored += c->row[i].st == 3;
-  snprintf(t, sizeof t, "%d", (int)c->count);
-  { const int e = fs_text(0, 110, 168, 96, t, c->count ? RED : OKC, 0, 0); fs_text(1, 24, e + 12, 186, "건", SUB, 0, 2); }
+  /* c->pad (12/31): 0 not read yet, 1 reading, 2 read, 3 failed - "0" stands there only after a read that gave no code */
+  const int st = c->magic ? c->pad : 0;
+  if (st == 2) { snprintf(t, sizeof t, "%d", (int)c->count); const int e = fs_text(0, 110, 168, 96, t, c->count ? RED : OKC, 0, 0); fs_text(1, 24, e + 12, 186, "건", SUB, 0, 2); }
+  else fs_text(0, 110, 168, 96, st == 1 ? "…" : "–", st == 3 ? RED : st == 1 ? AMB : DIM, 0, 0);
   { const int v[3] = {now, pend, stored}; for (int i = 0; i < 3; i++) { snprintf(t, sizeof t, "%d", v[i]); fs_text(0, 22, 368, 258 + i * 40, t, INK, 2, 2); } }
-  fs_text(1, 12, 168, 380, c->status, DIM, 0, 0);
+  fs_text(1, 12, 168, 380, st == 2 ? c->status : "", DIM, 0, 0);
   for (int i = 0; i < 4; i++) {
     const int y = 44 + i * 80, x = 398, w = 868;
-    if (i >= c->nrows) { fs_text(1, 18, x + w / 2, y + 35, i == 0 && !c->count ? "저장된 고장 코드 없음" : "—", 0x3C4048u, 1, 1); continue; }
+    if (i >= c->nrows) { if (i == 0 && st != 2) fs_text(1, 18, x + w / 2, y + 35, c->status[0] ? c->status : "'엔진 코드 읽기'를 누르세요", st == 3 ? RED : st == 1 ? AMB : SUB, 1, 1);
+      else fs_text(1, 18, x + w / 2, y + 35, i == 0 && !c->count ? "저장된 고장 코드 없음" : "—", 0x3C4048u, 1, 1);
+      continue; }
     const struct fs_coderow *r = &c->row[i];
     if (r->st == 1) fs_put(S_ROW_HOT, x, y, 0, 255);
     fs_put(S_ROW_TAB, x, y, 0, 255);
@@ -314,7 +318,7 @@ static void scene_home(int sel) {
     case 0: if (A.boost.magic && (A.boost.c[0].flags & 1)) snprintf(t, sizeof t, "%s %s", A.boost.c[0].val, A.boost.c[0].unit); break;
     case 1: if (A.shift.magic) snprintf(t, sizeof t, "기어 %s · 알림 %d", A.shift.gear[0] ? A.shift.gear : "--", (int)A.shift.limit); break;
     case 2: if (A.launch.magic && A.launch.best_ms > 0) snprintf(t, sizeof t, "최고 %d.%02d 초", (int)A.launch.best_ms / 1000, (int)A.launch.best_ms % 1000 / 10); break;
-    case 3: if (A.codes.magic) { if (A.codes.count) { snprintf(t, sizeof t, "%d건 저장됨", (int)A.codes.count); c = RED; } else { snprintf(t, sizeof t, "없음"); c = OKC; } } break;
+    case 3: if (A.codes.magic && A.codes.pad == 2) {   /* only after a read (12/31) */ if (A.codes.count) { snprintf(t, sizeof t, "%d건 저장됨", (int)A.codes.count); c = RED; } else { snprintf(t, sizeof t, "없음"); c = OKC; } } break;
     case 4: if (A.tyres.magic && (A.tyres.have & 1)) { int n = 0, f = -1; for (int k = 0; k < 4; k++) if (A.tyres.press[k] < 20) { n++; if (f < 0) f = k; }
         if (n > 1) { snprintf(t, sizeof t, "%d개 바퀴 낮음", n); c = RED; } else if (n) { snprintf(t, sizeof t, "%s 낮음", wheel[f]); c = RED; } else { snprintf(t, sizeof t, "모두 정상"); c = OKC; } } break;
     default: if (A.svc.magic && A.svc.state == 2) { const struct fs_svcitem *nx = svc_next(); if (nx) { char k[24]; if (nx->km >= 0) { km_text(k, sizeof k, nx->km); snprintf(t, sizeof t, "%s %s", svc_name(nx->id), k); } else snprintf(t, sizeof t, "%s %d년 %d월", svc_name(nx->id), (int)nx->year, (int)nx->month); c = nx->soon ? AMB : SUB; } } break;

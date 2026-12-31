@@ -79,7 +79,9 @@ static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t
   if (fkt != F_STATUS && fkt != F_PRESS && fkt != F_TEMP && fkt != F_KM) {
     /* 0.9.9: the scan answers (see asker): every answer in C00..C1F into the log, a bounded number */
     static unsigned scanned = 0;
-    if (fkt < 0xC00u || fkt > 0xC1Fu || scanned >= 96u) return;
+    /* 12/31 22:54 (a second car: C02 and C09 answer ff fe for 25 minutes, the car has sensors): the wider look C20..CFF logs
+       only real answers (op c), the errors (op f) of that range would only fill the log */
+    if (fkt < 0xC00u || fkt > 0xCFFu || scanned >= 330u || (fkt > 0xC1Fu && op != 0xC)) return;
     scanned++; hex[0] = 0;
     for (i = 0; i < n && o + 4 < sizeof hex; i++) o += (size_t)snprintf(hex + o, sizeof hex - o, "%02x ", p[i]);
     logf_("scan fkt %03x op %x: %u bytes: %s", (unsigned)fkt, (unsigned)op, (unsigned)n, hex);
@@ -118,7 +120,10 @@ static void *asker(void *arg) {
     /* 0.9.9 (car 12/30: the factory screen shows 35/36/35/35 psi standing still, C02 and C09 answer ff fe for all four): where does
        this car keep them? One read (Get, nothing is set) of each function C00..C1F, twice a run, the answers into the log. */
     if (g_up && tries < 2) { unsigned f; tries++;
-      for (f = 0xC00u; f <= 0xC1Fu && g_running; f++) { if (f == F_STATUS || f == F_PRESS || f == F_TEMP) continue; dsi_send_fn(VEH_FBLOCK, VEH_INST, (uint16_t)f, OP_GET, 0, 0); sleep_ms(40); } }
+      for (f = 0xC00u; f <= 0xC1Fu && g_running; f++) { if (f == F_STATUS || f == F_PRESS || f == F_TEMP) continue; dsi_send_fn(VEH_FBLOCK, VEH_INST, (uint16_t)f, OP_GET, 0, 0); sleep_ms(40); }
+      /* once a run, and only while the four pressures are still "no value": the rest of the block (Get only, nothing is set) */
+      if (tries == 2 && !(g_t.have & 1)) { logf_("no pressure yet: one look at c20..cff");
+        for (f = 0xC20u; f <= 0xCFFu && g_running; f++) { if (f == F_KM) continue; dsi_send_fn(VEH_FBLOCK, VEH_INST, (uint16_t)f, OP_GET, 0, 0); sleep_ms(40); } } }
     publish();                                                           /* "no values" too, so the picture never keeps old ones */
     sleep_ms(1000);
   }

@@ -75,8 +75,16 @@ class EngineCodes : public DECK_BASE {
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
     bool pageVisible(const bmw::Parcel&) { return true; }   // the host decides (fsShown)
     bool fs_shown_;
-    virtual void fsShown(bool show) { if (show==fs_shown_) return; fs_shown_=show; fsl_visible(FS_TAB_CODES,show); if (show) sendFs(0,0); }
-    void sendFs(unsigned lines,const char* line);
+    // 12/31 22:58 (car: "the button does nothing"): the picture only ever got a finished list - "0 codes" stood there before
+    // any read, while reading, and after a read that failed. Now it is told each step (fs_codes.pad: 0 not read, 1 reading,
+    // 2 read, 3 failed) with the line the plain page shows.
+    virtual void fsShown(bool show) {
+        if (show==fs_shown_) return;
+        fs_shown_=show; fsl_visible(FS_TAB_CODES,show);
+        if (!show) return;
+        if (codes_fd_>=0) sendFs(0,0,1,"코드 읽는 중…"); else if (code_size_) renderCodes(); else sendFs(0,0,0,"'엔진 코드 읽기'를 누르세요");
+    }
+    void sendFs(unsigned lines,const char* line,int state,const char* status);
 #endif
     void pollCodes();
     void renderCodes();
@@ -166,6 +174,9 @@ void EngineCodes::startCodes(bool clear) {
     if (codes_fd_>=0) return;
     if (codes_pid_>0) {
         ko::text(this,80u,ko::pick("Finishing previous diagnostics. Try again in a moment.","앞의 진단을 마치는 중 — 잠시 뒤 다시 해 보세요"));
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        sendFs(0,0,3,"앞의 진단을 마치는 중 — 잠시 뒤 다시 해 보세요");
+#endif
         return;
     }
     int channel[2];
@@ -182,6 +193,9 @@ void EngineCodes::startCodes(bool clear) {
     if (codes_pid_<0) {
         close(channel[0]);
         ko::text(this,80u,ko::pick("Could not start diagnostics","진단을 시작하지 못했습니다"));
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        sendFs(0,0,3,"진단을 시작하지 못했습니다");
+#endif
         return;
     }
     codes_fd_=channel[0];
@@ -191,6 +205,9 @@ void EngineCodes::startCodes(bool clear) {
     clearRows();
     ko::text(this,80u,clear ? ko::pick("Clearing engine codes...","지우는 중…") : ko::pick("Reading codes...","코드 읽는 중…"));
     updateModel(98u,bmw::ImageID(61411u));   // GP2(12/26): 고장 개수 그림 — 읽는 동안 '-'
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    sendFs(0,0,1,clear ? "지우는 중…" : "코드 읽는 중…");
+#endif
     postPoll();
 }
 
@@ -206,16 +223,22 @@ void EngineCodes::pollCodes() {
         close(codes_fd_);
         codes_fd_=-1;
         if (code_size_) renderCodes();
-        else ko::text(this,80u,ko::pick("No diagnostic result returned","진단 결과가 없습니다"));
+        else {
+            ko::text(this,80u,ko::pick("No diagnostic result returned","진단 결과가 없습니다"));
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+            sendFs(0,0,3,"진단 결과가 없습니다 (차가 답하지 않음)");
+#endif
+        }
     }
     reapWorker();
 }
 
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
 // the page's rows for the full-screen picture: "CCCCCC  status SS" lines from the worker, four to a page
-void EngineCodes::sendFs(unsigned lines,const char* line) {
+void EngineCodes::sendFs(unsigned lines,const char* line,int state,const char* status) {
     struct fs_codes f; memset(&f,0,sizeof f); f.type=FS_CODES; f.count=static_cast<uint8_t>(lines>255 ? 255 : lines);
-    snprintf(f.status,sizeof f.status,"%s",line ? "" : "'엔진 코드 읽기'를 누르세요");
+    f.pad=static_cast<uint8_t>(state);
+    snprintf(f.status,sizeof f.status,"%s",status ? status : "");
     for (unsigned i=0;line && i<4 && *line;++i) {
         const char *end=strchr(line,'\n'); unsigned code,status;
         if (sscanf(line,"%6x  status %2x",&code,&status)==2) {
@@ -252,7 +275,8 @@ void EngineCodes::renderCodes() {
         line=end ? end+1 : "";
     }
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
-    sendFs(lines,line);
+    { int n=0; const bool ok=sscanf(code_result_,"Engine: %d",&n)==1 || !strncmp(code_result_,"Clear accepted",14) || !strncmp(code_result_,"Clear acknowledged",18);
+      sendFs(lines,line,ok ? 2 : 3,text); }                  // a header that is not a count is a refusal or no answer: not "0 codes"
 #endif
     for (unsigned i=0;i<kCodePageSize;++i) {
         const char *end=strchr(line,'\n');
