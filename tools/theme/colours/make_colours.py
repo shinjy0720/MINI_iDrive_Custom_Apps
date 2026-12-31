@@ -80,6 +80,10 @@ _own("coral", {"GLOBAL_MAIN_CURSOR": (255, 170, 150), "GLOBAL_PANEL_PREVIEW": (2
                "GLOBAL_PANEL_POPUPBORDER": (232, 150, 136), "GOKART_PANEL_POPUPBORDER": (150, 52, 52), "GOKART_CONTROLLER_OUTLINE": (240, 170, 156)},
      ((255, 168, 148), (255, 196, 180)))
 THEMES["coral"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (236, 206, 200), (0x94, 0xAD, 0xB2): (236, 206, 200)}, {})   # faint text, warm instead of teal
+# sport mode's middle frame (owner 12/31 20:38: prettier for pink, aqua, ice blue): the factory red only turned to the theme's
+# hue came out as a hard magenta / a flat mid blue. Lighter, clearer tones that sit on the owner's dark backgrounds.
+for _k, _c in (("spring", (255, 132, 178)), ("summer", (84, 206, 255)), ("winter", (142, 196, 255))):
+    THEMES[_k]["cid"].update({"GOKART_MAIN_CURSOR": _c, "GOKART_PANEL_PREVIEW": _c})
 KEEP_CID =re.compile(r"PURE_|WARNING_|VEHICLE_|ECO_|CLIMATE|PDC_|PMA_|BOARDCOMPUTER_|QUIBLA")
 KEEP_TEXT = re.compile(r"^(Alternative|Bypass|Current_|Green_|Highway_|Normal_|Short_|Recom_|Warn|Accept|Decline|PHEV|Status_|Functionbar)")
 
