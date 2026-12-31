@@ -275,7 +275,8 @@ static void scene_service(void) {
 }
 
 /* the iDrive screen themes (12/31): 0 the car's own pictures, then the six of tools/theme/make_themes.py, in that order */
-static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "봄", "여름", "가을", "겨울"};
+/* the four season pictures are named by their colour (owner 12/31); their files are still spring, summer, autumn, winter */
+static const char *const kThemeName[FS_THEME_COUNT] = {"순정", "GP", "테일러드", "핑크", "아쿠아", "오렌지", "아이스 블루"};
 static int theme_applied(void) { return A.theme.magic && A.theme.applied < FS_THEME_COUNT ? A.theme.applied : 0; }
 
 /* the start screen: six tiles, each with its picture, name and one live line, and at the right the tall theme tile (sel 6) */
@@ -318,19 +319,21 @@ static void scene_theme(void) {
     "차가 처음부터 가지고 있던 그림으로 되돌립니다.",
     "검정 바탕에 빨강. 상태 줄과 아이콘도 빨강으로 맞춥니다.",
     "네 가지 색 부채꼴 바탕. 상태 줄과 아이콘도 같은 네 색으로 맞춥니다.",
-    "분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.",
-    "청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.",
-    "주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.",
-    "푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.",
+    "봄의 분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.",
+    "여름의 청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.",
+    "가을의 주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.",
+    "겨울의 푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.",
   };
   const struct fs_theme *th = &A.theme;
   const int ap = theme_applied(), pk = th->magic && th->picked < FS_THEME_COUNT ? th->picked : ap, st = th->magic ? th->state : 0;
+  const int avail = th->magic ? (th->avail | 1) : 0x7f;      /* the factory card is always there */
   const char *l1 = "", *l2 = ""; uint32_t col = INK; char t[160];
   fs_bg(S_BG_THEME);
   for (int i = 0; i < FS_THEME_COUNT; i++) {
     const int x = 150 + i * 161;
     if (i == pk) fs_put(S_CARD_ON, x, 86, 0, 255);
     if (i == ap) { fs_dot((x + 46) * 16, 258 * 16, 5 * 16, OKC); fs_text(1, 13, x + 58, 258, "적용됨", OKC, 0, 1); }
+    else if (!(avail >> i & 1)) fs_text(1, 13, x + 75, 258, "설치 안 됨", i == pk ? AMB : DIM, 1, 1);
     else if (i == pk) fs_text(1, 13, x + 75, 258, "고름", RED, 1, 1);
   }
   if (st == 1) { snprintf(t, sizeof t, "바꾸는 중…"); l1 = "그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요."; col = AMB; }
@@ -341,11 +344,12 @@ static void scene_theme(void) {
     if (th->code == 30) { snprintf(t, sizeof t, "이 차의 iDrive 버전에는 맞지 않습니다"); l1 = "그림 파일이 이 테마와 달라서 아무것도 바꾸지 않았습니다."; }
     else if (th->code == 19) { snprintf(t, sizeof t, "일부 그림을 되돌리지 못했습니다 (코드 19)"); l1 = "'순정으로 되돌리기'를 한 번 더 눌러 주세요."; }
     else if (th->code == 18) { snprintf(t, sizeof t, "보관해 둔 순정 그림 일부가 없습니다 (코드 18)"); l1 = "남아 있는 그림만 되돌렸습니다."; }
+    else if (th->code == 12) { snprintf(t, sizeof t, "%s 테마는 설치되어 있지 않습니다", kThemeName[pk]); l1 = "설치 앱에서 이 테마를 골라 다시 설치해 주세요."; col = AMB; }
     else if (th->code == 14) { snprintf(t, sizeof t, "차의 저장 공간에 쓸 수 없습니다 (코드 14)"); l1 = "아무것도 바꾸지 않았습니다."; }
     else { snprintf(t, sizeof t, "바꾸지 못했습니다 (코드 %d)", (int)th->code); l1 = "차의 그림은 그대로입니다."; }
   } else {
     snprintf(t, sizeof t, "%s", kThemeName[pk]); l1 = about[pk];
-    l2 = pk == ap ? "지금 적용되어 있습니다." : pk ? "'이 테마 적용'을 누르면 바꿉니다. 다시 시동하면 보입니다." : "'순정으로 되돌리기'를 누르면 되돌립니다. 다시 시동하면 보입니다.";
+    l2 = pk == ap ? "지금 적용되어 있습니다." : !(avail >> pk & 1) ? "설치되어 있지 않습니다. 설치 앱에서 이 테마를 골라 다시 설치해 주세요." : pk ? "'이 테마 적용'을 누르면 바꿉니다. 다시 시동하면 보입니다." : "'순정으로 되돌리기'를 누르면 되돌립니다. 다시 시동하면 보입니다.";
   }
   fs_text(1, 20, 168, 328, t, col, 0, 1); fs_text(1, 15, 168, 358, l1, SUB, 0, 1); fs_text(1, 14, 168, 381, l2, DIM, 0, 1);
 }

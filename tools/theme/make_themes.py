@@ -84,10 +84,10 @@ def bar(cols, sport):
 THEMES = [  # folder, name on the screen, normal(), sport(), status-bar glow colours
     ("gp", "GP", B.gp, gp_sport, [(226, 24, 40)]),
     ("tailored", "테일러드", lambda: F.fan([LIME, YEL, PINK, BLUE], ORIGIN, ANG), fan_sport, [BLUE, PINK, YEL, LIME]),
-    ("spring", "봄", B.spring, lambda: night(B.spring(), 0.26, (22, 16, 20), (240, 150, 180)), [(236, 130, 168)]),
-    ("summer", "여름", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
-    ("autumn", "가을", B.autumn, lambda: night(B.autumn(), 0.30, (24, 16, 10), (236, 140, 44)), [(236, 140, 44)]),
-    ("winter", "겨울", B.winter, lambda: night(B.winter(), 0.26, (16, 20, 28), (170, 206, 246)), [(170, 206, 246)]),
+    ("spring", "핑크", B.spring, lambda: night(B.spring(), 0.26, (22, 16, 20), (240, 150, 180)), [(236, 130, 168)]),
+    ("summer", "아쿠아", B.summer, lambda: night(B.summer(), 0.30, (10, 20, 26), (40, 200, 214)), [(40, 200, 214)]),
+    ("autumn", "오렌지", B.autumn, lambda: night(B.autumn(), 0.30, (24, 16, 10), (236, 140, 44)), [(236, 140, 44)]),
+    ("winter", "아이스 블루", B.winter, lambda: night(B.winter(), 0.26, (16, 20, 28), (170, 206, 246)), [(170, 206, 246)]),
 ]
 
 def save(img, folder, rel):

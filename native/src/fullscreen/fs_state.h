@@ -26,6 +26,7 @@ struct fs_carmsg { uint32_t magic; uint8_t type, model, has_stripe, has_under; u
 /* the iDrive screen theme (12/31). applied, picked: 0 factory, 1 GP, 2 tailored, 3 spring, 4 summer, 5 autumn, 6 winter.
    state: 0 nothing done yet, 1 working, 2 applied, 3 factory pictures put back, 4 failed (code = mini-theme-qnx's exit code) */
 enum { FS_THEME_COUNT = 7 };
-struct fs_theme { uint32_t magic; uint8_t type, applied, picked, state; int32_t code; };
+/* avail: bit k set = theme k's file is on the car (the installer puts only the chosen themes there, 12/31) */
+struct fs_theme { uint32_t magic; uint8_t type, applied, picked, state; int32_t code; uint8_t avail, pad[3]; };
 struct fs_odo { uint32_t magic; uint8_t type, pad[3]; int32_t km; };   /* the odometer, for the service screen */
 #endif

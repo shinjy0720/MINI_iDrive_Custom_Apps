@@ -112,8 +112,8 @@ function home(){const d=demo(),low=st.p.map((v,k)=>v<2?k:-1).filter(k=>k>=0),nm=
   text(x+20,y+86,'일반',ko(12),on?SUB:DIM,'left','alphabetic');thumb(ap,0,x+20,y+90,248,93);text(x+20,y+203,'스포츠',ko(12),on?SUB:DIM,'left','alphabetic');thumb(ap,1,x+20,y+207,248,93);
   g.fillStyle=OKC;g.beginPath();g.arc(x+27,y+324,6,0,7);g.fill();text(x+44,y+324,THN[ap],ko(20,true),INK,'left','middle');text(x+268,y+324,'적용됨',ko(13),OKC,'right','middle')}}
 // ---- the iDrive screen themes (0.9.17): seven cards, apply, back to factory. Here nothing is written anywhere: the answer is acted.
-const THN=['순정','GP','테일러드','봄','여름','가을','겨울'],THK=['','gp','tailored','spring','summer','autumn','winter'];
-const THA=['차가 처음부터 가지고 있던 그림으로 되돌립니다.','검정 바탕에 빨강. 상태 줄과 아이콘도 빨강으로 맞춥니다.','네 가지 색 부채꼴 바탕. 상태 줄과 아이콘도 같은 네 색으로 맞춥니다.','분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.','청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.','주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.','푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.'];
+const THN=['순정','GP','테일러드','핑크','아쿠아','오렌지','아이스 블루'],THK=['','gp','tailored','spring','summer','autumn','winter'];
+const THA=['차가 처음부터 가지고 있던 그림으로 되돌립니다.','검정 바탕에 빨강. 상태 줄과 아이콘도 빨강으로 맞춥니다.','네 가지 색 부채꼴 바탕. 상태 줄과 아이콘도 같은 네 색으로 맞춥니다.','봄의 분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.','여름의 청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.','가을의 주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.','겨울의 푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.'];
 const thImg={};
 function thumb(k,sport,x,y,w,h){if(!k){g.fillStyle=sport?'#101114':'#1e2025';g.fillRect(x,y,w,h);g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.strokeStyle=sport?'#15161a':'#24262c';g.lineWidth=1;g.beginPath();for(let i=-h;i<w;i+=9){g.moveTo(x+i,y+h);g.lineTo(x+i+h,y)}g.stroke();g.restore();
   text(x+w/2,y+h/2,'차의 원래 그림',ko(Math.max(11,h/5)),'#969ba4','center','middle')}

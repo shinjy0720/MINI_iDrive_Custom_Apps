@@ -273,7 +273,7 @@ public:
 const char kThemeTool[] = DECK_DIR("MINIApps") "mini-theme-qnx";
 const char kThemeApplied[] = "/var/opt/hmi/data/ID5/MINITheme/applied";   // the tool's own note: the applied theme's file, or "factory"
 const char* const kThemeKey[FS_THEME_COUNT] = {"", "gp", "tailored", "spring", "summer", "autumn", "winter"};
-struct FsTheme { int applied, picked, state, code, doing; pid_t child, aux; unsigned boot_ticks; bool picked_set; } g_theme = {0, 0, 0, 0, 0, -1, -1, 0, false};
+struct FsTheme { int applied, picked, state, code, doing; pid_t child, aux; unsigned boot_ticks; bool picked_set; int avail; } g_theme = {0, 0, 0, 0, 0, -1, -1, 0, false, 1};
 const unsigned kThemeBootKey = 0x4D465332u, kThemeBootMs = 1500u, kThemeBootTicks = 40u;   // "MFS2": 40 x 1.5 s = the minute a start must last
 void fsThemeRead() {
     int found = 0;
@@ -293,11 +293,18 @@ void fsThemeRead() {
     }
     g_theme.applied = found;
     if (!g_theme.picked_set) g_theme.picked = found;
+    g_theme.avail = 1;                                       // which theme files are on the car (the installer puts only the chosen ones)
+    for (int k = 1; k < FS_THEME_COUNT; ++k) {
+        char path[160];
+        snprintf(path, sizeof path, DECK_DIR("MINIApps") "themes/%s.mth", kThemeKey[k]);
+        FILE* t = fopen(path, "r");
+        if (t) { fclose(t); g_theme.avail |= 1 << k; }
+    }
 }
 void fsThemeSend() {
     struct fs_theme t; memset(&t, 0, sizeof t);
     t.magic = FS_MAGIC; t.type = FS_THEME; t.applied = static_cast<uint8_t>(g_theme.applied); t.picked = static_cast<uint8_t>(g_theme.picked);
-    t.state = static_cast<uint8_t>(g_theme.state); t.code = g_theme.code;
+    t.state = static_cast<uint8_t>(g_theme.state); t.code = g_theme.code; t.avail = static_cast<uint8_t>(g_theme.avail);
     fsRaw(&t, sizeof t);
 }
 int fsEnded(pid_t& child, int* code) {                      // 1 = it has ended (code: its exit code, or 1000 + the signal), 0 = still running or none
@@ -325,6 +332,10 @@ void fsThemeStart(int which) {                               // 0 = the factory 
     if (which < 0 || which >= FS_THEME_COUNT) return;
     if (g_theme.child > 0 && !fsEnded(g_theme.child, &code)) { fsLog("theme: still working, press not taken"); return; }
     g_theme.doing = which;
+    if (which && !(g_theme.avail >> which & 1)) {             // not installed: nothing to start
+        fsLog("theme: %s is not on the car", kThemeKey[which]);
+        g_theme.state = 4; g_theme.code = 12; fsThemeSend(); return;
+    }
     if (which) {
         snprintf(dir, sizeof dir, DECK_DIR("MINIApps") "themes/%s.mth", kThemeKey[which]);
         const char* const args[] = {kThemeTool, "--apply", dir, 0};
