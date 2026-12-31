@@ -32,7 +32,7 @@ THEME_CARDS = 7
 BTN = 64400
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
 TAB_RECT = lambda i: (14, 12 + i * 56, 112, 48)      # 탭이 일곱이라 간격을 64 → 56 으로(12/31)
-HOME_RECT = (14, 420, 112, 40)
+HOME_RECT = (14, 12, 112, 48)      # 12/31: 왼쪽 탭을 없애고 홈 버튼 하나만, 맨 위에
 # 시작 화면(12/31, 사용자: "테마를 우측에 크게 넣어줘 2칸짜리로"): 여섯 칸은 3 x 2 로 좁게, 오른쪽에 두 줄 높이의 테마 칸
 TILE_RECT = lambda i: (952, 88, 288, 348) if i == 6 else (40 + (i % 3) * 304, 88 + (i // 3) * 184, 292, 164)
 # 테마 화면의 버튼 자리: 카드 7장, 적용, 되돌리기. native/src/fullscreen/fs_scenes.c 의 kInner 와 같아야 한다.
@@ -118,11 +118,10 @@ def add_fullscreen(root):
         comps = st.find("components")
         for b in [b for b in comps if b.tag == "button" and b.get("imageModel") in tab_models]:
             comps.remove(b)
-        # 눈에 보이는 순서: 탭 0~6 → 홈 → 안쪽 버튼. 지금 탭은 동작 없음(자기 화면을 또 쌓지 않음).
-        made = []
-        for i in range(NT):
-            made.append(_button(comps, BTN + d * 10 + i, TAB_RECT(i), off_model, action=None if i == d else GO + i, select=TAB_FOCUS + i))
-        made.append(_button(comps, BTN + d * 10 + NT, HOME_RECT, off_model, action=GO + NT, select=TAB_FOCUS + NT))
+        # 12/31 (사용자: "좌측 탭을 다 없애고 … 홈 버튼만"): 화면마다 커서 버튼은 홈 하나 + 그 화면의 안쪽 버튼.
+        # 실차에서 실시간 화면만 다이얼이 탭으로 안 갔다(원인 미확정). 버튼이 하나면 커서가 갈 곳을 잃을 일이 없다.
+        # 눈에 보이는 순서: 홈 → 안쪽 버튼. 화면끼리는 첫 화면을 거쳐 오간다.
+        made = [_button(comps, BTN + d * 10 + NT, HOME_RECT, off_model, action=GO + NT, select=TAB_FOCUS + NT)]
         # 화면 안쪽 버튼: 자리를 우리 그림의 자리로 옮기고 커서 알림을 달아, 탭·홈 뒤로 보낸다(돌리는 순서: 지금 탭 → 탭들 → 홈 → 안쪽 버튼)
         if d < len(INNER_RECTS):
             inner = [b for b in comps if b.tag == "button" and b.get("selectAction") is None]

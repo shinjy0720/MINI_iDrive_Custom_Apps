@@ -185,11 +185,11 @@ void fsButtonsSet(int slot, int only) {                     // only >= 0: that o
     { static unsigned n = 0; if (n < 120u) { ++n; if (only < 0) fsLog("buttons of screen %d: all shown (%d)", slot == kFsHomeSlot ? 255 : slot, g_btn[slot].n);
                                              else fsLog("buttons of screen %d: only %d left", slot == kFsHomeSlot ? 255 : slot, only); } }
     const FsButtons& b = g_btn[slot];
-    // the theme screen (12/31): its list is 7 tabs, home, 7 theme cards, apply, back. A theme that is not on the car has no card
+    // the theme screen (12/31): its list is home, 7 theme cards, apply, back. A theme that is not on the car has no card
     // in the picture, so the cursor must not stop there either: its button stays hidden.
     const int shown = slot == FS_TAB_THEME ? fsThemeShown() : 0x7f;
     for (int i = 0; i < b.n; ++i) {
-        const int card = slot == FS_TAB_THEME ? i - (FS_TABS + 1) : -1;
+        const int card = slot == FS_TAB_THEME ? i - 1 : -1;
         const bool there = card < 0 || card >= FS_THEME_COUNT || (shown >> card & 1);
         bmw::Parcel v((only < 0 || i == only) && there);
         g_fs.host->setProperty(b.id[i], kPropVisibleFs, v);
@@ -198,7 +198,7 @@ void fsButtonsSet(int slot, int only) {                     // only >= 0: that o
 int fsSlot(int tab) { return tab == FS_TAB_HOME ? kFsHomeSlot : (tab >= 0 && tab < FS_TABS) ? tab : -1; }
 void fsButtonsPark(int slot) {
     if (slot < 0 || !g_btn[slot].n) return;
-    int want = slot == kFsHomeSlot ? g_fs.home_sel : slot;
+    int want = slot == kFsHomeSlot ? g_fs.home_sel : 0;      // a screen: its home button (12/31: the first, and the only one outside the screen's own)
     if (want < 0 || want >= g_btn[slot].n) want = 0;
     fsButtonsSet(slot, want);
 }
@@ -391,6 +391,13 @@ void fsTick() {
     g_fs.ticking = false;
     fsButtonsTick();
     fsThemePoll();
+    { static unsigned n = 0;                                 // the left column's live values, twice a second while a screen shows
+      if (g_fs.visible && g_fs.tab != FS_TAB_HOME && ++n % 5u == 0) {
+          struct fs_side s; memset(&s, 0, sizeof s);
+          s.magic = FS_MAGIC; s.type = FS_SIDE;
+          for (int k = 0; k < 6; ++k) if (g_cd[k].have) { s.have |= 1 << k; s.v[k] = static_cast<int16_t>(g_cd[k].value < -32000 ? -32000 : g_cd[k].value > 32000 ? 32000 : g_cd[k].value); }
+          fsRaw(&s, sizeof s);
+      } }
     if (g_fs.visible) { fsProgram(); fsShow(fsMayShow()); fsPostTick(); return; }
     if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
     fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
@@ -407,7 +414,7 @@ void fsl_visible(int tab, int visible);
 }
 namespace {
 void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
-    if (focused) { g_fs.tab = tab; g_fs.focus = tab; g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
+    if (focused) { g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : FS_TABS;   /* in a screen the cursor starts on its home button */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
         g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
     else {
         if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }

@@ -20,7 +20,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_car car; int odo_km; int host_gear; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_side side; struct fs_car car; int odo_km; int host_gear; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -362,6 +362,23 @@ static void scene_theme(void) {
   fs_text(1, 20, 168, 328, t, col, 0, 1); fs_text(1, 15, 168, 358, l1, SUB, 0, 1); fs_text(1, 14, 168, 381, l2, DIM, 0, 1);
 }
 
+/* the left column under the home button: the car's live values this screen does not already show large.
+   The cells and their names are in the background (tools/fullscreen/gp.py SIDE, the same order): 0..5 = fs_side.v, 6 = the gear. */
+static void fs_side_column(int tab) {
+  static const signed char kSide[FS_TABS][5] = {{0, 4, 5, 2, 3}, {4, 5, 2, 3, -1}, {6, 1, 0, 2, 3}, {6, 1, 0, 2, 3}, {6, 1, 0, 2, 3}, {6, 1, 0, 2, 3}, {6, 1, 0, 2, 3}};
+  for (int i = 0; i < 5; i++) {
+    const int k = kSide[tab][i], y = 72 + i * 78; char t[12]; uint32_t col = INK;
+    if (k < 0) continue;
+    snprintf(t, sizeof t, "--");
+    if (k == 6) {
+      const int c = A.host_gear; col = RED;
+      if (c == 1) snprintf(t, sizeof t, "N"); else if (c == 2) snprintf(t, sizeof t, "R"); else if (c == 3) snprintf(t, sizeof t, "P");
+      else if (c >= 5 && c <= 14) snprintf(t, sizeof t, "%d", c - 4);
+    } else if (A.side.magic && (A.side.have >> k & 1)) snprintf(t, sizeof t, "%d", (int)A.side.v[k]);
+    fs_text(0, t[0] == '-' && t[1] == '-' ? 24 : 30, 70, y + 45, t, t[0] == '-' && t[1] == '-' ? DIM : col, 1, 1);
+  }
+}
+
 static void fs_render(int tab, int sel) {
   switch (tab) {
   case FS_TAB_HOME: scene_home(sel); break;
@@ -374,10 +391,11 @@ static void fs_render(int tab, int sel) {
   case FS_TAB_TYRES: scene_tyres(); break;
   default: scene_home(sel); break;
   }
-  /* inside a screen, sel is where the controller's cursor stands: 0..6 a side tab, 7 the home label (the open tab is already red) */
-  if (tab < FS_TABS && sel != tab) {
-    if (sel >= 0 && sel < FS_TABS) fs_put(S_TAB_FOCUS, 14, 12 + sel * 56, 0, 255);
-    else if (sel == FS_TABS) fs_put(S_HOME_FOCUS, 14, 420, 0, 255);
+  /* inside a screen, sel is where the controller's cursor stands: 7 the home button (12/31: the only one in the left column,
+     the side tabs are gone), 10.. a button of the screen */
+  if (tab < FS_TABS) {
+    fs_side_column(tab);
+    if (sel == FS_TABS) fs_put(S_TAB_FOCUS, 14, 12, 0, 255);
     else if (sel >= 10 && sel < 19) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
       static const short kInner[FS_TABS][9][4] = {
         {{0}},

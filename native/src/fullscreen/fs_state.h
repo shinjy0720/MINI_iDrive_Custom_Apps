@@ -4,7 +4,7 @@
 #include <stdint.h>
 #define FS_PORT 42951
 #define FS_MAGIC 0x3153464Du /* "MFS1" */
-enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO, FS_THEME };
+enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO, FS_THEME, FS_SIDE };
 enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TAB_THEME, FS_TABS, FS_TAB_HOME = 255 };
 /* gear (0.9.13): iDrive's own value, 0 not known, 1 N, 2 R, 3 P, 4 + n = forward gear n */
 struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; uint8_t gear, pad[3]; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
@@ -28,5 +28,8 @@ struct fs_carmsg { uint32_t magic; uint8_t type, model, has_stripe, has_under; u
 enum { FS_THEME_COUNT = 7 };
 /* avail: bit k set = theme k's file is on the car (the installer puts only the chosen themes there, 12/31) */
 struct fs_theme { uint32_t magic; uint8_t type, applied, picked, state; int32_t code; uint8_t avail, pad[3]; };
+/* the left column's live values (12/31), from iDrive's own car data: v[0] revs, 1 speed km/h, 2 coolant degC, 3 oil degC,
+   4 torque Nm, 5 accelerator pedal %; have: bit k = v[k] is known. Twice a second while a screen shows. */
+struct fs_side { uint32_t magic; uint8_t type, have, pad[2]; int16_t v[6]; };
 struct fs_odo { uint32_t magic; uint8_t type, pad[3]; int32_t km; };   /* the odometer, for the service screen */
 #endif

@@ -121,7 +121,7 @@ def check_app(z, app):
             if dup_ids:
                 bad.append(f"부품 번호 중복 {len(dup_ids)}개: {dup_ids[:8]} (화면 {seen_ids[dup_ids[0]]})")
             want = {"64000": 7}
-            want.update({k: 8 for k in per_state if k != "64000"})
+            want.update({k: 1 for k in per_state if k != "64000"})      # 12/31: 화면마다 홈 버튼 하나(탭 없음)
             sel_missing = [b.get("id") for st in a.iter("hmiState") for b in st.iter("button") if b.get("imageModel") in tab_models and not b.get("selectAction")]
             if len(per_state) != 8 or dict(per_state) != want or sel_missing or not (set(per_state) <= targets | {"64000"}):
                 bad.append(f"풀스크린 탭: 화면 {dict(per_state)} / 가는 곳 {sorted(t for t in targets if t)} / 커서 알림 없는 버튼 {sel_missing[:5]}")
