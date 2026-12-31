@@ -194,7 +194,22 @@ def _with_round(fn):
     def f():
         d = dict(fn()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()}); return d
     return f
+# ---- the album cover inside the frame (1/1, owner: "cut it to each theme's frame and shade it so the text stands out").
+# The car cuts the cover with mainmenupreviewmask/main_menu_mask_alpha.png (360x360, stretched to the layout's size); the
+# picture's alpha is how much of the cover shows (the factory one fades from the upper right to the lower left). Text is
+# drawn above the cover (car photo 00:35).
+COVER_MASK = "mini/id6l/widgetasset/mainmenupreviewmask/main_menu_mask_alpha.png"
+def gp_cover_mask():
+    """the GP card's inside; the cover shows at 45%, at 22% across the band of the title and the artist (owner: darker)"""
+    fill = Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13))   # 6 inside the line
+    yy = (np.arange(498, dtype=np.float32) - 249)[:, None]
+    m = np.array(fill, np.float32) / 255 * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
+    a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
+    out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
+def _gp_all():
+    d = dict(_with_round(gp)()); d[COVER_MASK] = gp_cover_mask(); return d
 FRAMES = {k: _with_round(f) for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
+FRAMES["gp"] = _gp_all
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
 # the background with the frame laid over it the way the car does - shadow, dark patch, pale band, line - in the colours
