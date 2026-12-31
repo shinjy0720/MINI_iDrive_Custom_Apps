@@ -158,6 +158,10 @@ void fsService() {                                           // one read; it end
 // (wanted: the tile last chosen).
 enum { kFsSlots = FS_TABS + 1, kFsHomeSlot = FS_TABS };
 struct FsButtons { int n; unsigned id[24]; } g_btn[kFsSlots];
+// 12/31 22:51 (car: after OPTION -> 'gauge layout' / 'settings' the picture stayed up, nothing reacted): the pages of ours
+// that have no picture - the decks' layout, settings and list pages, the tyre screen's setting pages. When one of them takes
+// the focus the picture must be gone, whatever iDrive told the picture's own page. Lines "90 <ids>" of fs_buttons.txt.
+unsigned g_other[160]; int g_other_n = 0;
 bool g_btn_parked = false; uint64_t g_btn_show_at = 0; int g_btn_show_slot = -1;
 // 0.9.16: when the open screen got the focus. Cursor notices in the first half second are the left screen's buttons being
 // hidden under the cursor (log 12/30 21:08: tab 1..5 within 6 ms of 'focus 0 on' after leaving the service screen): the
@@ -172,6 +176,10 @@ void fsButtonsLoad() {
     while (fgets(line, sizeof line, f)) {
         char* p = line; char* e = 0;
         const unsigned long slot = strtoul(p, &e, 10);       // strtoul and fgets: names the picture program already takes from this unit
+        if (e != p && slot == 90ul) {
+            for (p = e; g_other_n < 160; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; g_other[g_other_n++] = static_cast<unsigned>(v); }
+            continue;
+        }
         if (e == p || slot >= kFsSlots) continue;
         FsButtons& b = g_btn[slot]; b.n = 0;
         for (p = e; b.n < 24; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
@@ -542,6 +550,18 @@ class MiniApps : public bmw::PluginApp {
         for (int k = 0; k < 4; ++k) if (deck_[k]) deck_[k]->fsShown(focused && k == Tab);   // one reader at a time: the open screen's
         return true;
     }
+    // a page of ours without a picture took (or left) the focus
+    bool otherFocus(const bmw::Parcel& event) {
+        bool focused;
+        if (!event.readBool(focused)) return true;
+        { static unsigned n = 0; if (n < 60u) { ++n; fsLog("another page of ours: focus %s (picture %s, screen %d)", focused ? "on" : "off", g_fs.visible ? "up" : "down", g_fs.tab); } }
+        if (focused) {
+            g_fs.visible = false; g_fs.hidden_at = 0;            // no grace: this is not a change between two pictures
+            fsShow(false);
+            for (int k = 0; k < 4; ++k) if (deck_[k]) deck_[k]->fsShown(false);
+        }
+        return true;
+    }
     template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // the theme screen: a card picks, the two buttons under them do it (nothing is written to the car by a pick)
@@ -621,6 +641,9 @@ public:
         fsCarLoad();
         fsHandlers();
         fsButtonsLoad();
+        { typedef bmw::Delegate<bool, const bmw::Parcel&> Action; Action a; a.m_obj = this; a.m_exec = &Action::execImpl<MiniApps, &MiniApps::otherFocus>;
+          for (int i = 0; i < g_other_n; ++i) addHandler(g_other[i], 1u, a);
+          fsLog("pages without a picture: %d", g_other_n); }
         fsThemeBoot();                                       // tells the theme tool of this start (its automatic restore)
         { bmw::Parcel data; data.writeUInt32(kFsKey); post(bmw::Message(0x40000003u, data), kFsBtnFirstMs); }   // the first hiding, once iDrive has built the screens
 #endif

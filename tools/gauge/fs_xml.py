@@ -192,6 +192,11 @@ def add_fullscreen(root):
     tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k) for k in range(NT)]
     finish(home, NT, tiles)
     add_fullscreen.buttons = ("".join("%d %s\n" % (k, " ".join(str(i) for i in order[k])) for k in sorted(order)))
+    # 12/31 22:51 (실차: OPTION → '게이지 구성'·'설정'을 고르면 그림이 안 비켜 아무 반응이 없음): 우리 그림이 없는 화면들의 번호.
+    # 플러그인이 이 화면들이 포커스를 받으면 그림을 내린다. 줄 번호 90(옛 플러그인은 모르는 줄을 건너뜀), 한 줄에 16개까지.
+    pictured = set(targets) | {HOME}
+    other = sorted(int(st.get("id")) for st in states.iter("hmiState") if int(st.get("id")) not in pictured)
+    add_fullscreen.buttons += "".join("90 %s\n" % " ".join(str(i) for i in other[k:k + 16]) for k in range(0, len(other), 16))
     # 앱에 들어오면 시작 화면부터
     entry = app.find("entryButton").get("action")
     ea = next(a for a in actions.iter("hmiAction") if a.get("id") == entry)

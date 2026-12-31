@@ -45,6 +45,7 @@ struct item {
     int slot;                    /* BD_* (-1: 계산용 — 대기압) */
     unsigned period;             /* 0 = 매 바퀴 */
     uint64_t due, failed_until;
+    unsigned misses;                 /* failures in a row since its last good answer */
     double value; uint64_t at;   /* 마지막 값(계산용) */
     int fallback_of;             /* 이 항목은 slot 의 DID 값이 없을 때만 */
 };
@@ -204,7 +205,7 @@ static int ask_ecu(uint8_t ecu, const unsigned char *rq, size_t n, unsigned char
 
 static void got(struct item *it, double v, uint64_t t)
 {
-    it->value = v; it->at = t; it->failed_until = 0;
+    it->value = v; it->at = t; it->failed_until = 0; it->misses = 0;
     if (it->slot >= 0) {
         if (g_observed[it->slot]) { uint64_t gap = t - g_observed[it->slot]; st_slot_gap[it->slot] = gap; }
         set_value(it->slot, v);
@@ -218,7 +219,7 @@ static void derive(struct item *it, double v, uint64_t t)
 {
     if (it->slot == BD_BOOST) {
         struct item *ref = it->kind == DID ? g_ambient : g_baro;
-        it->value = v; it->at = t; it->failed_until = 0;
+        it->value = v; it->at = t; it->failed_until = 0; it->misses = 0;
         if (!ref || !ref->at || t - ref->at > 6000) return;
         v = (v - ref->value) * .145037738;
     } else if (it->slot == BD_AFR) {
@@ -227,7 +228,15 @@ static void derive(struct item *it, double v, uint64_t t)
     got(it, v, t);
 }
 
-static void mark_failed(struct item *it, uint64_t t) { it->failed_until = t + FAIL_MS; }
+/* 12/31 22:50 (car: cells that had been reading went to "--" together): a value that HAS answered on this car and misses
+   once is asked again in a second - the two minutes are only for a value this car has never given. Misses in a row stretch
+   the pause (1 s twice, 3 s three times, then 10 s), so a value the engine really stopped giving does not fill the line. */
+static void mark_failed(struct item *it, uint64_t t)
+{
+    if (!it->at) { it->failed_until = t + FAIL_MS; return; }
+    if (it->misses < 1000) ++it->misses;
+    it->failed_until = t + (it->misses <= 2 ? 1000 : it->misses <= 5 ? 3000 : 10000);
+}
 
 static int wanted_now(struct item *it, uint64_t t)
 {
