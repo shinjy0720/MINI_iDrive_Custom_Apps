@@ -51,6 +51,18 @@ def table(cols):
 T = "mini/id6l/widget/CID_colorregistry.pbc"
 base = [("CID_MINI_GLOBAL_MAIN_CURSOR", [(255, 255, 247, 115)]), ("CID_MINI_GOKART_MAIN_CURSOR", [(255, 17, 5, 204)]), ("Domain1_Active", [(255, 0, 212, 255), (255, 19, 6, 227)])]
 def recol(f): return [(n, [f(c) for c in cs]) for n, cs in base]
+L = "mini/id6l/widget/MainMenuGraphicSlot.pbw"
+def lay(nums, named):                       # a layout file: numbers as 4-byte fields, its parts named (another iDrive version) or numbered
+    import struct
+    part = lambda k: fld(1, 2, fld(2, 2, ("Graphic%d" % k).encode())) if named else fld(1, 2, fld(1, 0, vi(20000 + k)))
+    return fld(1, 2, b"".join(fld(5, 2, part(k) + fld(2, 2, fld(5, 2, b"".join(fld(j + 1, 5, struct.pack("<f", v)) for j, v in enumerate(n3))))) for k, n3 in enumerate(nums)))
+FACT, MOVED = [(360.0, 0.0, 360.0), (2.0, 0.0, -1.0)], [(330.0, 0.0, 330.0), (-59.0, 0.0, -153.0)]
+layouts = {"live": lay(FACT, True), "lay-ok": lay(MOVED, False), "want-lay": lay(MOVED, True), "lay-count": lay(MOVED[:1], False),
+           "lay-wild": lay([(330.0, 0.0, 330.0), (9000.0, 0.0, -153.0)], False), "lay-nan": lay([(330.0, 0.0, 330.0), (float("nan"), 0.0, 1.0)], False)}
+for th, data in layouts.items():
+    q = os.path.join(d, th, L); os.makedirs(os.path.dirname(q), exist_ok=True); open(q, "wb").write(data)
+for th in layouts:
+    if th not in ("live", "want-lay"): open(os.path.join(d, th + ".mth"), "wb").write(b"MINITHEME1\n" + L.encode() + b"\n" + str(len(layouts[th])).encode() + b"\n" + layouts[th] + b"\n")
 tables = {"live": table(base), "tbl-ok": table(recol(lambda c: (c[0], 10, 20, 30))), "tbl-ok2": table(recol(lambda c: (c[0], 90, 80, 70))),
           "tbl-alpha": table(recol(lambda c: (128, c[1], c[2], c[3]))), "tbl-junk": bytes(len(table(base))),
           "tbl-strange": table([("A_" + n, cs) for n, cs in base]),
@@ -158,6 +170,13 @@ done
 run --apply "$D/tbl-other.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "a table of another version was not fitted by name ($RC)"; exit 1; }
 run --apply "$D/tbl-name.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/want-name/$T" || { echo "an entry the theme does not know did not keep its colour ($RC)"; exit 1; }
 run --restore; [ $RC = 0 ] && same "$D/live/$T" "$D/orig/$T" || { echo "restore after a fitted table failed ($RC)"; exit 1; }
+# the layout file: only its numbers go over, in order, into this car's own file (which here names its parts: another length)
+L=mini/id6l/widget/MainMenuGraphicSlot.pbw
+for bad in lay-count lay-wild lay-nan; do
+  run --apply "$D/$bad.mth"; [ $RC = 30 ] && same "$D/live/$L" "$D/orig/$L" || { echo "$bad was not refused ($RC)"; exit 1; }
+done
+run --apply "$D/lay-ok.mth"; [ $RC = 0 ] && same "$D/live/$L" "$D/want-lay/$L" && same "$D/var/factory/$L" "$D/orig/$L" || { echo "the layout's numbers were not set in the car's own file ($RC)"; exit 1; }
+run --restore; [ $RC = 0 ] && same "$D/live/$L" "$D/orig/$L" || { echo "restore after a layout failed ($RC)"; exit 1; }
 run --check "$D/tbl-ok.mth"; [ $RC = 0 ] || { echo "a fitting colour table was refused ($RC)"; exit 1; }
 run --apply "$D/tbl-ok.mth"; [ $RC = 0 ] && same "$D/live/$T" "$D/tbl-ok/$T" && same "$D/var/factory/$T" "$D/orig/$T" || { echo "the colour table was not applied ($RC)"; exit 1; }
 # 0.9.22: a colour's alpha may change too (to try making the round disc behind the middle frame see-through)

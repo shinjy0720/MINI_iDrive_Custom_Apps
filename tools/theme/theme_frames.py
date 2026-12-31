@@ -1,6 +1,6 @@
 """Each theme's own middle frame ("lens") of the main screen, and GP's background (owner 12/31 14:30-15:23).
    The car draws the frame from four mask pictures on plain rectangles; which channel means what, and the sizes, were measured
-   on the factory files (HMI NBTEvo_ID5_2403) - see theme_gp.py. The frame's middle is the middle of each picture.
+   on the factory files (HMI NBTEvo_ID5_2403) (LENS_FILES below). The frame's middle is the middle of each picture.
      gp        a card: small cut corners, a fine line, a lit bar let into the top and bottom edge
                (car, 12/31 16:39: the outline sat in tex_lens, which iDrive draws very faintly, and only the bars showed;
                 the outline is in tex_cursor now, as the other themes' is)
@@ -12,10 +12,12 @@
      coral     the owner's own wavy plaque (art/coral_frame.png: its outline and its lines, as they are)
    GP's background is the owner's own picture (art/gp_background.png), only cut to the screen's shape.
    Not yet seen on a car: whether iDrive takes the frame's shape from these pictures, and how bright the fine lines come out."""
-import os, math
+import os
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
-from theme_gp import LENS_FILES
+from PIL import Image, ImageDraw, ImageFilter
+LENS = "mini/id6l/widgetasset/deliveries/Lens/id6light_lens/bitmaps/"
+LENS_FILES = {"cursor": LENS + "9c734ac84b71fc61tex_cursor_bitmap.png", "lens": LENS + "28d88510e67aeb7ftex_lens_bitmap.png",
+              "inner": LENS + "127b8027dd8c4ab9tex_lensinnershadow_bitmap.png", "shadow": LENS + "38ac93ea0dcae12ftex_lensshadow_bitmap.png"}
 
 ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "art")
 K = 3                                                                       # drawn larger, then shrunk: smooth edges
@@ -27,48 +29,10 @@ def rgba(r=None, g=None, b=None):
 def _named(cursor, lens, inner, shadow): return {LENS_FILES["cursor"]: cursor, LENS_FILES["lens"]: lens, LENS_FILES["inner"]: inner, LENS_FILES["shadow"]: shadow}
 def centred(m, w, h): o = Image.new("L", (w, h), 0); o.paste(m, ((w - m.width) // 2, (h - m.height) // 2)); return o
 def grow(m, px): return m.filter(ImageFilter.GaussianBlur(px * 0.45)).point(lambda v: 255 if v > 12 else 0).filter(ImageFilter.GaussianBlur(1.2))
-def turned(pts, px, py, size, deg):
-    c_, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg)); return [(px + (x * c_ - y * s_) * size, py + (x * s_ + y * c_) * size) for x, y in pts]
 def _lobe():                                                                # the band's shade: full toward the lower right, none toward the upper left
     yy, xx = np.mgrid[0:540, 0:608].astype(np.float32)
     return np.clip((np.cos(np.arctan2(yy - 269.5, xx - 303.5) - np.radians(38.0)) + 0.05) / 0.7, 0, 1)
 
-# ---- spring, summer, tailored: a filled shape, its edge as the line
-def _shape(kind):
-    im = Image.new("L", (502 * K, 502 * K), 0); d = ImageDraw.Draw(im); m = 251 * K; R = 251 * K
-    if kind == "sakura":
-        def rad(t):
-            u = ((t + math.pi / 2 + math.pi / 5) % (2 * math.pi / 5)) - math.pi / 5      # a petal at the top (owner 15:11)
-            return 0.72 + 0.28 * max(0.0, math.cos(u * 2.5)) ** 0.85 - 0.075 * math.exp(-(u / 0.055) ** 2)
-        d.polygon([(m + R * rad(math.radians(a / 2)) * math.cos(math.radians(a / 2)), m + R * rad(math.radians(a / 2)) * math.sin(math.radians(a / 2))) for a in range(720)], fill=255)
-    elif kind == "stitch": d.rounded_rectangle((2 * K, 2 * K, 500 * K - 1, 500 * K - 1), 63 * K, fill=255)
-    else: d.ellipse((2 * K, 2 * K, 500 * K - 1, 500 * K - 1), fill=255)
-    return im.resize((502, 502), Image.LANCZOS)
-def _built(kind):
-    m = _shape(kind); line = ImageChops.subtract(m, m.filter(ImageFilter.MinFilter(13)))
-    if kind == "stitch":                                                    # a row of stitches inside the edge
-        d = ImageDraw.Draw(line); q = (22, 22, 479, 479); rr = 44; per = []
-        per += [(q[0] + rr + i, q[1]) for i in range(0, q[2] - q[0] - 2 * rr, 2)] + [(q[2], q[1] + rr + i) for i in range(0, q[3] - q[1] - 2 * rr, 2)]
-        per += [(q[2] - rr - i, q[3]) for i in range(0, q[2] - q[0] - 2 * rr, 2)] + [(q[0], q[3] - rr - i) for i in range(0, q[3] - q[1] - 2 * rr, 2)]
-        side = len(per) // 4
-        for s_ in range(4):
-            seg = per[s_ * side:(s_ + 1) * side]
-            for i in range(0, len(seg) - 8, 14): d.line([seg[i], seg[i + 8]], fill=255, width=3)
-    m6 = centred(m, 608, 540); mw = centred(m, 1440, 540)
-    if kind == "ripple":                                                    # no band: three thin rings spreading out, each fainter
-        yy, xx = np.mgrid[0:540, 0:608].astype(np.float32); r = np.hypot(xx - 303.5, yy - 269.5)
-        band = sum(v * np.clip(1.6 - np.abs(r - rad_), 0, 1) for rad_, v in ((268, 255), (283, 170), (297, 100)))
-        band = Image.fromarray(np.clip(band, 0, 255).astype(np.uint8))
-    else:
-        band = ImageChops.subtract(grow(m6, 44), m6)
-        if kind == "sakura":                                                # loose petals drifting around it
-            d = ImageDraw.Draw(band); petal = [(0, -1), (0.16, -0.86), (0.5, -0.5), (0.62, 0.0), (0.42, 0.6), (0, 1), (-0.42, 0.6), (-0.62, 0.0), (-0.5, -0.5), (-0.16, -0.86), (0, -0.7)]
-            for ang, off, size, rot in ((200, 288, 14, 30), (318, 286, 13, -40), (20, 290, 15, 70), (140, 289, 12, 10)):
-                d.polygon(turned(petal, 303.5 + off * math.cos(math.radians(ang)), 269.5 + off * math.sin(math.radians(ang)), size, rot), fill=255)
-    bandw = Image.new("L", (1440, 540), 0); bandw.paste(band, (416, 0))
-    g44 = grow(mw, 44); soft = np.array(g44.filter(ImageFilter.GaussianBlur(60)), np.float32) / 255 * 67 * (np.array(g44, np.float32) < 128)
-    return _named(rgba(g=line), rgba(g=band), rgba(r=np.array(band, np.float32) * _lobe()),
-                  rgba(r=np.array(mw, np.float32) * 128 / 255, g=np.array(mw, np.float32) * 13 / 255 + np.array(bandw, np.float32) * 26 / 255, b=soft))
 
 # ---- gp: the card
 _K, _HW, _HH, _CUT, _BAR, _DIP = 4, 249, 249, 24, 126, 17   # owner 12/31 20:04: as wide as the factory ring (was 222)
@@ -182,50 +146,46 @@ def tailored_background(sport=False): return _owner_background("tailored_backgro
 #                          stayed behind every theme's frame whatever its shape
 #   main_menu_mask_background_lounge/_gokart, mask_mainmenu_lupe_lounge/_gokart  360x360: the round ground and the round
 #                          cover of the small preview at the frame's upper right (the next widget's icon, the album cover)
-# 1/1 00:08: 0.9.36 put the preview's four back to the car's own (the owner had said the album cover was gone); the owner:
-# it shows fine, keep them see-through. All five see-through again, as in 0.9.28.
-# The preview's cut-out (main_menu_mask_alpha) is left: without it the album cover would not show at all.
+# All five see-through (0.9.28; 0.9.36 put the preview's four back for one release - the owner: keep them see-through).
+# The preview's cut-out (COVER_MASK below) is not one of them: without it the album cover would not show at all.
 ROUND = {"mini/id6l/widgetasset/mainmenu_lens_background/mainmenumask_overlay.png": (1440, 540),
          "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_lounge.png": (360, 360),
          "mini/id6l/widgetasset/mainmenupreviewbg/main_menu_mask_background_gokart.png": (360, 360),
          "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_lounge.png": (360, 360),
          "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_gokart.png": (360, 360)}
-def _with_round(fn):
-    def f():
-        d = dict(fn()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()}); return d
-    return f
+
 # ---- the album cover inside the frame (1/1, owner: "cut it to each theme's frame and shade it so the text stands out").
-# The car cuts the cover with mainmenupreviewmask/main_menu_mask_alpha.png (360x360, stretched to the layout's size); the
-# picture's alpha is how much of the cover shows (the factory one fades from the upper right to the lower left). Text is
-# drawn above the cover (car photo 00:35).
+# What the car does, from its photos of 1/1:
+#   - it cuts the cover with mainmenupreviewmask/main_menu_mask_alpha.png (360x360), stretched to the layout's size; the
+#     picture's alpha is how much of the cover shows (the factory one fades from the upper right to the lower left)
+#   - text and the frame's line are drawn above the cover
+#   - it does NOT enlarge a cover: most come about 320..335 across and stand at that size on a grey plate, only a large one
+#     fills a larger box. So the box is COVER_BOX for every theme: a window of the frame's own shape that nearly all fill.
+#   - the layout's place is that of the box's lower left corner, a larger second number is higher up; the factory box
+#     (360 at 2, -1) stands 75 right of and 175 above the frame's middle -> the middle is COVER_CENTRE.
 COVER_MASK = "mini/id6l/widgetasset/mainmenupreviewmask/main_menu_mask_alpha.png"
-COVER_BOX = 330   # the layout's size for every theme (1/1 01:23, owner: "the second way"). The car does not enlarge a cover:
-                  # most come about 320..335 across and stand at that size on a grey plate, only a large one fills a larger
-                  # box (car photos 01:01..01:20). A window of the frame's own shape, 330 across, is filled by nearly all.
-def _shade(inside, box=COVER_BOX):
-    """inside: 498x498 (0..1), the frame's shape -> the 360x360 mask picture; the car stretches it to `box`, so the shape
-    stands `box` across in the frame's middle. The cover shows at 45%, at 22% across the band of the title and the artist."""
-    yy = (np.arange(498, dtype=np.float32) - 249)[:, None] * (box / 498.0)          # rows in screen units
-    m = inside * (0.45 - 0.23 * np.exp(-((yy - 14) / 70.0) ** 2))
+COVER_BOX, COVER_CENTRE = 330, (106, 12)
+COVER_SHOWS, COVER_BAND = 0.45, 0.22          # how much of the cover shows; across the band of the title and the artist
+def _shade(inside):
+    """inside: 498x498 (0..1), the frame's shape -> the 360x360 mask picture. The car stretches it to COVER_BOX, so the shape
+    stands COVER_BOX across in the frame's middle."""
+    yy = (np.arange(498, dtype=np.float32) - 249)[:, None] * (COVER_BOX / 498.0)    # rows in screen units
+    m = inside * (COVER_SHOWS - (COVER_SHOWS - COVER_BAND) * np.exp(-((yy - 14) / 70.0) ** 2))
     a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
     out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
-def gp_cover_mask():
-    fill = Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13))
-    return _shade(np.array(fill, np.float32) / 255)
-def cover_mask(pictures):
-    """a theme's own cover mask from its frame pictures: the dark plate of its shadow picture (red), a little inside its edge"""
+def _card_inside(pictures):                                                 # GP: the card itself, 6 inside its line
+    return np.array(Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13)), np.float32) / 255
+def _plate_inside(pictures):                                                # the dark plate of the theme's shadow picture (red), a little inside its edge
     plate = pictures[LENS_FILES["shadow"]].convert("RGBA").getchannel("R").crop((471, 21, 969, 519)).point(lambda v: 255 if v > 60 else 0)
-    plate = plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5))
-    return _shade(np.array(plate, np.float32) / 255)
-def _with_cover(fn):
+    return np.array(plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
+def _complete(frame, inside):
+    """a theme's drawn pictures beside its backgrounds: the frame's four, the five see-through ones, the cover's mask"""
     def f():
-        d = dict(fn()); d[COVER_MASK] = cover_mask(d); return d
+        d = dict(frame()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()})
+        d[COVER_MASK] = _shade(inside(d)); return d
     return f
-def _gp_all():
-    d = dict(_with_round(gp)()); d[COVER_MASK] = gp_cover_mask(); return d
-FRAMES = {k: _with_round(f) for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
-FRAMES["gp"] = _gp_all
-for _k in ("tailored", "spring", "summer", "autumn", "winter", "coral"): FRAMES[_k] = _with_cover(FRAMES[_k])
+FRAMES = {k: _complete(f, _card_inside if k == "gp" else _plate_inside)
+          for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
 # the background with the frame laid over it the way the car does - shadow, dark patch, pale band, line - in the colours

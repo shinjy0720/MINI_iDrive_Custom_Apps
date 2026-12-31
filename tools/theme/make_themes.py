@@ -11,66 +11,22 @@
    Every picture here is our own drawing (no factory picture is copied or recoloured): the two backgrounds and the two
    status-bar strips of each theme. They are saved in the factory files' own format - 8-bit RGBA, not interlaced - because the
    tool refuses a picture whose header differs from the one on the car.
-   Seven themes (owner 12/30, coral 12/31): GP, tailored (four-colour fan), spring, summer, autumn, winter, coral.
-   12/31: each theme's first file also carries its two colour tables (tools/theme/colours/<theme>/, see make_colours.py there),
-   and GP has its own background and the main screen's middle frame as a cut square (theme_gp.py); tailored is navy cloth with a
-   striped lining (theme_tailored.py) instead of the four-colour fan.
-   12/31 15:23: every theme has its own middle frame, and GP's background is the owner's own picture (theme_frames.py, art/)."""
-import sys, os, math, zipfile, struct, shutil
+   Seven themes (owner 12/30, coral 12/31): GP, tailored, spring, summer, autumn, winter, coral.
+   Each theme's first file also carries: its two colour tables (tools/theme/colours/<theme>/, see make_colours.py there),
+   its middle frame, the see-through round pictures, the album cover's mask (theme_frames.py: FRAMES) and the layout file
+   that places the album cover (layout() below). The backgrounds are the owner's own pictures (tools/theme/art/)."""
+import sys, os, zipfile, struct, shutil
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import theme_bg as B, theme_fan as F, theme_gp as G, theme_tailored as TL, theme_frames as FR
+import theme_frames as FR
 
-W, H, xx, yy = B.W, B.H, B.xx, B.yy
 BG = "mini/id6l/widgetasset/deliveries/Background/id6light_background/bitmaps/"
 SB = "mini/id6l/widgetasset/deliveries/Statusbar/id6light_statusbar/bitmaps/"
 # the factory file names of HMI NBTEvo_ID5_2403 (a test car, 12/30). On an iDrive whose files are named otherwise the tool
 # finds no such file and changes nothing.
 PATHS = {"global": BG + "1d8b4c501eec13a2tex_backgroundglobal_bitmap.png", "gokart": BG + "8c5802ca3764dfc3tex_backgroundgokart_bitmap.png",
          "bar_global": SB + "dc2ace3b5fbf64f2tex_statusbar_global_bitmap.png", "bar_gokart": SB + "bd3c42267c593113tex_statusbar_gokart_bitmap.png"}
-BLUE, LIME, PINK, YEL = F.BLUE, F.LIME, F.PINK, F.YEL
-ORIGIN, ANG = (-120, H + 60), [-5, 16, 34, 56, 95]
-
-def night(img, keep=0.30, tint=(16, 18, 22), accent=None):
-    """a theme's sport-mode picture: the normal one at night - darkened, light in the middle, dark sides (the build of the
-    factory sport picture), and one thin lit line along the bottom in the theme's colour"""
-    a = np.array(img.convert("RGB")).astype(np.float32) * keep
-    centre = np.exp(-(((xx - W * 0.52) / (W * 0.30)) ** 2 + ((yy - H * 0.30) / (H * 0.75)) ** 2))
-    a = a * (0.55 + 1.2 * centre)[..., None] + centre[..., None] * np.array(tint, np.float32)
-    edge = np.clip(1.25 - np.abs(xx - W / 2) / (W / 2) * 1.05, 0.10, 1)
-    im = B.to_img(B.grain(a * edge[..., None], 1.1))
-    if accent:
-        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(glow)
-        g.line((0, H - 3, W, H - 3), fill=tuple(accent) + (170,), width=16)
-        im = B.over(im, glow.filter(ImageFilter.GaussianBlur(16)))
-        ImageDraw.Draw(im).line((0, H - 2, W, H - 2), fill=tuple(accent), width=3)
-    return im
-
-def gp_sport():
-    base = night(B.gp(), keep=0.55, tint=(20, 14, 14))
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(glow)
-    g.ellipse((-420, 300, 420, 860), fill=(226, 24, 40, 150)); g.ellipse((W - 420, 300, W + 420, 860), fill=(226, 24, 40, 150))
-    im = B.over(base, glow.filter(ImageFilter.GaussianBlur(110)))
-    ImageDraw.Draw(im).line((0, H - 2, W, H - 2), fill=(226, 24, 40), width=3)
-    return im
-
-def fan_sport():
-    """the four-colour fan at night: each panel nearly black in its own colour, the folds lit in the panel colours"""
-    ox, oy = ORIGIN; cols = [LIME, YEL, PINK, BLUE]
-    ang = np.degrees(np.arctan2(oy - yy, xx - ox)); img = np.zeros((H, W, 3), np.float32)
-    for (a0, a1), c in zip(zip(ANG[:-1], ANG[1:]), cols): img[(ang >= a0) & (ang < a1)] = np.array(c, np.float32) * 0.13 + 6
-    centre = np.exp(-(((xx - W * 0.52) / (W * 0.30)) ** 2 + ((yy - H * 0.30) / (H * 0.75)) ** 2))
-    img = img * (0.55 + 1.25 * centre)[..., None] + centre[..., None] * np.array([16, 18, 22], np.float32)
-    edge = np.clip(1.25 - np.abs(xx - W / 2) / (W / 2) * 1.05, 0.12, 1)
-    im = B.to_img(B.grain(img * edge[..., None] + (((xx + yy) % 7) < 1).astype(np.float32)[..., None] * 2.5, 1.2)).convert("RGBA")
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g = ImageDraw.Draw(glow); line = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(line)
-    for a, c in zip(ANG[1:-1], [YEL, PINK, BLUE]):
-        x1, y1 = ox + math.cos(math.radians(a)) * 3000, oy - math.sin(math.radians(a)) * 3000
-        g.line((ox, oy, x1, y1), fill=tuple(c) + (150,), width=14); d.line((ox, oy, x1, y1), fill=tuple(c) + (255,), width=3)
-    g.line((0, H - 3, W, H - 3), fill=LIME + (150,), width=14); d.line((0, H - 2, W, H - 2), fill=LIME + (255,), width=3)
-    im = Image.alpha_composite(im, glow.filter(ImageFilter.GaussianBlur(14)))
-    return Image.alpha_composite(im, line.filter(ImageFilter.GaussianBlur(0.6))).convert("RGB")
 
 def bar(cols, sport):
     """a status-bar strip, 1440x132: near-black, a glow that grows toward the right and fades downward, in the theme's colour(s)
@@ -118,11 +74,49 @@ def _mth(path, folder, rels):
 
 
 LAYOUTS = ["mini/id6l/widget/MainMenuGraphicSlot.pbw"]
+def _fixed32(b, lo, hi, out):
+    """offsets of the 4-byte numbers of a protobuf message, in order (the same walk as mini_theme.c fixed_offsets)"""
+    i = lo
+    while i < hi:
+        key = shift = 0
+        while True:
+            c = b[i]; i += 1; key |= (c & 0x7f) << shift; shift += 7
+            if not c & 0x80: break
+        wire = key & 7
+        if wire == 0:
+            while b[i] & 0x80: i += 1
+            i += 1
+        elif wire == 1: i += 8
+        elif wire == 5: out.append(i); i += 4
+        elif wire == 2:
+            n = shift = 0
+            while True:
+                c = b[i]; i += 1; n |= (c & 0x7f) << shift; shift += 7
+                if not c & 0x80: break
+            inner = []
+            try:
+                if n > 1 and not all(32 <= c < 127 for c in b[i:i + n]) and _fixed32(b, i, i + n, inner) == i + n: out.extend(inner)
+            except (IndexError, ValueError): pass
+            i += n
+        else: raise ValueError("not a message")
+    return i
+def layout():
+    """mini/id6l/widget/MainMenuGraphicSlot.pbw for every theme: the factory file's 13 numbers with the big graphic's size and
+    place set (theme_frames.py COVER_BOX, COVER_CENTRE) and the small graphic moved by the same step. mini-theme writes it only
+    as numbers into the car's own file (layout_refit), so the template here is just a carrier of the 13 numbers, in order:
+    opacity 1 | big size w 0 h | big place x 0 z | small size w 0 h | small place x 0 z."""
+    b = bytearray(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "layout", os.path.basename(LAYOUTS[0])), "rb").read())
+    at = []; _fixed32(bytes(b), 0, len(b), at)
+    if len(at) != 13: raise SystemExit("layout template: %d numbers, 13 expected" % len(at))
+    box, (cx, cz) = FR.COVER_BOX, FR.COVER_CENTRE
+    x, z = cx - box / 2, cz - box / 2                                       # the place is the box's lower left corner
+    dx, dz = x + box / 2 - (2 + 180), z + box / 2 - (-1 + 180)              # the step from the factory box (360 at 2, -1)
+    for k, v in zip(range(13), (1, box, 0, box, x, 0, z, 200, 0, 200, 152 + dx, 0, 59 + dz)): struct.pack_into("<f", b, at[k], v)
+    return bytes(b)
 def main(out, icons=True, redraw=False):
     os.makedirs(out, exist_ok=True); total = 0
     here = os.path.dirname(os.path.abspath(__file__))
     for key, name, normal, sport, cols in THEMES:
-        B.rng = np.random.default_rng(7)                                    # the same drawing every build
         folder = os.path.join(out, key)
         kinds = ["global", "gokart", "bar_global", "bar_gokart"]
         drawn = os.path.join(here, "drawn", key + ".zip")
@@ -149,12 +143,8 @@ def main(out, icons=True, redraw=False):
             t = os.path.join(here, "colours", key, os.path.basename(rel))
             if os.path.isfile(t):
                 p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(t, p); rels.append(rel)
-        # 1/1: a theme's own layout numbers (only the fixed numbers of the car's file are changed, see mini_theme.c layout_refit):
-        # tools/theme/layout/<theme>/MainMenuGraphicSlot.pbw - where the main menu's round preview (the album cover) stands
-        for rel in LAYOUTS:
-            t = os.path.join(here, "layout", key, os.path.basename(rel))
-            if os.path.isfile(t):
-                p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); shutil.copyfile(t, p); rels.append(rel)
+        for rel in LAYOUTS:                                                 # where the album cover stands (see layout())
+            p = os.path.join(folder, rel); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(layout()); rels.append(rel)
         base = list(rels)
         derived = os.path.join(here, "derived", key + ".zip")
         if icons and os.path.isfile(derived):

@@ -76,7 +76,7 @@ static char g_rel[MAX_FILES][MAX_REL];
 static char g_old[MAX_FILES][MAX_REL];   /* every file ever replaced (the list restore reads), as it was before this run */
 static int g_oldn;
 static int g_n;
-static unsigned char g_refit[MAX_FILES];  /* 1: a colour table of another length - this car's own table gets the theme's colours by name */
+static unsigned char g_refit[MAX_FILES];  /* 1: this car's own file is written with the theme's values in it (table_refit, layout_refit) */
 static unsigned char g_skip[MAX_FILES];   /* 1: this file of the theme does not fit this car - it is left out, never written */
 static int g_write_no;
 static long g_tsize[MAX_FILES];
@@ -166,7 +166,7 @@ static int is_table(const char *rel) { size_t n = strlen(rel); return (n > 4 && 
  * of those fields: the same length, the same names, the same everything else. So a table made for another iDrive version, or
  * a damaged one, is refused and nothing is changed. */
 enum { MAX_TABLE = 65536 };
-static unsigned char g_colour[MAX_TABLE];
+static unsigned char g_fixed4[MAX_TABLE];   /* 1: this byte of the file is part of a 4-byte field (a colour, a layout number) */
 static int pb_number(const unsigned char *b, long *i, long hi, unsigned long *v) {
   int shift = 0; *v = 0;
   while (*i < hi && shift < 35) { unsigned char c = b[(*i)++]; *v |= (unsigned long)(c & 0x7f) << shift; shift += 7; if (!(c & 0x80)) return 1; }
@@ -187,7 +187,7 @@ static int pb_walk(const unsigned char *b, long lo, long hi, int mark, int depth
     switch ((int)(key & 7)) {
       case 0: if (!pb_number(b, &i, hi, &n)) return 0; break;
       case 1: if (i + 8 > hi) return 0; i += 8; break;
-      case 5: if (i + 4 > hi) return 0; if (mark) { g_colour[i] = g_colour[i + 1] = g_colour[i + 2] = g_colour[i + 3] = 1; } i += 4; break;   /* A, B, G, R (0.9.22: the alpha too) */
+      case 5: if (i + 4 > hi) return 0; if (mark) { g_fixed4[i] = g_fixed4[i + 1] = g_fixed4[i + 2] = g_fixed4[i + 3] = 1; } i += 4; break;   /* A, B, G, R (0.9.22: the alpha too) */
       case 2:
         if (!pb_number(b, &i, hi, &n) || n > (unsigned long)(hi - i)) return 0;
         a = i; i += (long)n;
@@ -201,8 +201,8 @@ static int pb_walk(const unsigned char *b, long lo, long hi, int mark, int depth
 static int table_fits(const unsigned char *factory, long nf, const unsigned char *theme, long nt) {
   long i;
   if (nf <= 0 || nf != nt || nf > MAX_TABLE || !pb_walk(factory, 0, nf, 0, 0)) return 0;
-  memset(g_colour, 0, sizeof g_colour); pb_walk(factory, 0, nf, 1, 0);
-  for (i = 0; i < nf; ++i) if (factory[i] != theme[i] && !g_colour[i]) return 0;
+  memset(g_fixed4, 0, sizeof g_fixed4); pb_walk(factory, 0, nf, 1, 0);
+  for (i = 0; i < nf; ++i) if (factory[i] != theme[i] && !g_fixed4[i]) return 0;
   return 1;
 }
 
@@ -275,15 +275,16 @@ static long table_refit(const unsigned char *factory, long nf, unsigned char *th
   return table_fits(factory, nf, theme, nf) ? nf : 0;       /* the same rule as ever: only colour bytes differ from this car's table */
 }
 
-/* A layout file of another iDrive version has the same numbers in the same order but another length (names instead of
- * numbers for its parts). This car's own file is taken and its fixed numbers are set, in order, from the theme's; the count
- * must be the same, every number finite and within +-4000. Left in `theme`; returns its length, 0 if it cannot be done. */
+/* The layout file: the theme's copy only carries numbers. This car's own file is taken and its 4-byte numbers are set, in
+ * order, from the theme's - so a car whose file has another length (names instead of numbers for its parts, iDrive 2403)
+ * gets them too. The count must be the same, every number finite and within +-4000. Left in `theme`; returns its length,
+ * 0 if it cannot be done. Car 1/1: 13 numbers - opacity, the big graphic's size and place, the small one's. */
 enum { MAX_NUMS = 64 };
 static int fixed_offsets(const unsigned char *b, long n, long *at) {
   long i; int count = 0;
   if (n <= 0 || n > MAX_TABLE || !pb_walk(b, 0, n, 0, 0)) return -1;
-  memset(g_colour, 0, sizeof g_colour); pb_walk(b, 0, n, 1, 0);
-  for (i = 0; i + 3 < n; ++i) if (g_colour[i]) { if (count >= MAX_NUMS) return -1; at[count++] = i; i += 3; }
+  memset(g_fixed4, 0, sizeof g_fixed4); pb_walk(b, 0, n, 1, 0);
+  for (i = 0; i + 3 < n; ++i) if (g_fixed4[i]) { if (count >= MAX_NUMS) return -1; at[count++] = i; i += 3; }
   return count;
 }
 static int number_sane(const unsigned char *p) {
@@ -299,6 +300,11 @@ static long layout_refit(const unsigned char *factory, long nf, unsigned char *t
   memcpy(theme, out, (size_t)nf);
   if (set) *set = a;
   return table_fits(factory, nf, theme, nf) ? nf : 0;
+}
+
+/* this car's own file with the theme's values, left in `theme`: a layout file by the order of its numbers, a colour table by name */
+static long refit(const char *rel, const unsigned char *factory, long nf, unsigned char *theme, long nt, int *set) {
+  return is_layout(rel) ? layout_refit(factory, nf, theme, nt, set) : table_refit(factory, nf, theme, nt, set);
 }
 
 /* every folder of path (not its last part) */
@@ -530,14 +536,15 @@ int main(int argc, char **argv) {
       long nf;
       if (na <= 0) { say("not on this iDrive, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
       saved_path(s, sizeof s, i); nf = read_file(s, g_a); if (nf <= 0) nf = read_file(p, g_a);
-      if (!table_fits(g_a, nf, g_b, nb)) {
-        int set = 0; char num[24];
-        if (is_layout(g_rel[i])) {
-          if (layout_refit(g_a, nf, g_b, nb, &set) > 0) { g_refit[i] = 1; snprintf(num, sizeof num, " (%d numbers)", set); say("this iDrive's own layout file takes the theme's numbers: %s%s", g_rel[i], num); }
-          else { say("another layout file than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
+      if (is_layout(g_rel[i]) || !table_fits(g_a, nf, g_b, nb)) {      /* a table that fits as it is is written as it is */
+        const int lay = is_layout(g_rel[i]); int set = 0; char num[40];
+        if (refit(g_rel[i], g_a, nf, g_b, nb, &set) > 0) {
+          g_refit[i] = 1; snprintf(num, sizeof num, lay ? " (%d numbers)" : " (%d colours by name)", set);
+          say(lay ? "this iDrive's own layout file takes the theme's numbers: %s%s" : "this iDrive's own colour table takes the theme's colours: %s%s", g_rel[i], num);
+        } else {
+          say(lay ? "another layout file than this iDrive's, left out: %s%s" : "another colour table than this iDrive's, left out: %s%s", g_rel[i], 0);
+          g_skip[i] = 1; ++skipped;
         }
-        else if (table_refit(g_a, nf, g_b, nb, &set) > 0) { g_refit[i] = 1; snprintf(num, sizeof num, " (%d colours by name)", set); say("this iDrive's own colour table takes the theme's colours: %s%s", g_rel[i], num); }
-        else { say("another colour table than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
       }
       continue;
     }
@@ -617,7 +624,7 @@ int main(int argc, char **argv) {
     if (n <= 0) { result = 15; break; }
     if (g_refit[i]) {                                       /* this car's own table (its saved factory copy) with the theme's colours */
       long nf; saved_path(s, sizeof s, i); nf = read_file(s, g_a);
-      n = nf <= 0 ? 0 : is_layout(g_rel[i]) ? layout_refit(g_a, nf, g_b, n, 0) : table_refit(g_a, nf, g_b, n, 0);
+      n = nf > 0 ? refit(g_rel[i], g_a, nf, g_b, n, 0) : 0;
       if (n <= 0) { say("%s: %s", g_rel[i], "colour table could not be fitted"); result = 15; break; }
     }
     if (same_contents(p, g_b, n)) continue;
