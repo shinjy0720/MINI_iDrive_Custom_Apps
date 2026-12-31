@@ -343,7 +343,9 @@ void fsRestartPress() {
     // 12/31 21:36 (car: refused while standing in P): the speed is only told when it changes, so a car that has stood since
     // iDrive started may never have sent it. In P the car stands: P alone is enough (a known speed must still be 0);
     // neutral still needs the speed to be known and 0.
-    const bool still = gear == 3u ? (!have || speed == 0) : (gear == 1u && have && speed == 0);
+    // 12/31 22:38 (a second car: the gear cell shows "--", iDrive does not tell this car's gear at all - owner: allow it):
+    // with no gear value, a known speed of 0 is enough. A known gear other than P or N still refuses.
+    const bool still = gear == 3u ? (!have || speed == 0) : ((gear == 1u || gear == 0u) && have && speed == 0);
     if (!still) {
         fsLog("restart: refused (speed %d%s, gear %u)", speed, have ? "" : " not known", gear);
         g_restart.armed = false; g_theme.state = 7;

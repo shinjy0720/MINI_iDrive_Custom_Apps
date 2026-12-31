@@ -371,7 +371,7 @@ static void scene_theme(void) {
   else if (st == 7) {      /* code = the gear value x 1000 + the speed (999 = the car has not told it): which value kept it from starting */
     static char why[96]; const int g = (int)th->code / 1000, v = (int)th->code % 1000;
     snprintf(t, sizeof t, "지금은 다시 시작할 수 없습니다"); l1 = "차를 세우고 기어를 P(수동은 중립)에 둔 뒤 다시 눌러 주세요.";
-    if (v == 999) snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 없음 (P 는 3, 중립은 1)", g); else snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 %d km/h (P 는 3, 중립은 1)", g, v);
+    if (v == 999) snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 없음 (P 는 3, 중립은 1, 0 은 값 없음)", g); else snprintf(why, sizeof why, "차가 알려 준 값: 기어 %d · 속도 %d km/h (P 는 3, 중립은 1, 0 은 값 없음)", g, v);
     l2 = why; col = RED; }
   else if (st == 4) {
     col = RED;

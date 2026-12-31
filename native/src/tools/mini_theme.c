@@ -76,6 +76,7 @@ static char g_rel[MAX_FILES][MAX_REL];
 static char g_old[MAX_FILES][MAX_REL];   /* every file ever replaced (the list restore reads), as it was before this run */
 static int g_oldn;
 static int g_n;
+static unsigned char g_skip[MAX_FILES];   /* 1: this file of the theme does not fit this car - it is left out, never written */
 static int g_write_no;
 static long g_tsize[MAX_FILES];
 
@@ -377,7 +378,7 @@ static int sum_file(const char *path) {
 int main(int argc, char **argv) {
   const char *mode = argc > 1 ? argv[1] : 0, *theme = argc > 2 ? argv[2] : 0, *t = TEST_ENV("MINITHEME_TEST_ROOT");
   char p[700], s[700];
-  int i, result = 0, automatic = 0, changed = 0, was_rw;
+  int i, result = 0, automatic = 0, changed = 0, was_rw, skipped = 0;
   guard_state guard;
   if (t) { snprintf(kRoot, sizeof kRoot, "%s/live", t); snprintf(kDir, sizeof kDir, "%s/var", t); }
   snprintf(kFactory, sizeof kFactory, "%s/factory", kDir);
@@ -427,22 +428,27 @@ int main(int argc, char **argv) {
     if (nb <= 0) { say("missing in the theme: %s%s", g_rel[i], 0); return 12; }
     if (is_table(g_rel[i])) {                               /* a colour table: against the factory one (its saved copy once a theme is in its place) */
       long nf;
-      if (na <= 0) { say("not on this iDrive: %s%s", g_rel[i], 0); return 30; }
+      if (na <= 0) { say("not on this iDrive, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
       saved_path(s, sizeof s, i); nf = read_file(s, g_a); if (nf <= 0) nf = read_file(p, g_a);
-      if (!table_fits(g_a, nf, g_b, nb)) { say("another colour table than this iDrive's: %s%s", g_rel[i], 0); return 30; }
+      if (!table_fits(g_a, nf, g_b, nb)) { say("another colour table than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
       continue;
     }
-    if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture: %s%s", g_rel[i], 0); return 30; }
+    if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
     saved_path(s, sizeof s, i);                             /* the kind to fit is the factory file's: its saved copy once an earlier theme is in its place */
     { long ns = read_file(s, g_a); unsigned char ks[10]; if (ns > 0 && png_kind(g_a, ns, ks)) memcpy(ka, ks, 10); }
-    if (!png_kind(g_b, nb, kb) || !kind_fits(ka, kb)) { say("another size or kind of picture than this iDrive's: %s%s", g_rel[i], 0); return 30; }
+    if (!png_kind(g_b, nb, kb) || !kind_fits(ka, kb)) { say("another size or kind of picture than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
   }
+  /* 12/31 22:38 (a second car refused a whole theme, "not for this iDrive version"): a file that does not fit this car is
+     left out - never written - and the rest of the theme goes on. Only a theme of which nothing fits is refused. */
+  if (skipped >= g_n) { say("nothing of this theme fits this iDrive%s%s", "", 0); return 30; }
+  if (skipped) { char num[24]; snprintf(num, sizeof num, "%d", skipped); say("files left out because they do not fit this iDrive: %s%s", num, 0); }
   if (!strcmp(mode, "--check")) return 0;
 
   /* 2. the factory files, saved once (a saved copy is never written again) */
   mkdir(kFactory, 0755);
   for (i = 0; i < g_n; ++i) {
     long n;
+    if (g_skip[i]) continue;
     live_path(p, sizeof p, i); saved_path(s, sizeof s, i);
     { int have = open(s, O_RDONLY); if (have >= 0) { close(have); continue; } }
     n = read_file(p, g_a);
@@ -468,6 +474,7 @@ int main(int argc, char **argv) {
     if (!f) return 13;
     for (j = 0; j < g_oldn; ++j) fprintf(f, "%s\n", g_old[j]);
     for (i = 0; i < g_n; ++i) {
+      if (g_skip[i]) continue;
       for (j = 0; j < g_oldn; ++j) if (!strcmp(g_old[j], g_rel[i])) break;
       if (j == g_oldn) fprintf(f, "%s\n", g_rel[i]);
     }
@@ -485,7 +492,7 @@ int main(int argc, char **argv) {
     int j, k;
     for (j = 0; j < g_oldn && result == 0; ++j) {
       long n;
-      for (k = 0; k < g_n; ++k) if (!strcmp(g_old[j], g_rel[k])) break;
+      for (k = 0; k < g_n; ++k) if (!g_skip[k] && !strcmp(g_old[j], g_rel[k])) break;
       if (k < g_n) continue;
       snprintf(p, sizeof p, "%s/%s", kRoot, g_old[j]); snprintf(s, sizeof s, "%s/%s", kFactory, g_old[j]);
       n = read_file(s, g_a);
@@ -496,6 +503,7 @@ int main(int argc, char **argv) {
   }
   for (i = 0; i < g_n && result == 0; ++i) {
     long n;
+    if (g_skip[i]) continue;
     live_path(p, sizeof p, i);
     n = theme_picture(i, g_b);
     if (n <= 0) { result = 15; break; }
@@ -508,6 +516,7 @@ int main(int argc, char **argv) {
   if (result) {                                              /* every file of this run back to the saved factory copy */
     for (i = 0; i < g_n; ++i) {
       long n;
+      if (g_skip[i]) continue;
       live_path(p, sizeof p, i); saved_path(s, sizeof s, i);
       n = read_file(s, g_a);
       if (n > 0 && same_contents(p, g_a, n)) continue;

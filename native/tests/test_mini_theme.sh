@@ -76,6 +76,8 @@ bgs = [l for l in open(os.path.join(d, "theme2", "files.txt")).read().split("\n"
 open(os.path.join(d, "two-a.mth"), "wb").write(mth([(r, pic("theme2", r)) for r in bgs]))
 open(os.path.join(d, "two-b.mth"), "wb").write(mth([(g, pic("colour", g))]))
 open(os.path.join(d, "two-dup.mth"), "wb").write(mth([(bgs[0], pic("theme1", bgs[0]))]))
+# 12/31: a theme of which one picture fits, one is another size on this car, one is not on this car at all
+open(os.path.join(d, "mixed.mth"), "wb").write(mth([(rels[0], pic("theme1", rels[0])), (rels[2], png(65, 24, 50, 6)), ("mini/id6l/none/x.png", png(4, 4, 1))]))
 PY
 export MINITHEME_TEST_ROOT="$D"
 run() { set +e; "$D/mt" "$@" 2>/dev/null; RC=$?; set -e; }
@@ -162,4 +164,10 @@ for f in "$D/sum0" "$D/sum1" "$D/theme1.mth"; do
 done
 [ "$("$D/mt" --sum "$D/sum1")" = "1112837078 4" ] || { echo "--sum of abc"; exit 1; }
 "$D/mt" --sum "$D/none" >/dev/null 2>&1 && { echo "--sum of a missing file did not fail"; exit 1; }
+# a file that does not fit this car is left out, the rest of the theme goes on; nothing of it is written or saved
+run --restore
+run --check "$D/mixed.mth";     [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" || { echo "mixed theme: check failed or changed something ($RC)"; exit 1; }
+run --apply "$D/mixed.mth";     [ $RC = 0 ] && same "$D/live/$A" "$D/theme1/$A" && same "$D/live/$C" "$D/orig/$C" || { echo "mixed theme: the fitting picture is not in place or the other one changed ($RC)"; exit 1; }
+[ ! -e "$D/live/mini/id6l/none/x.png" ] && [ ! -e "$D/var/factory/mini/id6l/none/x.png" ] || { echo "mixed theme: a file the car does not have was written"; exit 1; }
+run --restore;                  [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" && same "$D/live/$C" "$D/orig/$C" || { echo "mixed theme: restore ($RC)"; exit 1; }
 echo "mini theme tool: ok"
