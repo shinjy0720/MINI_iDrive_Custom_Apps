@@ -7,7 +7,7 @@
      tailored  a rounded square with a row of stitches inside its edge
      spring    a cherry blossom, one petal at the top, loose petals around it
      summer    the ring, and three thin rings spreading out from it
-     autumn    a ring of three twined twigs with one fine line around it, three faint leaves adrift
+     autumn    the owner's own disc inside rings of thin twigs (art/autumn_frame.png: its outline and its lines, as they are)
      winter    the owner's own ice hexagon with crystals (art/winter_frame.png: its outline and its lines, as they are)
      coral     the owner's own wavy plaque (art/coral_frame.png: its outline and its lines, as they are)
    GP's background is the owner's own picture (art/gp_background.png), only cut to the screen's shape.
@@ -73,28 +73,8 @@ def spring(): return _built("sakura")
 def summer(): return _built("ripple")
 def tailored(): return _built("stitch")
 
-# ---- autumn: the twig ring
-def autumn():
-    im = Image.new("L", (502 * K, 502 * K), 0); d = ImageDraw.Draw(im); mx = my = 251 * K; Rr = 251 * K * 0.93
-    for n, ph, amp in ((5, 0.3, 0.018), (7, 2.1, 0.016), (6, 4.0, 0.020)):
-        pts = [(mx + Rr * (1 + amp * math.sin(n * math.radians(a) + ph)) * math.cos(math.radians(a)), my + Rr * (1 + amp * math.sin(n * math.radians(a) + ph)) * math.sin(math.radians(a))) for a in range(0, 361)]
-        d.line(pts, fill=255, width=3 * K, joint="curve")
-    r2 = 251 * K - 2 * K; d.ellipse((mx - r2, my - r2, mx + r2, my + r2), outline=200, width=2 * K)                 # the one fine line around it
-    cur = im.resize((502, 502), Image.LANCZOS)
-    ginkgo = [(0.0, 0.2)] + [(math.sin(math.radians(a)), -math.cos(math.radians(a))) for a in range(-64, -5, 6)] + [(0.0, -0.58)] + [(math.sin(math.radians(a)), -math.cos(math.radians(a))) for a in range(6, 65, 6)]
-    plain = [(0, -1), (0.34, -0.5), (0.46, 0.0), (0.3, 0.6), (0, 1), (-0.3, 0.6), (-0.46, 0.0), (-0.34, -0.5)]
-    im = Image.new("L", (608 * K, 540 * K), 0); d = ImageDraw.Draw(im); mx, my = 304 * K, 270 * K                      # no band: three leaves adrift, faint
-    for ang, off, shp, size, rot in ((200, 278, ginkgo, 15, 40), (292, 268, ginkgo, 12, -30), (62, 282, plain, 12, 120)):
-        px, py = mx + off * K * math.cos(math.radians(ang)), my + off * K * math.sin(math.radians(ang)); d.polygon(turned(shp, px, py, size * K, rot), fill=200)
-        if shp is ginkgo: d.line(turned([(0, 0.2), (0.16, 1.05)], px, py, size * K, rot), fill=200, width=2 * K)
-    band = im.resize((608, 540), Image.LANCZOS)
-    yy, xx = np.mgrid[0:540, 0:1440].astype(np.float32); rr = np.hypot(xx - 719.5, yy - 269.5)
-    disc = np.clip(0.5 - (rr - 233), 0, 1); out = rr - 251
-    return _named(rgba(g=cur), rgba(g=band), rgba(r=np.zeros((540, 608), np.float32)),
-                  rgba(r=128 * disc, g=13 * disc, b=67 * np.clip(1 - out / 190.0, 0, 1) ** 1.35 * (out > 0)))
-
 # ---- gp: the card
-_K, _HW, _HH, _CUT, _BAR, _DIP = 4, 222, 249, 24, 112, 17
+_K, _HW, _HH, _CUT, _BAR, _DIP = 4, 249, 249, 24, 126, 17   # owner 12/31 20:04: as wide as the factory ring (was 222)
 _OUT = [(-_HW + _CUT, -_HH), (_HW - _CUT, -_HH), (_HW, -_HH + _CUT), (_HW, _HH - _CUT), (_HW - _CUT, _HH), (-_HW + _CUT, _HH), (-_HW, _HH - _CUT), (-_HW, -_HH + _CUT)]
 def _pts(w, h, p): return [((w / 2 + x) * _K, (h / 2 + y) * _K) for x, y in p]
 def _small(im, w, h): return np.array(im.resize((w, h), Image.LANCZOS), np.float32)
@@ -124,45 +104,65 @@ def gp_background(sport=False):
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
 
-# ---- a frame taken from the owner's own see-through picture (12/31 19:52 coral, 19:59 ice blue), as it is
-def _from_picture(name, line_of, height):
-    """art/<name>: the plate with its border. Its outline (the plate and all that touches it - not the soft glow round it,
-       not a small mark at a corner) is the shape; line_of(r, g, b) says how much of a pixel is line (the border, the
-       ornaments, thin sheets) and not the dark plate. The car paints the line in one colour: the cursor's."""
+# ---- a frame taken from the owner's own see-through picture (12/31 19:52 coral, 19:59 ice blue, 20:04 orange)
+def _parts(mask, least=1500):
+    """the connected pieces of a mask that are at least 'least' pixels (a small mark at a corner is not), and of those the
+       one the picture's middle lies in (the plate)"""
+    m = Image.fromarray((mask * 255).astype(np.uint8)).copy(); keep = np.zeros(mask.shape, bool); plate = None
+    cy, cx = mask.shape[0] // 2, mask.shape[1] // 2
+    while True:
+        a = np.array(m); left = np.argwhere(a == 255)
+        if not len(left): break
+        y, x = left[0]; ImageDraw.floodfill(m, (int(x), int(y)), 128); piece = np.array(m) == 128
+        if piece.sum() >= least:
+            keep |= piece
+            if piece[cy, cx]: plate = piece
+        m = Image.fromarray(np.where(piece, 0, np.array(m)).astype(np.uint8)).copy()
+    return keep, plate
+def _closed(mask):                                                          # a mask with all it encloses
+    m = Image.fromarray(np.pad(mask, 1).astype(np.uint8) * 255).copy(); ImageDraw.floodfill(m, (0, 0), 128)
+    return (np.array(m) != 128)[1:-1, 1:-1]
+def _from_picture(name, line_of, size=498):
+    """art/<name>: the plate with its border and ornaments, on nothing (see-through).
+       - all of it, with what it encloses, is the shape (for the shadow and the glow round it); the plate is the dark patch
+       - line_of(r, g, b) says how much of a pixel is line (border, ornament, thin sheet) and not the dark plate; the car
+         paints the line in one colour, the cursor's
+       - owner 12/31 20:04: fitted to the factory frame's proportions - the picture's outline is laid on the factory ring's
+         square (size x size of the 502), stretched sideways where the picture is narrower."""
     px = np.array(Image.open(os.path.join(ART, name)).convert("RGBA"), np.float32)
-    al = px[..., 3]
-    m = Image.fromarray(((al > 120) * 255).astype(np.uint8)).copy(); ImageDraw.floodfill(m, (m.width // 2, m.height // 2), 128)
-    sil = np.array(Image.fromarray(((np.array(m) == 128) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
-    ys, xs = np.nonzero(sil > 127); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
-    line = np.clip(line_of(px[..., 0], px[..., 1], px[..., 2]), 0, 1) * (sil / 255.0)
-    k = height / float(y1 - y0 + 1)
-    def fit(src):
-        im = Image.fromarray(np.clip(src, 0, 255).astype(np.uint8)).crop((x0, y0, x1 + 1, y1 + 1))
-        return im.resize((int(round(im.width * k)), height), Image.LANCZOS)
-    cur = np.clip(np.array(centred(fit(line * 255), 502, 502), np.float32) * 1.15, 0, 255)
-    shape = fit(sil); m6 = centred(shape, 608, 540)
+    keep, plate = _parts(px[..., 3] > 120); whole = _closed(keep)
+    ys, xs = np.nonzero(whole); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+    soften = lambda m: np.array(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
+    line = np.clip(line_of(px[..., 0], px[..., 1], px[..., 2]), 0, 1) * soften(keep)
+    fit = lambda src: Image.fromarray(np.clip(src, 0, 255).astype(np.uint8)).crop((x0, y0, x1 + 1, y1 + 1)).resize((size, size), Image.LANCZOS)
+    cur = np.clip(np.array(centred(fit(line), 502, 502), np.float32) * 1.15, 0, 255)
+    shape = fit(soften(whole)); m6 = centred(shape, 608, 540)
     band = np.clip(np.array(m6.filter(ImageFilter.GaussianBlur(16)), np.float32) * (np.array(m6, np.float32) < 128) * 1.6, 0, 255)   # a soft glow outside it
-    mw = centred(shape, 1440, 540); ins = np.array(mw, np.float32) / 255
-    soft = np.array(mw.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255 * (1 - ins)
+    mw = centred(shape, 1440, 540); out = np.array(mw, np.float32) / 255
+    ins = np.array(centred(fit(soften(_closed(plate))), 1440, 540), np.float32) / 255
+    soft = np.array(mw.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255 * (1 - out)
     bw = np.zeros((540, 1440), np.float32); bw[:, 416:1024] = band / 255
     return _named(rgba(g=cur), rgba(g=band), rgba(r=band * _lobe()), rgba(r=128 * ins, g=13 * ins + 26 * bw, b=90 * soft))
 def coral():   # the wavy plaque: its coral parts are the line, the grey plate is not
-    return _from_picture("coral_frame.png", lambda r, g, b: np.clip((r - b - 12) / 95.0, 0, 1) * np.clip(r / 235.0, 0, 1) ** 0.8, 488)
-def winter():  # the ice hexagon with crystals at its corners (replaces the 12/31 afternoon border): its pale parts are the line
-    return _from_picture("winter_frame.png", lambda r, g, b: (g - 72) / 135.0, 498)
-def coral_background(sport=False):
-    """the owner's picture, widened to 1440 and cut to 540 high, the cut a little above the middle (the small mark at the
-       picture's lower right stays out). The same picture for normal and sport, as with GP."""
-    im = Image.open(os.path.join(ART, "coral_background.png")).convert("RGB")
+    return _from_picture("coral_frame.png", lambda r, g, b: np.clip((r - b - 12) / 95.0, 0, 1) * np.clip(r / 235.0, 0, 1) ** 0.8)
+def winter():  # the ice hexagon with crystals at its corners: its pale parts are the line
+    return _from_picture("winter_frame.png", lambda r, g, b: (g - 72) / 135.0)
+def autumn():  # the disc inside rings of thin twigs with a few leaves: its orange parts are the line
+    return _from_picture("autumn_frame.png", lambda r, g, b: (r - b - 72) / 70.0)
+def _owner_background(name, mark_at_right=False):
+    """the owner's picture as it is, to 1440 x 540. A picture with a small mark at its lower right that any cut of the full
+       width would hold is made a little larger (x 1.068) and cut from its left edge, the mark just past the right edge;
+       otherwise the full width, the cut a little above the middle (the mark stays under it)."""
+    im = Image.open(os.path.join(ART, name)).convert("RGB")
+    if mark_at_right:
+        k = 1440 / 1348.0; im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); top = (im.height - 540) // 2
+        return im.crop((0, top, 1440, top + 540))
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
-def winter_background(sport=False):
-    """the owner's picture (12/31 19:59). It is wider than the screen and has a small mark at its lower right, inside any cut
-       of the full width: so it is made a little larger (x 1.068) and cut from its left edge, the mark just past the right
-       edge; in height the middle. The same picture for normal and sport."""
-    im = Image.open(os.path.join(ART, "winter_background.png")).convert("RGB")
-    k = 1440 / 1348.0; im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); top = (im.height - 540) // 2
-    return im.crop((0, top, 1440, top + 540))
+# the same picture for normal and sport (as with GP)
+def coral_background(sport=False): return _owner_background("coral_background.png")
+def winter_background(sport=False): return _owner_background("winter_background.png", True)
+def autumn_background(sport=False): return _owner_background("autumn_background.png", True)
 
 FRAMES = {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}
 
