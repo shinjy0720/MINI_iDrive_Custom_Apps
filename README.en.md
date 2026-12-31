@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.18-beta.fullscreen** (2026-12-31, iDrive screen themes: colour names, only installed themes shown, two files a theme) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
+- **Current release: gauge-v0.9.19-beta.fullscreen** (2026-12-31, no tabs: one home button at the top left, the car's live values under it) · based on the original ID6 Apps v0.7.20 · **MINI APPS full screen, not yet verified on a car**
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
@@ -14,7 +14,7 @@ screen itself** (no 800 kB image-set limit, no image-number limit, no fixed aspe
 open, OPTION for settings, BACK to leave. Screenshots (made on a PC from the on-car drawing code, example values) are in the Korean README
 and in `docs/fullscreen/`.
 
-- Start screen with six tiles and a tall theme tile; inside, seven tabs on the left and "home". The controller's position is drawn as a white frame.
+- Start screen with six tiles and a tall theme tile; inside, one "home" button at the top left (no tabs since 0.9.19: screens are reached through the start screen) with the car's live values under it. The controller's position is drawn as a white frame.
 - OPTION: iDrive's own option list per screen (the picture steps aside meanwhile). Tyres: pressure unit (bar / psi / kPa), temperature unit
   (°C / °F), car model, 62 body colours, bonnet stripes, light under the car — saved in `/var/opt/hmi/data/ID5/MINIApps.car`.
 - Service: the car's service intervals and the odometer, **read only**; "read again" after a workshop reset.

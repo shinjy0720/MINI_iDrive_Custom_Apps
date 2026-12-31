@@ -52,7 +52,7 @@ input[type=range]{flex:1;accent-color:#e81228}
   <label>고장 코드<button id="rd">읽기</button></label>
  </div>
 </div>
-<p class="note">실제 차 화면은 1280×480입니다. 이 시뮬레이터는 차에 들어간 화면(gauge-v0.9.18-beta.fullscreen)을 브라우저에서 다시 그린 것입니다. 테마 화면은 누르는 흐름만 보여 주고, 여기서는 아무것도 바뀌지 않습니다(차에서는 다시 시동해야 iDrive 화면이 바뀝니다). 추가한 차체 색의 색상값은 화면용 근사치입니다.</p>
+<p class="note">실제 차 화면은 1280×480입니다. 이 시뮬레이터는 차에 들어간 화면(gauge-v0.9.19-beta.fullscreen)을 브라우저에서 다시 그린 것입니다. 테마 화면은 누르는 흐름만 보여 주고, 여기서는 아무것도 바뀌지 않습니다(차에서는 다시 시동해야 iDrive 화면이 바뀝니다). 추가한 차체 색의 색상값은 화면용 근사치입니다.</p>
 </div>
 <script>
 "use strict";
@@ -83,9 +83,12 @@ function rpmCols(n,sf){const o=[];for(let i=0;i<n;i++){const f=i/(n-1);o.push(f<
 function bg(){g.fillStyle='#07080a';g.fillRect(0,0,1280,480);const r=g.createRadialGradient(640,240,40,640,240,760);r.addColorStop(0,'#17181c');r.addColorStop(1,'#07080a');g.fillStyle=r;g.fillRect(0,0,1280,480);
  g.strokeStyle='#0d0e11';g.lineWidth=2;g.beginPath();for(let i=-480;i<1280;i+=12){g.moveTo(i,480);g.lineTo(i+480,0)}g.stroke();
  if(st.tab<0)return;
- TABS.forEach((t,i)=>{const y=12+i*56,on=i===st.tab;cell(14,y,112,48,12,{fill:on?'#340a10':'#191b1f',line:on?RED:LINE,lw:on?2:1,tab:on});if(on){g.fillStyle=RED;g.fillRect(14,y+4,4,44)}
-  text(70,y+24,t,ko(16,on),on?INK:SUB,'center','middle')});
- text(70,440,'◀ 홈',ko(14,true),SUB,'center','middle')}
+ // 0.9.19: no tabs. One home button at the top; under it the car's live values this screen does not show large already
+ cell(14,12,112,48,12,{fill:'#191b1f',line:LINE,tab:false});text(70,36,'◀ 홈',ko(16,true),INK,'center','middle');
+ const d=demo(),ped=Math.max(0,Math.min(100,Math.round((d.rpm-1400)/52))),V={g:[''+d.gear,'기어',''],s:[''+d.spd,'속도','km/h'],r:[''+d.rpm,'RPM',''],c:[d.cool.toFixed(0),'냉각수','°C'],o:[d.oil.toFixed(0),'오일','°C'],q:[''+Math.round(60+d.boost*240),'토크','Nm'],a:[''+ped,'가속 페달','%']};
+ (SIDE[st.tab]||'gsrco').split('').forEach((k,n)=>{const y=72+n*78,v=V[k];cell(14,y,112,70,10,{fill:'#131418',line:'#2c2f36',tab:false});text(24,y+15,v[1],ko(12),SUB,'left','middle');text(116,y+15,v[2],ko(11),DIM,'right','middle');
+  text(70,y+45,v[0],num(30),k==='g'?RED:INK,'center','middle')})}
+const SIDE=['rqaco','qaco'];
 // ---- the start screen: six tiles, each with a small picture and one live line, and the tall theme tile at the right (0.9.17)
 function icon(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyle=c;g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();
  if(k===0){g.arc(0,8,30,Math.PI*.85,Math.PI*2.15);g.stroke();g.beginPath();g.moveTo(0,8);g.lineTo(17,-12);g.stroke();g.beginPath();g.arc(0,8,5,0,7);g.fill()}
@@ -239,12 +242,12 @@ function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',L
  [['가장 낮음',tyP(mn),mn<2?RED:INK],['앞뒤 차이',tyP(fr),fr>.3?AMB:INK],['좌우 차이',tyP(lr),lr>.3?AMB:INK],['평균 온도',tyT(31),INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
  text(sx+16,402,['기준 2.2–2.8 bar','기준 32–41 psi','기준 220–280 kPa'][st.tpu],ko(13),SUB);text(150,452,'OPTION  타이어 설정 — 단위 · 차 그림',ko(13),DIM)}
 const SCR=[boost,shift,launch,codes,tyres,service,theme];
-// ---- the controller's cursor inside a screen: the open tab first, then the other tabs, home, then the screen's own buttons (as the car's screen definition orders them)
+// ---- the controller's cursor inside a screen (0.9.19): the home button first, then the screen's own buttons (as the car's screen definition orders them)
 const INNER=[[],[0,1,2,3,4].map(i=>[930+i*66,366,60,34]),[[150,40,150,44],[310,40,150,44],[1116,40,150,44]],[[398,378,210,52],[618,378,150,52],[1086,378,180,52]],[],[[462,396,180,40]],[0,1,2,3,4,5,6].map(i=>[150+i*161,86,150,196]).concat([[150,414,200,44],[362,414,200,44]])];
-function order(){const t=st.tab,o=[t];for(let i=0;i<7;i++)if(i!==t)o.push(i);o.push(7);INNER[t].forEach((_,k)=>o.push(10+k));return o}
-function cursor(){const f=st.focus;if(st.tab<0||f===st.tab)return;let r=f<7?[14,12+f*56,112,48]:f===7?[14,420,112,40]:INNER[st.tab][f-10];if(!r)return;
+function order(){const o=[7];INNER[st.tab].forEach((_,k)=>o.push(10+k));return o}
+function cursor(){const f=st.focus;if(st.tab<0)return;let r=f===7?[14,12,112,48]:INNER[st.tab][f-10];if(!r)return;
  if(f>=10)r=[r[0]-3,r[1]-3,r[2]+6,r[3]+6];g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(r[0]+1,r[1]+1,r[2]-2,r[3]-2)}
-function press(){const f=st.focus,t=st.tab;if(f<7){st.tab=f;st.focus=f;return}if(f===7){st.sel=t;st.tab=-1;return}const k=f-10;
+function press(){const f=st.focus,t=st.tab;if(f===7){st.sel=t;st.tab=-1;return}const k=f-10;
  if(t===6)thPress(k);
  if(t===1){st.lim=5000+k*500;$('lim').value=st.lim}
  if(t===2){if(k===2){st.recsM[st.lmode]=[0,0,0];st.bestM[st.lmode]=99.99;st.launch=null}else{st.lmode=k;st.launch=null}}
@@ -292,8 +295,8 @@ function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(s
 cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
  if(st.sub){const u=st.sub,n=u.rows.length,top=Math.max(0,Math.min(n-9,u.i-4)),i=top+Math.floor((y-78)/42);if(y>=78&&i>=0&&i<n&&y<456)subPick(i);else subBack();return}
  if(st.opt!==null){const o=OPTS[st.tab]||[],i=Math.floor((y-70)/52);if(x>880&&i>=0&&i<o.length){st.opt=null;o[i][1]()}else st.opt=null;return}
- if(st.tab<0){const c=Math.floor((x-40)/304),r=Math.floor((y-88)/184);if(x>=952&&x<1240&&y>88&&y<436){st.sel=6;st.tab=6;st.focus=6}else if(x>=40&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel;st.focus=st.tab}return}
- if(x<130){if(y>420){st.sel=st.tab;st.tab=-1;return}const i=Math.floor((y-12)/56);if(i>=0&&i<7){st.tab=i;st.focus=i}return}
+ if(st.tab<0){const c=Math.floor((x-40)/304),r=Math.floor((y-88)/184);if(x>=952&&x<1240&&y>88&&y<436){st.sel=6;st.tab=6;st.focus=7}else if(x>=40&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel;st.focus=7}return}
+ if(x<130){if(y<64){st.sel=st.tab;st.tab=-1}return}
  if(st.tab===6){INNER[6].forEach((r,k)=>{if(x>=r[0]&&x<r[0]+r[2]&&y>=r[1]&&y<r[1]+r[3]){st.focus=10+k;thPress(k)}});return}
  if(y>440&&x>140&&x<560){st.opt=0;return}
  if(st.tab===5&&y>396&&x>462&&x<642)readSvc()
@@ -303,9 +306,9 @@ cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-
 addEventListener('keydown',e=>{const k=e.key,dn=k==='ArrowDown'||k==='ArrowRight',up=k==='ArrowUp'||k==='ArrowLeft',back=k==='Escape'||k==='Backspace';
  if(st.sub){const u=st.sub;if(dn)u.i=(u.i+1)%u.rows.length;if(up)u.i=(u.i+u.rows.length-1)%u.rows.length;if(k==='Enter')subPick(u.i);if(back)subBack();return}
  if(st.opt!==null){const o=OPTS[st.tab]||[];if(dn&&o.length)st.opt=(st.opt+1)%o.length;if(up&&o.length)st.opt=(st.opt+o.length-1)%o.length;if(k==='Enter'&&o.length){const f=o[st.opt][1];st.opt=null;f()}if(back||k==='o'||k==='O')st.opt=null;return}
- if(k>='1'&&k<='7'){st.tab=+k-1;st.focus=st.tab;return}
+ if(k>='1'&&k<='7'){st.tab=+k-1;st.focus=7;return}
  if(back||k==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}
- if(st.tab<0){if(dn)st.sel=(st.sel+1)%7;if(up)st.sel=(st.sel+6)%7;if(k==='Enter'){st.tab=st.sel;st.focus=st.tab}return}
+ if(st.tab<0){if(dn)st.sel=(st.sel+1)%7;if(up)st.sel=(st.sel+6)%7;if(k==='Enter'){st.tab=st.sel;st.focus=7}return}
  if(k==='o'||k==='O'){st.opt=0;return}
  const o=order(),i=Math.max(0,o.indexOf(st.focus));if(dn)st.focus=o[(i+1)%o.length];if(up)st.focus=o[(i+o.length-1)%o.length];if(k==='Enter')press()});
 for(const k of['model','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
