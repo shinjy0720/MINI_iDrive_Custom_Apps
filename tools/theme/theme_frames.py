@@ -62,7 +62,7 @@ def gp():
 def gp_background(sport=False):
     """the owner's picture, widened to 1440 and cut to 540 high; the cut sits a little above the middle so the small mark
        at the picture's lower right stays out. The same picture for normal and sport (owner: use it as it is)."""
-    if sport: return _owner_background("gp_sport_background.png", True)     # 1/1: the owner's sport picture, as it is
+    if sport: return _sport_background("gp")                                # 1/1: the owner's sport picture, as it is, in the middle
     im = Image.open(os.path.join(ART, "gp_background.png")).convert("RGB")
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
@@ -135,8 +135,26 @@ def _owner_background(name, mark_at_right=False):
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
 # 1/1 12:58 (owner: sport mode exactly as his pictures - "do not edit them as you please"): every theme has its own sport
-# background now, <theme>_sport_background.png, taken as it is (all seven carry the small mark at the lower right).
-def _sport_background(key): return _owner_background(key + "_sport_background.png", True)
+# background now, <theme>_sport_background.png, taken as it is.
+# 13:10 (owner: "my backgrounds are made so the frame stands exactly in the middle - why push them aside?"; 13:11: "take the AI
+# mark away, do not make it see-through"): the picture is NOT moved or cut from one side any more. The full width to 1440, the
+# 540 rows from the exact middle. The small mark at the lower right (the same four-pointed shape at the same place in all
+# seven, laid over the picture at about a third) is taken away where it stands: its overlay undone with its own shape
+# (art/mark_alpha.npy, measured on the two plainest pictures), then the thin outline left of it painted over from beside it.
+MARK_AT, MARK_R = (1373, 518), 44                  # in the 1493 x 640 picture
+def _without_mark(im):
+    import cv2
+    a = np.array(im.convert("RGB"), np.float32); A = np.load(os.path.join(ART, "mark_alpha.npy"))
+    if im.size != (1493, 640): raise SystemExit("sport background: %dx%d, the mark's place is known for 1493x640 only" % im.size)
+    (cx, cy), r = MARK_AT, MARK_R; p = a[cy - r:cy + r, cx - r:cx + r]
+    q = np.clip((p - 255 * A[..., None]) / (1 - A[..., None]), 0, 255).astype(np.uint8)
+    shape = (A > 0.17).astype(np.uint8); line = cv2.dilate(cv2.morphologyEx(shape, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)), np.ones((3, 3), np.uint8)) * 255
+    a[cy - r:cy + r, cx - r:cx + r] = cv2.inpaint(q, line, 2, cv2.INPAINT_TELEA)
+    return Image.fromarray(a.astype(np.uint8))
+def _sport_background(key):
+    im = _without_mark(Image.open(os.path.join(ART, key + "_sport_background.png")))
+    h = round(im.height * 1440 / im.width); top = (h - 540) // 2
+    return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
 def coral_background(sport=False): return _sport_background("coral") if sport else _owner_background("coral_background.png")
 def winter_background(sport=False): return _sport_background("winter") if sport else _owner_background("winter_background.png", True)
 def autumn_background(sport=False): return _sport_background("autumn") if sport else _owner_background("autumn_background.png", True)
@@ -207,32 +225,25 @@ def normal_frame(key, lens):
     over = _picture([(_boxed(g("lens")[..., 1] / 255 * 0.30, 416, 0), band), (_boxed(g("cursor")[..., 1] / 255, 469, 19), cursor)])
     return under, over
 def sport_frame(key):
-    """the owner's sport frame picture, as it is, SPORT_FRAME_ACROSS wide in the box's middle -> (its plate, under the cover;
-    its frame and glow, over the cover). Only its own see-through ground and the small mark beside it are left out."""
+    """the owner's sport frame picture (13:12: the frame alone, see-through inside), as it is, SPORT_FRAME_ACROSS wide in the
+    box's middle -> (nothing under the cover, the frame over it). Only the faint leftovers of its cut-out ground and a small
+    mark beside it, if there is one, are left out."""
     from scipy import ndimage
     a = np.array(Image.open(os.path.join(ART, key + "_sport_frame.png")).convert("RGBA"), np.float32)
-    al = np.clip((a[..., 3] - 10) / 245.0, 0, 1)                            # faint leftovers of the cut-out (under 4 %) out
-    lab, n = ndimage.label(al > 0.15)                                       # the small mark at the lower right is not part of the frame:
-    if n > 1:                                                               # every piece apart from the frame whose middle lies in that corner goes
+    al = np.clip((a[..., 3] - 10) / 245.0, 0, 1)                            # under 4 %: leftovers of the cut-out
+    lab, n = ndimage.label(al > 0.15)
+    if n > 1:                                                               # a piece apart from the frame whose middle lies in the lower right corner: the mark
         sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)); main = 1 + int(np.argmax(sizes)); H, W = al.shape
         for i, (my, mx) in enumerate(ndimage.center_of_mass(np.ones_like(lab), lab, range(1, n + 1)), 1):
             if i != main and my > 0.78 * H and mx > 0.78 * W:
                 al = al * (1 - ndimage.binary_dilation(lab == i, iterations=14))
     ys, xs = np.nonzero(al > 0.5); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-    # the plate: the smooth dark ground in the middle, out to the first line of the frame
-    cy, cx = (y0 + y1) // 2, (x0 + x1) // 2; mid = a[cy - 20:cy + 20, cx - 20:cx + 20, :3].reshape(-1, 3).mean(axis=0)
-    near = (np.abs(ndimage.gaussian_filter(a[..., :3], (3, 3, 0)) - mid).max(axis=2) < 46) & (al > 0.8)
-    lab, n = ndimage.label(near); plate = ndimage.binary_fill_holes(lab == lab[cy, cx]) if lab[cy, cx] else np.zeros_like(near)
-    # a clean shape: small gaps closed, thin tongues that ran out along the frame taken off, a little inside the frame's first line
-    plate = ndimage.binary_opening(ndimage.binary_fill_holes(ndimage.binary_closing(plate, iterations=14)), iterations=22)
-    plate = ndimage.gaussian_filter(ndimage.binary_erosion(plate, iterations=3).astype(np.float32), 1.5)
     k = SPORT_FRAME_ACROSS / float(x1 - x0); B = FRAME_BOX
-    def placed(alpha):
-        im = Image.fromarray(np.dstack([a[..., :3], alpha * 255]).astype(np.uint8), "RGBA")
-        im = im.resize((int(round(im.width * k)), int(round(im.height * k))), Image.LANCZOS)
-        out = Image.new("RGBA", (B, B), (0, 0, 0, 0)); out.paste(im, (int(round(B / 2 - (x0 + x1) / 2.0 * k)), int(round(B / 2 - (y0 + y1) / 2.0 * k))))
-        q = np.array(out, np.float32); q[..., 3] = _fade(q[..., 3] / 255) * 255; return Image.fromarray(q.astype(np.uint8), "RGBA")
-    return placed(al * plate), placed(al * (1 - plate))
+    im = Image.fromarray(np.dstack([a[..., :3], al * 255]).astype(np.uint8), "RGBA")
+    im = im.resize((int(round(im.width * k)), int(round(im.height * k))), Image.LANCZOS)
+    out = Image.new("RGBA", (B, B), (0, 0, 0, 0)); out.paste(im, (int(round(B / 2 - (x0 + x1) / 2.0 * k)), int(round(B / 2 - (y0 + y1) / 2.0 * k))))
+    q = np.array(out, np.float32); q[..., 3] = _fade(q[..., 3] / 255) * 255
+    return Image.new("RGBA", (B, B), (0, 0, 0, 0)), Image.fromarray(q.astype(np.uint8), "RGBA")
 
 COVER_MASK = "mini/id6l/widgetasset/mainmenupreviewmask/main_menu_mask_alpha.png"
 COVER_BOX, COVER_CENTRE = 330, (106, 12)
