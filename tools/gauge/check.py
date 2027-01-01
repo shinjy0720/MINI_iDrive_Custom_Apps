@@ -17,7 +17,7 @@ KO 패키지 구조(12/23 이후): 게이지 4종은 **MINIApps** 한 앱으로 
 import collections
 import io
 import re
-import sys
+import sys, struct
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
@@ -185,6 +185,13 @@ def main(paths):
                     problems.append(f"{app} 앱 폴더 없음")
                     continue
                 problems += [f"{app}: {m}" for m in check_app(z, app)]
+            # 풀스크린 그림 묶음의 글꼴표에 한글이 들어 있는지(0.9.51: 묶음을 소스 폴더 없이 만들어 한글이 통째로 빠진 채 나갔다)
+            for n in names:
+                if n.endswith("/fs_pack.bin"):
+                    b = z.read(n); nf, gl = struct.unpack_from("<II", b, 12); g0 = 20 + 24 * struct.unpack_from("<I", b, 8)[0] + 20 * nf
+                    ko = sum(1 for i in range(gl // 12) if 0xAC00 <= struct.unpack_from("<I", b, g0 + 12 * i)[0] <= 0xD7A3)
+                    if b[:4] != b"MFSP" or ko < 600:
+                        problems.append(f"{n}: 글꼴표의 한글이 {ko}자뿐 — pack.py 를 소스 폴더(native/src)를 보게 해서 다시 만들 것")
         print(("문제 %d개" % len(problems)) if problems else "OK", p)
         for m in problems:
             print("  -", m)
