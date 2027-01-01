@@ -208,7 +208,7 @@ def cursors(key, n=65, K=8):
 # still the car's - "everything made so far was made to change that one, too"). The car's folder .../2D/Baukasten/MainMenu:
 #   Widget_Baidu_Apple/global_widget_carplay.png 152x152            the CarPlay card: the theme's badge, the mark's shape the car's own
 #   Pads/Widget_ConnectedDrive/[gokart_]widget_connecteddrive_{center,small}.png   the MINI Connected card: the badge where the car's globe stands
-#   Pads/Widget_ConnectedDrive/coverart_playerimages_hm_{global,gokart}_connecteddrive.png 360x360   its faint picture in the frame: the badge, faint, no disc
+#   Pads/Widget_ConnectedDrive/coverart_playerimages_hm_{global,gokart}_connecteddrive.png 360x360   its faint picture in the frame: the badge, faint, grey, no disc
 #   Pads/Widget_Navigation/globe_naviloading_{175,206}.png, Widget_Baidu_Apple_Navi/..._{carplay,carlife}.png.png   see nav(); the small mark on it untouched
 # NOT made: global_widget_baidu.png - on a car with Android Auto it is not the factory's file (13,926 bytes, factory 12,235).
 BIG = "mini/id6l/assetDB/2D/Baukasten/MainMenu/"
@@ -306,6 +306,9 @@ def nav(key, fn):
         return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
     if soft is not None: im = over(im, put(soft), (255, 255, 255))
     return over(im, put(strong), CURSOR[key])
+def _grey(im):
+    px = np.array(im.convert("RGBA")); g = (px[..., :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)).astype(np.uint8)
+    return Image.fromarray(np.dstack([g, g, g, px[..., 3]]), "RGBA")
 def bigs(src, key, fn, items):
     base = os.path.join(src, "..", "Baukasten", "MainMenu"); op = lambda rel: Image.open(os.path.join(base, rel)); out = {}
     out[BIG + "Widget_Baidu_Apple/global_widget_carplay.png"] = fn(items["Apple_Carplay"]["t"], True).resize((152, 152), Image.LANCZOS)
@@ -313,7 +316,7 @@ def bigs(src, key, fn, items):
     for rel in ("widget_connecteddrive_center.png", "widget_connecteddrive_small.png", "gokart_widget_connecteddrive_center.png", "gokart_widget_connecteddrive_small.png"):
         rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80)
     for rel in ("coverart_playerimages_hm_global_connecteddrive.png", "coverart_playerimages_hm_gokart_connecteddrive.png"):
-        rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80, 1.14, 0.45)
+        rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _grey(_placed(globe, op(rel), 0.80, 1.14, 0.45))     # 1/1 20:50, owner: the shape only, without colour
     art = nav(key, fn)
     for n in (175, 206):
         plain = op("Pads/Widget_Navigation/globe_naviloading_%d.png" % n).convert("RGBA"); new = art.resize((n, n), Image.LANCZOS); out[BIG + "Pads/Widget_Navigation/globe_naviloading_%d.png" % n] = new
