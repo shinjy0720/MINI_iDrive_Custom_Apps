@@ -62,6 +62,7 @@ def gp():
 def gp_background(sport=False):
     """the owner's picture, widened to 1440 and cut to 540 high; the cut sits a little above the middle so the small mark
        at the picture's lower right stays out. The same picture for normal and sport (owner: use it as it is)."""
+    if sport: return _owner_background("gp_sport_background.png", True)     # 1/1: the owner's sport picture, as it is
     im = Image.open(os.path.join(ART, "gp_background.png")).convert("RGB")
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
@@ -133,13 +134,15 @@ def _owner_background(name, mark_at_right=False):
         return im.crop((0, top, 1440, top + 540))
     h = round(im.height * 1440 / im.width); top = (h - 540) // 2 - 30
     return im.resize((1440, h), Image.LANCZOS).crop((0, top, 1440, top + 540))
-# the same picture for normal and sport (as with GP)
-def coral_background(sport=False): return _owner_background("coral_background.png")
-def winter_background(sport=False): return _owner_background("winter_background.png", True)
-def autumn_background(sport=False): return _owner_background("autumn_background.png", True)
-def spring_background(sport=False): return _owner_background("spring_background.png", True)
-def summer_background(sport=False): return _owner_background("summer_background.png", True)
-def tailored_background(sport=False): return _owner_background("tailored_background.png", True)
+# 1/1 12:58 (owner: sport mode exactly as his pictures - "do not edit them as you please"): every theme has its own sport
+# background now, <theme>_sport_background.png, taken as it is (all seven carry the small mark at the lower right).
+def _sport_background(key): return _owner_background(key + "_sport_background.png", True)
+def coral_background(sport=False): return _sport_background("coral") if sport else _owner_background("coral_background.png")
+def winter_background(sport=False): return _sport_background("winter") if sport else _owner_background("winter_background.png", True)
+def autumn_background(sport=False): return _sport_background("autumn") if sport else _owner_background("autumn_background.png", True)
+def spring_background(sport=False): return _sport_background("spring") if sport else _owner_background("spring_background.png", True)
+def summer_background(sport=False): return _sport_background("summer") if sport else _owner_background("summer_background.png", True)
+def tailored_background(sport=False): return _sport_background("tailored") if sport else _owner_background("tailored_background.png", True)
 
 # ---- the car's own round plates of the main menu, made see-through (car photos 12/31 21:20, owner: "all of them")
 # They are plain pictures outside the frame's four (mini-theme-mainmenu bundle 12/31 21:14):
@@ -164,28 +167,100 @@ ROUND = {"mini/id6l/widgetasset/mainmenu_lens_background/mainmenumask_overlay.pn
 #     fills a larger box. So the box is COVER_BOX for every theme: a window of the frame's own shape that nearly all fill.
 #   - the layout's place is that of the box's lower left corner, a larger second number is higher up; the factory box
 #     (360 at 2, -1) stands 75 right of and 175 above the frame's middle -> the middle is COVER_CENTRE.
+# ---- the frame as pictures, one pair for each mode (1/1 12:58, owner: the sport frames exactly as his pictures)
+# The car paints the frame's four pictures (LENS_FILES) in ONE colour each, the same four for normal and sport; a table colour's
+# alpha changes nothing (car 12/31, make_colours.py CLEAR). A frame of several colours and textures, and another frame in sport,
+# cannot be had that way. But the round preview in the frame has a picture under the album cover and one over it, and each of
+# the two exists for normal and for sport (ROUND's four). So: the four line pictures are left empty, and a mode's whole frame
+# is two pictures - what lies under the cover (the shadow and the plate) and what lies over it (the glow and the frame itself).
+# The preview's box (the layout file) is FRAME_BOX across in the frame's middle, and the pictures are FRAME_BOX x FRAME_BOX,
+# so they come out right whether the car stretches a preview picture to the box or draws it as it is (the cover's mask is
+# known to be stretched, the two others have always been 360 in a 360 box). mini-theme lets these four be another size.
+# Normal: the frame as it looked until now, drawn into the pair with the colours the car used. Sport: the owner's picture.
+# NOT KNOWN before a car shows it: whether the two pictures follow the layout's box, and whether they are drawn on every card.
+FRAME_BOX = 600
+_R = list(ROUND)
+UNDER = {False: _R[1], True: _R[2]}; OVER = {False: _R[3], True: _R[4]}
+SPORT_FRAME_ACROSS = 510            # how wide the owner's sport frame stands on the screen (the normal frames' line is 502)
+def _fade(a):                       # nothing at the box's edge: the last 26 px fade out (no square outline from a soft glow)
+    n = a.shape[0]; i = np.arange(n, dtype=np.float32); e = np.clip(np.minimum(i, n - 1 - i) / 26.0, 0, 1)
+    return a * e[:, None] * e[None, :]
+def _picture(layers):
+    """[(alpha 0..1, colour or HxWx3)] laid one over the other -> RGBA of what they add up to"""
+    n = layers[0][0].shape; pm = np.zeros(n + (3,), np.float32); al = np.zeros(n, np.float32)
+    for a, c in layers:
+        a = a[..., None]; c = np.asarray(c, np.float32) + np.zeros(n + (3,), np.float32)
+        pm = pm * (1 - a) + c * a; al = al + a[..., 0] * (1 - al)
+    rgb = pm / np.maximum(al[..., None], 1e-4)
+    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), _fade(np.clip(al, 0, 1)) * 255]).astype(np.uint8), "RGBA")
+def _boxed(a, x0, y0):
+    """a: a picture's channel standing on the 1440x540 screen at x0, y0 -> the same inside the frame's box"""
+    B = FRAME_BOX; out = np.zeros((B, B), np.float32); bx, by = 720 - B // 2, 270 - B // 2
+    h, w = a.shape; sx0, sy0 = max(x0, bx), max(y0, by); sx1, sy1 = min(x0 + w, bx + B), min(y0 + h, by + B)
+    if sx1 > sx0 and sy1 > sy0: out[sy0 - by:sy1 - by, sx0 - bx:sx1 - bx] = a[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0]
+    return out
+def normal_frame(key, lens):
+    """the normal frame as the car drew it from its four pictures and four colours -> (under the cover, over the cover)"""
+    shadow, patch, band, cursor = SHOWN[key][0]; g = lambda k: np.array(lens[LENS_FILES[k]].convert("RGBA"), np.float32)
+    sh = g("shadow")
+    under = _picture([(_boxed(sh[..., 2] / 255 * 0.5, 0, 0), shadow), (_boxed(sh[..., 0] / 255, 0, 0), patch)])
+    over = _picture([(_boxed(g("lens")[..., 1] / 255 * 0.30, 416, 0), band), (_boxed(g("cursor")[..., 1] / 255, 469, 19), cursor)])
+    return under, over
+def sport_frame(key):
+    """the owner's sport frame picture, as it is, SPORT_FRAME_ACROSS wide in the box's middle -> (its plate, under the cover;
+    its frame and glow, over the cover). Only its own see-through ground and the small mark beside it are left out."""
+    from scipy import ndimage
+    a = np.array(Image.open(os.path.join(ART, key + "_sport_frame.png")).convert("RGBA"), np.float32)
+    al = np.clip((a[..., 3] - 10) / 245.0, 0, 1)                            # faint leftovers of the cut-out (under 4 %) out
+    lab, n = ndimage.label(al > 0.15)                                       # the small mark at the lower right is not part of the frame:
+    if n > 1:                                                               # every piece apart from the frame whose middle lies in that corner goes
+        sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)); main = 1 + int(np.argmax(sizes)); H, W = al.shape
+        for i, (my, mx) in enumerate(ndimage.center_of_mass(np.ones_like(lab), lab, range(1, n + 1)), 1):
+            if i != main and my > 0.78 * H and mx > 0.78 * W:
+                al = al * (1 - ndimage.binary_dilation(lab == i, iterations=14))
+    ys, xs = np.nonzero(al > 0.5); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    # the plate: the smooth dark ground in the middle, out to the first line of the frame
+    cy, cx = (y0 + y1) // 2, (x0 + x1) // 2; mid = a[cy - 20:cy + 20, cx - 20:cx + 20, :3].reshape(-1, 3).mean(axis=0)
+    near = (np.abs(ndimage.gaussian_filter(a[..., :3], (3, 3, 0)) - mid).max(axis=2) < 46) & (al > 0.8)
+    lab, n = ndimage.label(near); plate = ndimage.binary_fill_holes(lab == lab[cy, cx]) if lab[cy, cx] else np.zeros_like(near)
+    # a clean shape: small gaps closed, thin tongues that ran out along the frame taken off, a little inside the frame's first line
+    plate = ndimage.binary_opening(ndimage.binary_fill_holes(ndimage.binary_closing(plate, iterations=14)), iterations=22)
+    plate = ndimage.gaussian_filter(ndimage.binary_erosion(plate, iterations=3).astype(np.float32), 1.5)
+    k = SPORT_FRAME_ACROSS / float(x1 - x0); B = FRAME_BOX
+    def placed(alpha):
+        im = Image.fromarray(np.dstack([a[..., :3], alpha * 255]).astype(np.uint8), "RGBA")
+        im = im.resize((int(round(im.width * k)), int(round(im.height * k))), Image.LANCZOS)
+        out = Image.new("RGBA", (B, B), (0, 0, 0, 0)); out.paste(im, (int(round(B / 2 - (x0 + x1) / 2.0 * k)), int(round(B / 2 - (y0 + y1) / 2.0 * k))))
+        q = np.array(out, np.float32); q[..., 3] = _fade(q[..., 3] / 255) * 255; return Image.fromarray(q.astype(np.uint8), "RGBA")
+    return placed(al * plate), placed(al * (1 - plate))
+
 COVER_MASK = "mini/id6l/widgetasset/mainmenupreviewmask/main_menu_mask_alpha.png"
 COVER_BOX, COVER_CENTRE = 330, (106, 12)
 COVER_SHOWS, COVER_BAND = 0.45, 0.22          # how much of the cover shows; across the band of the title and the artist
 def _shade(inside):
-    """inside: 498x498 (0..1), the frame's shape -> the 360x360 mask picture. The car stretches it to COVER_BOX, so the shape
-    stands COVER_BOX across in the frame's middle."""
+    """inside: 498x498 (0..1), the frame's shape -> the 360x360 mask picture. The car stretches it to the preview's box, so the
+    shape stands COVER_BOX across in the frame's middle."""
     yy = (np.arange(498, dtype=np.float32) - 249)[:, None] * (COVER_BOX / 498.0)    # rows in screen units
     m = inside * (COVER_SHOWS - (COVER_SHOWS - COVER_BAND) * np.exp(-((yy - 14) / 70.0) ** 2))
-    a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
+    w = int(round(360.0 * COVER_BOX / FRAME_BOX))                           # the car stretches the mask to the box (FRAME_BOX): the window stays COVER_BOX across
+    a = Image.new("L", (360, 360), 0); a.paste(Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((w, w), Image.LANCZOS), ((360 - w) // 2, (360 - w) // 2))
     out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
 def _card_inside(pictures):                                                 # GP: the card itself, 6 inside its line
     return np.array(Image.fromarray(np.clip(_fill(498, 498), 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(13)), np.float32) / 255
 def _plate_inside(pictures):                                                # the dark plate of the theme's shadow picture (red), a little inside its edge
     plate = pictures[LENS_FILES["shadow"]].convert("RGBA").getchannel("R").crop((471, 21, 969, 519)).point(lambda v: 255 if v > 60 else 0)
     return np.array(plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
-def _complete(frame, inside):
-    """a theme's drawn pictures beside its backgrounds: the frame's four, the five see-through ones, the cover's mask"""
+def _complete(key, frame, inside):
+    """a theme's drawn pictures beside its backgrounds: the frame's four (empty since 1/1), the round plate (see-through), each
+    mode's frame as the pair under and over the cover, the cover's mask"""
     def f():
-        d = dict(frame()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()})
-        d[COVER_MASK] = _shade(inside(d)); return d
+        lens = dict(frame()); d = {rel: Image.new("RGBA", im.size, (0, 0, 0, 0)) for rel, im in lens.items()}
+        d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()})
+        d[UNDER[False]], d[OVER[False]] = normal_frame(key, lens)
+        d[UNDER[True]], d[OVER[True]] = sport_frame(key)
+        d[COVER_MASK] = _shade(inside(lens)); return d
     return f
-FRAMES = {k: _complete(f, _card_inside if k == "gp" else _plate_inside)
+FRAMES = {k: _complete(k, f, _card_inside if k == "gp" else _plate_inside)
           for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
 
 # ---- a theme as the main screen shows it, for the small pictures (the car's theme screen, the installer, the simulator):
@@ -209,12 +284,10 @@ def hsv(h, s, v): return tuple(int(255 * c) for c in colorsys.hsv_to_rgb((h % 36
 def mix(a, b, t): return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
 def accent(key, sport): return _DEEPER[key] if sport and key in _DEEPER else SHOWN[key][1 if sport else 0][3]
 def shown(key, sport, background, pictures):
-    """background: the theme's 1440x540 picture; pictures: {head-unit path: frame picture} (FRAMES[key]() or the saved files)"""
-    bg = np.array(background.convert("RGB").resize((1440, 540)), np.float32); shadow, patch, band, cursor = SHOWN[key][1 if sport else 0]
-    g = lambda k: np.array(pictures[LENS_FILES[k]].convert("RGBA"), np.float32)
-    def put(alpha, col):
-        nonlocal bg; a = alpha[..., None]; bg = bg * (1 - a) + np.array(col, np.float32) * a
-    sh = g("shadow"); put(sh[..., 2] / 255 * 0.5, shadow); put(sh[..., 0] / 255, patch)
-    w = np.zeros((540, 1440), np.float32); w[:, 416:1024] = g("lens")[..., 1] / 255; put(w * 0.30, band)
-    w = np.zeros((540, 1440), np.float32); w[19:521, 469:971] = g("cursor")[..., 1] / 255; put(w, cursor)
-    return Image.fromarray(np.clip(bg, 0, 255).astype(np.uint8))
+    """background: the theme's 1440x540 picture of the mode; pictures: FRAMES[key]() or the saved files -> the main screen
+    as the car lays it: the mode's picture under the cover, then the one over it, in the preview's box in the middle"""
+    im = background.convert("RGBA").resize((1440, 540)); at = (720 - FRAME_BOX // 2, 270 - FRAME_BOX // 2)
+    layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    for rel in (UNDER[bool(sport)], OVER[bool(sport)]):
+        layer.paste(pictures[rel].convert("RGBA"), at); im = Image.alpha_composite(im, layer); layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    return im.convert("RGB")
