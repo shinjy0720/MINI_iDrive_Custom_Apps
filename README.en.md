@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.48-beta.fullscreen** (2027-01-01, MINI APPS screen changes: after a press on a tile or a home button the picture that is up stays until the new screen arrives, then picture and cursor change together - no factory page in between. Cursor log lines are written in batches). The release before, gauge-v0.9.47-beta.fullscreen: the calendar pad of the seven themes. Earlier releases: see the [release list](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases).
+- **Current release: gauge-v0.9.49-beta.fullscreen** (2027-01-01, MINI APPS touch, a trial: a finger on a tile, a home button or a button inside a screen does what a press of the controller does there; a ring shows where the finger was taken to be). The release before, gauge-v0.9.48-beta.fullscreen: the picture stays through a change of screen, then picture and cursor change together. Earlier releases: see the [release list](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases).
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)

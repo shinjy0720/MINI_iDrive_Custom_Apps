@@ -86,6 +86,11 @@ def check_app(z, app):
         dup = [k for k, v in collections.Counter(e.get("id") for e in els).items() if v > 1]
         if dup:
             bad.append(f"{kind} 번호 겹침 {dup[:5]}")
+    # 플러그인이 일으키는 이벤트(actionEvent: 게이지 모양 9910/9911, 0.9.49 부터 터치)는 있는 동작을 가리켜야 한다
+    acts = {e.get("id") for e in a.find("actions").iter() if e.tag in ("raAction", "hmiAction", "combinedAction")}
+    for e in a.iter("actionEvent"):
+        if e.get("action") not in acts:
+            bad.append(f"이벤트 {e.get('id')}: 없는 동작 {e.get('action')}")
     if app == "MINIApps":
         covers = [st for st in a.iter("hmiState") if st.get("id") == "64800"]
         if len(covers) != 1:

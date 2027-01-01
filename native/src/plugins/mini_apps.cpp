@@ -201,6 +201,7 @@ uint64_t g_fs_opened_at = 0; const unsigned kFsSettleMs = 500u;
 // picture and its cursor change together (owner 1/1: "the cursor and the change of screen at the same moment"). Nothing is
 // drawn ahead. Reverse gear hides at once as before (fsMayShow), and a page that never comes is given up after the hold.
 uint64_t g_fs_hold_until = 0, g_fs_press_at = 0; const unsigned kFsHoldMs = 2000u;
+bool fsSettling() { return g_fs.tab != FS_TAB_HOME && g_fs_opened_at && fsNow() - g_fs_opened_at < kFsSettleMs; }
 void fsHold(const char* what, int k) {
     g_fs_press_at = fsNow(); g_fs_hold_until = g_fs_press_at + kFsHoldMs;
     fsLog("%s %d pressed (shown tab %d): the picture stays until the new screen", what, k, static_cast<int>(g_fs.tab));
@@ -472,10 +473,38 @@ void fsThemeBootTick() {
     g_theme.aux = launch(args, -1);
 }
 // reverse gear (iDrive's own gear value: 2 = R): the camera picture must never be covered, whatever page is open
+// 0.9.49, touch: the picture program tells which of the picture's buttons a finger came down on (it answers to this socket);
+// iDrive is made to do what a press of the controller on that button does, through an actionEvent of the screen definition
+// (tools/gauge/fs_xml.py: 64500 + screen * 16 + 0 the home button / 1.. a button inside, 64620 + tile). Only for the screen
+// that is up and has the focus, not in the first half second of a screen, not while a change of screen is under way.
+const unsigned kFsTouchEvent = 64500u, kFsTouchTile = 64620u;
+bool fsSettling();
+void fsTouchPoll() {
+    if (g_fs.fd < 0 || !g_fs.host) return;
+    for (int i = 0; i < 8; ++i) {
+        struct fs_touch t;
+        const ssize_t n = recv(g_fs.fd, &t, sizeof t, 0);       // the socket does not block (fsRaw)
+        if (n <= 0) return;
+        if (n != static_cast<ssize_t>(sizeof t) || t.magic != FS_MAGIC || t.type != FS_TOUCH) continue;
+        const int tab = t.tab == 255 ? static_cast<int>(FS_TAB_HOME) : static_cast<int>(t.tab);
+        const char* const what = t.kind == 0 ? "tile" : t.kind == 1 ? "home button" : "button";
+        if (!g_fs.visible || tab != g_fs.tab || fsSettling() || fsNow() < g_fs_hold_until) {
+            fsLog("touch: %s %d of screen %d not taken (screen %d is up%s)", what, t.index, tab, static_cast<int>(g_fs.tab), g_fs.visible ? "" : ", without the focus");
+            continue;
+        }
+        unsigned event = 0;
+        if (t.kind == 0 && tab == FS_TAB_HOME && t.index < 7) { event = kFsTouchTile + t.index; g_fs.home_sel = t.index; }   // the cursor comes back to this tile
+        else if (t.kind == 1 && tab < FS_TABS) event = kFsTouchEvent + static_cast<unsigned>(tab) * 16u;
+        else if (t.kind == 2 && tab < FS_TABS && t.index < 11) event = kFsTouchEvent + static_cast<unsigned>(tab) * 16u + 1u + t.index;
+        fsLog("touch: %s %d of screen %d at %d,%d in the picture (%d,%d on the screen): event %u", what, t.index, tab, t.x, t.y, t.rx, t.ry, event);
+        if (event) g_fs.host->triggerEvent(event);
+    }
+}
 bool fsMayShow() { return cdsgear::gear() != 2u && cdsgear::g_gear != 2u; }   // reverse by either source hides the picture
 void fsCarSend();
 void fsTick() {
     g_fs.ticking = false;
+    fsTouchPoll();
     fsButtonsTick();
     fsThemePoll();
     { static unsigned n = 0;                                 // the left column's live values, twice a second while a screen shows
@@ -630,7 +659,7 @@ class MiniApps : public bmw::PluginApp {
     // screen in question are there however long the run was (log 12/30: the 60 of the run were used up early).
     static unsigned& cursorCount(int tab) { static unsigned n[FS_TABS + 1]; return n[tab >= 0 && tab < FS_TABS ? tab : FS_TABS]; }
     static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); const unsigned cap = tab == 0 ? 200u : 12u; if (n < cap) { ++n; fsLogLater("cursor: %s %d (screen %d)%s", what, k, tab, n == cap ? " - no more until this screen is opened again" : ""); } }
-    static bool settling() { return g_fs.tab != FS_TAB_HOME && g_fs_opened_at && fsNow() - g_fs_opened_at < kFsSettleMs; }
+    static bool settling() { return fsSettling(); }
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) {
         if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
