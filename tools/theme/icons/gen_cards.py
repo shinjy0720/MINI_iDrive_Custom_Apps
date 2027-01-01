@@ -76,7 +76,7 @@ def poly_line(d, pts, width, closed=True):
 def glyph(t, brand, factor, k, stops, dy=0.0, skew=0.0):
     """the symbol at k of the picture, in the theme's colours: drawn again with a pen 'factor' times the car's, or - a
     symbol of ASIS - in the car's own shape. A mark (brand) is not slanted either."""
-    a = shrink(redraw(t, factor) if "lines" in t else np.clip(ndi.zoom(t["a0"], S, order=1), 0, 1), k, dy)
+    a = shrink(redraw(t, factor) if "lines" in t else np.clip(ndi.zoom(t["a0"], 128.0 * S / t["a0"].shape[0], order=1), 0, 1), k, dy)
     if skew and not brand: a = np.clip(ndi.affine_transform(a, [[1, 0], [skew, 1]], offset=[0, -skew * Cc], order=1), 0, 1)
     return a, colour(a, stops)
 def under(im, mask, col, alpha=1.0):
@@ -209,7 +209,7 @@ def cursors(key, n=65, K=8):
 #   Widget_Baidu_Apple/global_widget_carplay.png 152x152            the CarPlay card: the theme's badge, the mark's shape the car's own
 #   Pads/Widget_ConnectedDrive/[gokart_]widget_connecteddrive_{center,small}.png   the MINI Connected card: the badge where the car's globe stands
 #   Pads/Widget_ConnectedDrive/coverart_playerimages_hm_{global,gokart}_connecteddrive.png 360x360   its faint picture in the frame: the badge, faint, no disc
-#   Pads/Widget_Navigation/globe_naviloading_{175,206}.png, Widget_Baidu_Apple_Navi/..._{carplay,carlife}.png.png   the globe in the theme's tones; the small mark on it untouched
+#   Pads/Widget_Navigation/globe_naviloading_{175,206}.png, Widget_Baidu_Apple_Navi/..._{carplay,carlife}.png.png   see nav(); the small mark on it untouched
 # NOT made: global_widget_baidu.png - on a car with Android Auto it is not the factory's file (13,926 bytes, factory 12,235).
 BIG = "mini/id6l/assetDB/2D/Baukasten/MainMenu/"
 def _placed(hi, factory, level, grow=1.14, alpha=1.0):
@@ -219,14 +219,55 @@ def _placed(hi, factory, level, grow=1.14, alpha=1.0):
     out = Image.new("RGBA", factory.size, (0, 0, 0, 0)); b = hi.resize((side, side), Image.LANCZOS)
     if alpha < 1: b.putalpha(b.getchannel("A").point(lambda v: int(v * alpha)))
     out.alpha_composite(b, (max(0, min(factory.width - side, int(round(cx - side / 2)))), max(0, min(factory.height - side, int(round(cy - side / 2)))))); return out
-def _toned(im, col, keep=None):
-    """a picture in the theme's tones: its darks a deep shade of the colour, its middle the colour, its lights white; alpha kept.
-    keep: a mask of pixels left exactly as they are (the small mark on a globe)"""
-    px = np.array(im.convert("RGBA")).astype(np.float32); L = (px[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)) / 255; c = np.array(col, np.float32)
-    lo = c * 0.16; t = np.clip(L * 2, 0, 1)[..., None]; u = np.clip(L * 2 - 1, 0, 1)[..., None]; rgb = (lo * (1 - t) + c * t) * (1 - u) + 255 * u
-    out = np.dstack([rgb, px[..., 3]]);
-    if keep is not None: out[keep] = px[keep]
-    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+# ---- the navigation card's large picture (1/1 20:43, owner: "make the navigation shape more creative" - the car's globe only
+# toned was too little): a globe of a few lines inside the theme's badge, and over it a compass needle in the theme's own
+# object - GP a double racing chevron, tailored a sewing needle with its eye, pink a petal, aqua a map pin that is a water
+# drop, orange a leaf, ice blue a shard of ice, coral a waving ribbon. The needle leans to the upper left, clear of the
+# corner where the car's small CarPlay / CarLife mark sits on two of the six files.
+NAVK = {"gp": (0.60, 0.0, 0.14), "tailored": (0.58, 0.0, 0), "spring": (0.58, 0.0, 0), "summer": (0.56, -0.03, 0), "autumn": (0.58, 0.0, 0), "winter": (0.56, 0.0, 0), "coral": (0.56, 0.0, 0)}   # each badge's size, shift, slant of its symbol
+def _globe():
+    m = Image.new("L", (512, 512), 0); d = ImageDraw.Draw(m); c, R, w = 256, 226, 24
+    d.ellipse((c - R, c - R, c + R, c + R), outline=255, width=w); d.ellipse((c - R * 0.46, c - R, c + R * 0.46, c + R), outline=255, width=w - 4)
+    d.arc((c - R, c - R * 0.34, c + R, c + R * 0.34), 0, 180, fill=255, width=w - 4); d.arc((c - R * 0.86, c - R * 1.06, c + R * 0.86, c - R * 0.30), 20, 160, fill=255, width=w - 6)
+    return np.array(m, np.float32) / 255
+def _needle(key):
+    """the needle standing upright about the middle of a 512 picture (then turned): the strong part, and a pale part or None"""
+    m = Image.new("L", (512, 512), 0); d = ImageDraw.Draw(m); pale = Image.new("L", (512, 512), 0); dp = ImageDraw.Draw(pale); c = 256
+    lens = lambda dr, x, y0, y1, hw: dr.polygon([(x + hw * math.sin(math.pi * i / 24) * (1 if j == 0 else -1), y0 + (y1 - y0) * i / 24) for j in (0, 1) for i in (range(25) if j == 0 else range(24, -1, -1))], fill=255)
+    if key == "gp":
+        for y in (40, 150): d.polygon([(c, y), (c + 118, y + 128), (c + 118, y + 196), (c, y + 68), (c - 118, y + 196), (c - 118, y + 128)], fill=255)
+        dp.polygon([(c - 26, 330), (c + 26, 330), (c + 18, 480), (c - 18, 480)], fill=255)
+    elif key == "tailored":
+        d.polygon([(c, 20), (c + 24, 300), (c + 30, 430), (c, 492), (c - 30, 430), (c - 24, 300)], fill=255); d.ellipse((c - 11, 380, c + 11, 450), fill=0)
+        dp.line([(c + 6, 415), (c + 90, 380), (c + 120, 300), (c + 70, 250), (c + 110, 190)], fill=255, width=14, joint="curve")
+    elif key == "spring":
+        lens(d, c, 24, 300, 92); d.polygon([(c - 10, 24), (c + 10, 24), (c, 70)], fill=0); lens(dp, c, 300, 486, 54)
+    elif key == "summer":
+        d.polygon([(c, 470)] + [(c + 150 * math.cos(t) * (1 if abs(math.sin(t)) < 2 else 1), 200 - 150 * math.sin(t)) for t in np.linspace(-0.62, math.pi + 0.62, 60)], fill=255); d.ellipse((c - 58, 142, c + 58, 258), fill=0)
+    elif key == "autumn":
+        lens(d, c, 20, 360, 112); d.line((c, 90, c, 480), fill=0, width=12)
+        for y, k in ((170, 1), (240, 1), (170, -1), (240, -1)): d.line((c, y + 50, c + k * 70, y), fill=0, width=9)
+        dp.line((c, 350, c, 486), fill=255, width=20)
+    elif key == "winter":
+        d.polygon([(c, 14), (c + 34, 230), (c + 120, 256), (c + 34, 282), (c, 498), (c - 34, 282), (c - 120, 256), (c - 34, 230)], fill=255)
+        dp.polygon([(c, 14), (c + 34, 230), (c, 256), (c - 34, 230)], fill=255)
+    else:
+        for i in range(160):
+            u = i / 159.0; y = 30 + 450 * u; x = c + 46 * math.sin(u * math.pi * 2.2) * u; r = 6 + 44 * math.sin(min(1.0, u * 1.25) * math.pi) ** 0.8; d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        d.polygon([(c, 6), (c + 74, 120), (c - 74, 120)], fill=255)
+    turn = lambda im: np.array(im.rotate(38, resample=Image.BICUBIC, center=(256, 256)), np.float32) / 255
+    strong, soft = turn(m), turn(pale)
+    return strong, (soft if soft.max() > 0.5 else None)
+def nav(key, fn):
+    """the navigation card's picture at 512"""
+    strong, soft = _needle(key); both = np.maximum(strong, soft) if soft is not None else strong
+    globe = _globe() * (1 - np.clip(ndi.maximum_filter(both, size=41), 0, 1)); im = fn(dict(a0=globe), False); k, dy, skew = NAVK[key]
+    def put(a):
+        a = shrink(a, k * 1.16, dy)                                          # the needle reaches a little past the globe
+        if skew: a = np.clip(ndi.affine_transform(a, [[1, 0], [skew, 1]], offset=[0, -skew * Cc], order=1), 0, 1)
+        return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+    if soft is not None: im = over(im, put(soft), (255, 255, 255))
+    return over(im, put(strong), CURSOR[key])
 def bigs(src, key, fn, items):
     base = os.path.join(src, "..", "Baukasten", "MainMenu"); op = lambda rel: Image.open(os.path.join(base, rel)); out = {}
     out[BIG + "Widget_Baidu_Apple/global_widget_carplay.png"] = fn(items["Apple_Carplay"]["t"], True).resize((152, 152), Image.LANCZOS)
@@ -235,13 +276,14 @@ def bigs(src, key, fn, items):
         rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80)
     for rel in ("coverart_playerimages_hm_global_connecteddrive.png", "coverart_playerimages_hm_gokart_connecteddrive.png"):
         rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80, 1.14, 0.45)
+    art = nav(key, fn)
     for n in (175, 206):
-        plain = op("Pads/Widget_Navigation/globe_naviloading_%d.png" % n).convert("RGBA"); out[BIG + "Pads/Widget_Navigation/globe_naviloading_%d.png" % n] = _toned(plain, CURSOR[key])
-        for tag in ("carplay", "carlife"):
+        plain = op("Pads/Widget_Navigation/globe_naviloading_%d.png" % n).convert("RGBA"); new = art.resize((n, n), Image.LANCZOS); out[BIG + "Pads/Widget_Navigation/globe_naviloading_%d.png" % n] = new
+        for tag in ("carplay", "carlife"):                                   # the car's small mark stays exactly as it is, on the new picture
             rel = "Widget_Baidu_Apple_Navi/globe_naviloading_%d_%s.png.png" % (n, tag); v = op(rel).convert("RGBA")
             diff = np.abs(np.array(v).astype(np.int16) - np.array(plain).astype(np.int16)).max(axis=2) > 24
-            keep = ndi.binary_dilation(ndi.binary_opening(diff, iterations=2), iterations=3)
-            out[BIG + rel] = _toned(v, CURSOR[key], keep)
+            keep = ndi.binary_dilation(ndi.binary_opening(diff, iterations=2), iterations=3); px = np.array(new); px[keep] = np.array(v)[keep]
+            out[BIG + rel] = Image.fromarray(px, "RGBA")
     return out
 def make(src):
     """{theme: {path below .../data/ro: picture}}, and the car's own pictures for the sheet"""
