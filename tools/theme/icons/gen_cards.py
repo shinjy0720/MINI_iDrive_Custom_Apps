@@ -212,6 +212,9 @@ def cursors(key, n=65, K=8):
 #   Pads/Widget_Navigation/globe_naviloading_{175,206}.png, Widget_Baidu_Apple_Navi/..._{carplay,carlife}.png.png   see nav(); the small mark on it untouched
 # NOT made: global_widget_baidu.png - on a car with Android Auto it is not the factory's file (13,926 bytes, factory 12,235).
 BIG = "mini/id6l/assetDB/2D/Baukasten/MainMenu/"
+# 1/1 22:35 (car photo, coral, 1.0.0): the map card of the main menu still showed the car's grey globe - it takes it from a second
+# copy of the 206 picture (the same 42,460 bytes on every car list seen), not from the Baukasten folder. The theme changes both.
+NAV_START = "mini/id6l/assetDB/nav/illustration_nav_map_startmenu_layer/globe_naviloading_206.png"
 def _placed(hi, factory, level, grow=1.14):
     """the badge where the factory picture's own symbol stands (its pixels above level of its strongest alpha), a little larger"""
     fa = np.array(factory.convert("RGBA"))[..., 3].astype(np.float32); ys, xs = np.nonzero(fa > level * fa.max())
@@ -316,6 +319,7 @@ def bigs(src, key, fn, items):
     art = nav(key, fn)
     for n in (175, 206):
         plain = op("Pads/Widget_Navigation/globe_naviloading_%d.png" % n).convert("RGBA"); new = art.resize((n, n), Image.LANCZOS); out[BIG + "Pads/Widget_Navigation/globe_naviloading_%d.png" % n] = new
+        if n == 206: out[NAV_START] = new                                    # the copy the main menu's map card really shows
         for tag in ("carplay", "carlife"):                                   # the car's small mark stays exactly as it is, on the new picture
             rel = "Widget_Baidu_Apple_Navi/globe_naviloading_%d_%s.png.png" % (n, tag); v = op(rel).convert("RGBA")
             diff = np.abs(np.array(v).astype(np.int16) - np.array(plain).astype(np.int16)).max(axis=2) > 24
