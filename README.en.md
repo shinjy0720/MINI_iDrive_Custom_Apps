@@ -5,7 +5,7 @@
 A **Korean, MINI GP-style** build and release of the gauge apps (ID6 Apps) for the BMW / MINI NBT Evo iDrive centre screen.
 Install it from the 'iDrive gauges' tab of the [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) app (it downloads this repo's `gauge-*` releases).
 
-- **Current release: gauge-v0.9.50-beta.fullscreen** (2027-01-01, what is picked in the options now shows: a tyre settings line says its value, the picked line of a list says '(selected)' - in the realtime settings' lists too). The release before, gauge-v0.9.49-beta.fullscreen: MINI APPS touch, a trial. Earlier releases: see the [release list](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases).
+- **Current release: gauge-v0.9.51-beta.fullscreen** (2027-01-01, the themes' sport mode stands apart: a sport background of its own for every theme, a new frame shape for GP, orange and ice blue, a frame colour for each mode - apply the theme again to see it). The release before, gauge-v0.9.50-beta.fullscreen: what is picked in the options shows. Earlier releases: see the [release list](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases).
 - Before it: gauge-v0.8.18-beta.miniapps (the four gauges as one app, MINI APPS, drawn with iDrive widgets)
 
 ## MINI APPS full screen (gauge-v0.9 and later)
