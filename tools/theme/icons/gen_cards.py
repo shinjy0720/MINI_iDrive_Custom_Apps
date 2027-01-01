@@ -170,12 +170,22 @@ THEMES = [("gp", "GP", gp), ("tailored", "테일러드", tailored), ("spring", "
 
 def la(im):                # the car's small icons are grey + alpha: white, the drawing in the alpha
     return Image.merge("LA", (Image.new("L", im.size, 255), im.getchannel("A")))
+def handset(a0):
+    """1/1 20:14 (owner: "the phone could do without the speech bubble"): the badge is the frame already, so of the car's
+    communication symbol only the handset is kept - the part inside the bubble - made as large as the other symbols."""
+    lab, k = ndi.label(a0 > 0.35); sizes = ndi.sum(np.ones_like(lab), lab, range(1, k + 1)); order = np.argsort(sizes)[::-1]
+    if k < 2: return a0
+    m = ndi.binary_dilation(lab == 1 + int(order[1]), iterations=2); part = a0 * m; ys, xs = np.nonzero(m); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    n = a0.shape[0]; f = 0.86 * n / max(y1 - y0, x1 - x0); im = Image.fromarray((part[y0:y1, x0:x1] * 255).astype(np.uint8)).resize((int(round((x1 - x0) * f)), int(round((y1 - y0) * f))), Image.LANCZOS)
+    out = Image.new("L", (n, n), 0); out.paste(im, ((n - im.width) // 2, (n - im.height) // 2)); return np.array(out).astype(np.float32) / 255
 def load(src, n):
     low = n.lower(); d = os.path.join(src, "Icons_MainMenu/36x36/MainMenu_" + n)
     big = Image.open(os.path.join(d, "seeall_%s.png" % low)).convert("RGBA"); a0 = np.array(big)[..., 3].astype(np.float32) / 255
-    t = dict(a0=a0) if n in ASIS else dict(trace(a0), a0=a0)
+    bb = bbox(a0)
+    if n == "Kommunikation": a0 = handset(a0)
+    t = dict(a0=a0) if n in ASIS + ("Kommunikation",) else dict(trace(a0), a0=a0)      # the handset, too: a new pen makes a plain hook of it
     bar = "Icon_Functionbar/Functionbar_%s/functionbar_%s.png" % (n, low)
-    return dict(t=t, big=big, small=Image.open(os.path.join(d, "mainmenu_%s.png" % low)), bar=Image.open(os.path.join(src, bar)) if n in BAR else None, bb=bbox(a0),
+    return dict(t=t, big=big, small=Image.open(os.path.join(d, "mainmenu_%s.png" % low)), bar=Image.open(os.path.join(src, bar)) if n in BAR else None, bb=bb,
                 rel=("Icons_MainMenu/36x36/MainMenu_%s/" % n, bar, low))
 def bar_fit(hi, it):       # the drawing placed where the left bar's own symbol stands (its 46x46 picture has a margin)
     fa = np.array(it["bar"])[..., 1].astype(np.float32) / 255; fx0, fy0, fx1, fy1 = bbox(fa); x0, y0, x1, y1 = it["bb"]
