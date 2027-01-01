@@ -410,49 +410,6 @@ static void fs_side_column(int tab) {
   }
 }
 
-/* the buttons inside each screen, where the picture draws them (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
-static const short kFsInner[FS_TABS][11][4] = {
-  {{0}},
-  {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
-  {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
-  {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
-  {{0}},
-  {{462, 396, 180, 40}},
-  {{150, 86, 130, 196}, {290, 86, 130, 196}, {430, 86, 130, 196}, {570, 86, 130, 196}, {710, 86, 130, 196}, {850, 86, 130, 196}, {990, 86, 130, 196}, {1130, 86, 130, 196},
-   {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: eight cards, apply, back to factory, restart iDrive */
-};
-/* 0.9.49: which button of the picture a finger is on. x, y in the picture's own 1280x480. Returns 1 and the kind (0 a
-   start-screen tile, 1 the screen's home button, 2 a button inside the screen) and its number. A finger up to FS_TOUCH_NEAR px
-   outside a button still counts for the nearest one (the glass is not pressed to the pixel); between two buttons the nearer. */
-enum { FS_TOUCH_NEAR = 10 };
-static int fs_hit_far(int x, int y, int rx, int ry, int rw, int rh) {   /* 0 inside, else how far outside (the larger of the two axes) */
-  const int dx = x < rx ? rx - x : x >= rx + rw ? x - (rx + rw - 1) : 0, dy = y < ry ? ry - y : y >= ry + rh ? y - (ry + rh - 1) : 0;
-  return dx > dy ? dx : dy;
-}
-static int fs_hit(int tab, int x, int y, int *kind, int *index) {
-  int best = FS_TOUCH_NEAR + 1, i, d;
-  if (tab == FS_TAB_HOME) {                       /* the tiles: fs_xml.py's TILE_RECT */
-    for (i = 0; i < 7; i++) {
-      d = i == 6 ? fs_hit_far(x, y, 952, 88, 288, 348) : fs_hit_far(x, y, 40 + (i % 3) * 304, 88 + (i / 3) * 184, 292, 164);
-      if (d < best) { best = d; *kind = 0; *index = i; }
-    }
-    return best <= FS_TOUCH_NEAR;
-  }
-  if (tab < 0 || tab >= FS_TABS) return 0;
-  d = fs_hit_far(x, y, 14, 12, 112, 48);          /* the home button: fs_xml.py's HOME_RECT */
-  if (d < best) { best = d; *kind = 1; *index = 0; }
-  for (i = 0; i < 11; i++) {
-    const short *r = kFsInner[tab][i];
-    short tr[4];
-    if (tab == FS_TAB_THEME && i < FS_THEME_COUNT) {   /* a theme card stands where its theme stands now (as the cursor's frame) */
-      tr[0] = (short)theme_card_x(i); tr[1] = 86; tr[2] = (theme_shown() >> i & 1) ? 130 : 0; tr[3] = 196; r = tr;
-    }
-    if (r[2] <= 0) continue;
-    d = fs_hit_far(x, y, r[0], r[1], r[2], r[3]);
-    if (d < best) { best = d; *kind = 2; *index = i; }
-  }
-  return best <= FS_TOUCH_NEAR;
-}
 static void fs_render(int tab, int sel) {
   switch (tab) {
   case FS_TAB_HOME: scene_home(sel); break;
@@ -471,7 +428,17 @@ static void fs_render(int tab, int sel) {
     fs_side_column(tab);
     if (sel == FS_TABS) fs_put(S_TAB_FOCUS, 14, 12, 0, 255);
     else if (sel >= 10 && sel < 21) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
-      const short *r = kFsInner[tab][sel - 10];
+      static const short kInner[FS_TABS][11][4] = {
+        {{0}},
+        {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
+        {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
+        {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
+        {{0}},
+        {{462, 396, 180, 40}},
+        {{150, 86, 130, 196}, {290, 86, 130, 196}, {430, 86, 130, 196}, {570, 86, 130, 196}, {710, 86, 130, 196}, {850, 86, 130, 196}, {990, 86, 130, 196}, {1130, 86, 130, 196},
+         {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: eight cards, apply, back to factory, restart iDrive */
+      };
+      const short *r = kInner[tab][sel - 10];
       short tr[4];
       if (tab == FS_TAB_THEME && sel - 10 < FS_THEME_COUNT) {      /* a theme card stands where its theme stands now (no card: no frame) */
         tr[0] = (short)theme_card_x(sel - 10); tr[1] = 86; tr[2] = (theme_shown() >> (sel - 10) & 1) ? 130 : 0; tr[3] = 196; r = tr;

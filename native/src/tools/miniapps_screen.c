@@ -60,13 +60,6 @@
 #endif
 enum { FSW_SHOW_MS = 1000, FSW_IDLE_MS = 15000, FSW_FRAME_MS = 40, FSW_MAX_ORDER = 16, FSW_RELEASE_MS = 300,
        FSW_BIND_TRIES = 16, FSW_MAX_SHOWS = 12, FSW_SHOWS_MS = 20000 };
-/* 0.9.49, touch. Event property numbers as in QNX Screen's header: the kind of event (47, next to the 48 = usage this program
-   sets on every car), the place on the screen (35, as the window's own position) and the place in the window's picture (41).
-   Kinds of event: 100 a finger comes down, 101 moves, 102 goes up (multi-touch); 6 = a pointer, with its buttons in 6. Which
-   of these this head unit sends to the window is not known before the first car log: the first FSW_TOUCH_LOG events are
-   written to the log with everything read from them. */
-enum { P_TYPE = 47, P_SOURCE_POSITION = 41, P_BUTTONS = 6, E_POINTER = 6, E_TOUCH = 100, E_MOVE = 101, E_RELEASE = 102,
-       FSW_TOUCH_LOG = 60, FSW_TOUCH_GAP_MS = 350, FSW_TOUCH_MARK_MS = 700 };
 enum { P_DISPLAY = 11, P_FORMAT = 14, P_ID_STRING = 20, P_POINTER = 34, P_POSITION = 35, P_RENDER_BUFFERS = 37, P_SOURCE_SIZE = 40,
        P_USAGE = 48, P_STRIDE = 58, P_DISPLAY_COUNT = 59, P_DISPLAYS = 60, F_RGBA8888 = 8 };
 
@@ -86,7 +79,6 @@ static struct {
   int (*buf_pv)(void *, int, void **);
   int (*buf_iv)(void *, int, int *);                            /* may be missing: then the packed stride */
   int (*post)(void *, void *, int, const int *, int);
-  int (*create_event)(void **ev); int (*get_event)(void *ctx, void *ev, unsigned long long timeout); int (*event_iv)(void *ev, int prop, int *v);
 } S;
 static void *g_ctx, *g_win, *g_bufs[2], *g_px[2];
 static int g_stride[2], g_index, g_configured, g_attached;
@@ -242,10 +234,6 @@ static int bind_screen(void) {
   SYM(set_iv, "screen_set_window_property_iv"); SYM(set_cv, "screen_set_window_property_cv");
   SYM(set_pv, "screen_set_window_property_pv"); SYM(get_pv, "screen_get_window_property_pv");
   SYM(buf_pv, "screen_get_buffer_property_pv"); SYM(post, "screen_post_window");
-  /* touch is an extra: a unit whose library lacks one of these simply has no touch (the controller works as before) */
-  *(void **)&S.create_event = dlsym(h, "screen_create_event"); *(void **)&S.get_event = dlsym(h, "screen_get_event");
-  *(void **)&S.event_iv = dlsym(h, "screen_get_event_property_iv");
-  logf_(S.create_event && S.get_event && S.event_iv ? "touch: the screen library has events" : "touch: no event calls in the screen library, no touch");
 #undef SYM
   *(void **)&S.buf_iv = dlsym(h, "screen_get_buffer_property_iv");
   return 1;
@@ -345,70 +333,6 @@ static int window_post(void) {
   return 1;
 }
 
-/* ---- touch (0.9.49). The window has kept touch for itself since 0.9.10 (lm_show: the finger must not press the iDrive buttons
- * under the picture); until now nothing read it. A finger coming down is turned into the picture's own 1280x480 (the picture
- * is drawn at g_fit % in the middle of the screen, so the screen's place is scaled back the same way window_post scales it),
- * matched to a button (fs_hit) and told to the plugin, which makes iDrive do what a press of the controller on that button
- * does. A ring is drawn where the finger was taken to be, for FSW_TOUCH_MARK_MS: the owner sees whether the place is right. */
-static void *g_event;
-static int g_touch_logged, g_touch_down, g_touch_sent;
-static long g_touch_at;
-static struct { long at; int x, y, on, hit; } g_mark;
-static void touch_to_picture(int sx, int sy, int *px, int *py) {
-  const int ow = FS_W * g_fit / 100 & ~1, oh = FS_H * g_fit / 100 & ~1, ox = (FS_W - ow) / 2, oy = (FS_H - oh) / 2;
-  if (g_fit >= 100) { *px = sx; *py = sy; return; }
-  *px = ((sx - ox) * FS_W + ow / 2) / ow; *py = ((sy - oy) * FS_H + oh / 2) / oh;
-}
-static void touch_mark_draw(long now) {           /* a white ring with a dark edge (red when no button was there) */
-  int dx, dy;
-  if (!g_mark.on || now - g_mark.at >= FSW_TOUCH_MARK_MS) return;
-  for (dy = -24; dy <= 24; dy++)
-    for (dx = -24; dx <= 24; dx++) {
-      const int x = g_mark.x + dx, y = g_mark.y + dy, d2 = dx * dx + dy * dy;
-      if (x < 0 || y < 0 || x >= FS_W || y >= FS_H || d2 < 15 * 15 || d2 > 24 * 24) continue;
-      g_fb[y * FS_W + x] = d2 >= 18 * 18 && d2 <= 21 * 21 ? (g_mark.hit ? 0xFFFFFFu : 0xFF3030u) : 0x101010u;
-    }
-}
-/* reads what the screen has for the window; 1 = the picture must be drawn again */
-static int touch_poll(int tab, int shown, int sock, const struct sockaddr_in *peer, int have_peer, long now) {
-  int n = 0, dirty = 0;
-  if (g_mark.on && now - g_mark.at >= FSW_TOUCH_MARK_MS) { g_mark.on = 0; dirty = 1; }
-  if (!g_ctx || !S.get_event || !S.create_event || !S.event_iv) return dirty;
-  if (!g_event && (S.create_event(&g_event) != 0 || !g_event)) { S.get_event = 0; logf_("touch: no event object, no touch"); return dirty; }
-  while (n++ < 32 && S.get_event(g_ctx, g_event, 0ULL) == 0) {
-    int type = 0, pos[2] = {-1, -1}, src[2] = {-1, -1}, btn = 0, have_src, have_pos, press, sx, sy, px, py, kind = 0, index = 0, hit;
-    if (S.event_iv(g_event, P_TYPE, &type) != 0 || type == 0) break;       /* 0 = nothing waiting */
-    have_src = S.event_iv(g_event, P_SOURCE_POSITION, src) == 0; have_pos = S.event_iv(g_event, P_POSITION, pos) == 0;
-    if (type == E_POINTER) S.event_iv(g_event, P_BUTTONS, &btn);
-    press = type == E_TOUCH || (type == E_POINTER && btn && !g_touch_down);
-    if (type == E_POINTER) g_touch_down = btn != 0;
-    if (type == E_RELEASE) g_touch_down = 0;
-    if (g_touch_logged < FSW_TOUCH_LOG && type != E_MOVE) {
-      g_touch_logged++;
-      logf_("touch: event %d, on the screen %d,%d%s, in the window %d,%d%s, buttons %d", type, pos[0], pos[1], have_pos ? "" : " (not given)",
-            src[0], src[1], have_src ? "" : " (not given)", btn);
-    }
-    if (!press || !shown) continue;
-    if (have_src && src[0] >= 0 && src[0] < FS_W && src[1] >= 0 && src[1] < FS_H) { sx = src[0]; sy = src[1]; }
-    else if (have_pos && pos[0] >= 0 && pos[0] < FS_W && pos[1] >= 0 && pos[1] < FS_H) { sx = pos[0]; sy = pos[1]; }
-    else { if (g_touch_logged < FSW_TOUCH_LOG + 20) { g_touch_logged++; logf_("touch: a place outside the screen, not taken"); } continue; }
-    if (now - g_touch_at < FSW_TOUCH_GAP_MS) continue;                      /* one finger, one press */
-    g_touch_at = now;
-    touch_to_picture(sx, sy, &px, &py);
-    hit = fs_hit(tab, px, py, &kind, &index);
-    g_mark.at = now; g_mark.x = px; g_mark.y = py; g_mark.on = 1; g_mark.hit = hit; dirty = 1;
-    if (g_touch_sent < 400) logf_("touch: finger at %d,%d on the screen = %d,%d in the picture (screen %d): %s %d", sx, sy, px, py, tab,
-                                  !hit ? "no button there" : kind == 0 ? "tile" : kind == 1 ? "home button" : "button", hit ? index : -1);
-    if (hit && have_peer) {
-      struct fs_touch t; memset(&t, 0, sizeof t);
-      t.magic = FS_MAGIC; t.type = FS_TOUCH; t.tab = (uint8_t)tab; t.kind = (uint8_t)kind; t.index = (uint8_t)index;
-      t.x = (int16_t)px; t.y = (int16_t)py; t.rx = (int16_t)sx; t.ry = (int16_t)sy; t.seq = (uint32_t)++g_touch_sent;
-      sendto(sock, &t, sizeof t, 0, (const struct sockaddr *)peer, sizeof *peer);
-    }
-  }
-  return dirty;
-}
-
 static int unz(unsigned char *d, unsigned long *n, const unsigned char *s, unsigned long m) {
   static int (*un)(unsigned char *, unsigned long *, const unsigned char *, unsigned long);
   if (!un) {
@@ -469,7 +393,7 @@ static void car_cfg(const char *path) {
 }
 
 int main(int argc, char **argv) {
-  struct sockaddr_in a, peer; int have_peer = 0; int sock, shown = 0, dirty = 0, failed = 0, waits = 0, shows_n = 0, shows_i = 0;
+  struct sockaddr_in a; int sock, shown = 0, dirty = 0, failed = 0, waits = 0, shows_n = 0, shows_i = 0;
   long size = 0, t_show = -100000, t_any, t_draw = 0, t_hidden = 0, shows[FSW_MAX_SHOWS];
   struct fs_show show; unsigned char *pack;
   union { uint32_t magic; struct { uint32_t magic; uint8_t type; } h; unsigned char raw[1024]; } m;
@@ -498,12 +422,8 @@ int main(int argc, char **argv) {
   stage("waiting for the plugin");
   for (;;) {
     long now; int want; ssize_t n;
-    struct sockaddr_in from; socklen_t fl = sizeof from;
-    while ((n = recvfrom(sock, m.raw, sizeof m.raw, MSG_DONTWAIT, (struct sockaddr *)&from, &fl)) > 0) {
-      const socklen_t got = fl;
-      fl = sizeof from;
+    while ((n = recvfrom(sock, m.raw, sizeof m.raw, MSG_DONTWAIT, 0, 0)) > 0) {
       if (n < 5 || m.magic != FS_MAGIC) continue;
-      if (got >= sizeof from) { peer = from; have_peer = 1; }   /* where a touch is told: the plugin's own socket */
       t_any = now_ms();
 #define TAKE(T, dst) if ((size_t)n >= sizeof(T)) { memcpy(&(dst), m.raw, sizeof(T)); dirty = 1; }
       switch (m.h.type) {
@@ -523,7 +443,6 @@ int main(int argc, char **argv) {
 #undef TAKE
     }
     now = now_ms();
-    if (touch_poll(show.tab == 255 ? FS_TAB_HOME : (int)show.tab, shown, sock, &peer, have_peer, now)) dirty = 1;
     want = show.visible && now - t_show < FSW_SHOW_MS && !failed;
     if (want && !shown) {
       int r;
@@ -550,7 +469,6 @@ int main(int argc, char **argv) {
       lm_hide(); shown = 0; waits = 0; t_hidden = now; logf_("hidden");
     } else if (shown && (dirty || now - t_draw >= 500) && now - t_draw >= FSW_FRAME_MS) {
       fs_render(show.tab, show.sel);
-      touch_mark_draw(now);
       if (!window_post()) { failed = 1; lm_hide(); window_destroy(); shown = 0; continue; }
       dirty = 0; t_draw = now;
     }

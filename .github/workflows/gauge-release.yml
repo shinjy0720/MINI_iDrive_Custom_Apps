@@ -71,7 +71,6 @@ jobs:
           (cd native && gcc -std=gnu99 -w -Isrc/most tests/test_car_info.c -o /tmp/tci && /tmp/tci)
           # 순정 카드의 그림: 차의 PNG 를 읽어 줄이기(줄 필터 다섯 가지)
           (cd native && gcc -std=gnu99 -w -Isrc/fullscreen tests/test_fs_png.c -lz -o /tmp/tpng && /tmp/tpng)
-          (cd native && gcc -std=gnu99 -w -Isrc/fullscreen tests/test_fs_hit.c -lz -o /tmp/thit && /tmp/thit)
           # 테마 도구: 적용·거부·실패한 쓰기 되돌리기·순정 복구·자동 복구
           sh native/tests/test_mini_theme.sh
 

@@ -39,7 +39,6 @@ THEME_CARDS = 8
 # 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
 # iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
 BTN = 64400
-TOUCH_EV, TOUCH_TILE = 64500, 64620   # 0.9.49 터치: 플러그인이 일으키는 actionEvent — 화면마다 +화면*16 (+0 홈 버튼, +1.. 안쪽 버튼), 타일 +0..6
 TILE_PRESS, TILE_COMBO, TILE_GO2 = 64330, 64340, 64350   # 시작 화면의 타일마다(+0..6): 누름 알림 / 묶음 동작 / 그 화면으로 (0.9.48)
 HOME_PRESS, HOME_COMBO, HOME_GO2 = 64300, 64310, 64320   # 화면마다(+0..6): 홈 버튼 누름 알림 / 묶음 동작 / 시작 화면으로
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
@@ -231,34 +230,6 @@ def add_fullscreen(root):
         ET.SubElement(ca, "hmiAction", id=str(TILE_GO2 + k), target=str(t))
     tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=TILE_COMBO + k, select=HOME_FOCUS + k) for k in range(NT)]
     finish(home, NT, tiles)
-    # 0.9.49 터치 (사용자 1/1: "터치도 넣어줘"): 그림 프로그램이 손가락 자리를 우리 그림의 버튼으로 바꿔 플러그인에 알리면,
-    # 플러그인이 아래 actionEvent 를 일으켜 그 버튼의 동작을 실행한다(12/20 실차에서 쓰던 방식: 게이지 모양 9910/9911).
-    # 컨트롤러로 누른 것과 같은 동작이라 화면 상태가 어긋나지 않는다. 동작이 없는 버튼(자기 탭)은 이벤트도 없다.
-    ev = app.find("events")
-    if ev is None:
-        ev = ET.Element("events")
-        kids = list(app)
-        app.insert(kids.index(models) + 1, ev)
-    taken = {int(e.get("id")) for e in ev}
-    def touch_event(eid, action):
-        if eid in taken or eid in used:
-            raise SystemExit("fs_xml: 터치 이벤트 번호 %d 가 이미 쓰임" % eid)
-        taken.add(eid)
-        ET.SubElement(ev, "actionEvent", id=str(eid), action=str(action))
-    for k in range(NT):
-        touch_event(TOUCH_TILE + k, TILE_COMBO + k)
-    by_id = {b.get("id"): b for b in states.iter("button")}
-    for d in range(NT):
-        for bid in order[d]:
-            b = by_id[str(bid)]
-            sel, act = b.get("selectAction"), b.get("action")
-            if act is None or sel is None:
-                continue
-            sel = int(sel)
-            if sel == TAB_FOCUS + NT:
-                touch_event(TOUCH_EV + d * 16, act)
-            elif INNER_FOCUS <= sel < INNER_FOCUS + 11:
-                touch_event(TOUCH_EV + d * 16 + 1 + (sel - INNER_FOCUS), act)
     # 12/31 23:49 (실차, 0.9.34: 부모를 시작 화면으로 바꿔도 홈 버튼·토글 왼쪽이 여전히 실시간 화면으로 감 — 사용자: "홈 화면이
     # 제일 상위여야지"): 이 iDrive 는 parentId 가 아니라 **화면 정의에서 맨 앞에 적힌 화면**을 앱의 맨 위로 삼는 것으로 보인다
     # (지금까지 맨 앞은 원본 앱의 실시간 화면). 시작 화면을 맨 앞으로 옮긴다. parentId 는 그대로 둔다.

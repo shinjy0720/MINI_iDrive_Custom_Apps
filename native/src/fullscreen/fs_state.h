@@ -4,13 +4,9 @@
 #include <stdint.h>
 #define FS_PORT 42951
 #define FS_MAGIC 0x3153464Du /* "MFS1" */
-enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO, FS_THEME, FS_SIDE, FS_TOUCH };
+enum { FS_SHOW = 1, FS_BOOST, FS_SHIFT, FS_LAUNCH, FS_CODES, FS_TYRES, FS_SERVICE, FS_CAR, FS_ODO, FS_THEME, FS_SIDE };
 enum { FS_TAB_BOOST, FS_TAB_SHIFT, FS_TAB_LAUNCH, FS_TAB_CODES, FS_TAB_TYRES, FS_TAB_SERVICE, FS_TAB_THEME, FS_TABS, FS_TAB_HOME = 255 };
 /* gear (0.9.13): iDrive's own value, 0 not known, 1 N, 2 R, 3 P, 4 + n = forward gear n */
-/* 0.9.49, the other way (the picture program to the plugin, to the address the plugin's messages come from): a finger came down
-   on one of the picture's buttons. kind 0 = a start-screen tile, 1 = a screen's home button, 2 = a button inside the screen;
-   x, y = the place in the picture (1280x480), rx, ry = the place as the screen reported it. */
-struct fs_touch { uint32_t magic; uint8_t type, tab, kind, index; int16_t x, y, rx, ry; uint32_t seq; };
 struct fs_show { uint32_t magic; uint8_t type, tab, visible, sel; uint32_t seq; uint8_t gear, pad[3]; };          /* 10 a second while the app shows; tab FS_TAB_HOME = the start screen, sel = its chosen tile */
 struct fs_cellv { char val[8], unit[6]; uint8_t signal, frac, flags, pad; };                /* frac 0..100; flags 1 valid, 2 alert */
 struct fs_boost { uint32_t magic; uint8_t type, pad[3]; struct fs_cellv c[9]; };            /* c[8] = the tall cell (RPM by default); pad[0] 1 = warnings all off, pad[1] = warnings on now (1 coolant 2 oil temp 4 oil pressure) */
