@@ -5,7 +5,7 @@
 BMW/MINI NBT Evo iDrive 센터 화면용 게이지 앱(ID6 Apps)의 **MINI GP 스타일 한글판** 빌드와 릴리스.
 설치는 [MINI Custom App Installer](https://github.com/shinjy0720/MINI_Custom_Installer) 앱의 'iDrive 게이지' 탭에서 합니다(이 레포의 `gauge-*` 릴리스를 받음).
 
-- **지금 릴리스: gauge-v0.9.49-beta.fullscreen** (2027-01-01, MINI APPS 터치 시험: 그림의 타일 · 홈 버튼 · 안쪽 버튼을 손가락으로 누르면 컨트롤러로 누른 것과 같은 동작, 누른 자리에 고리 표시). 바로 앞 판 gauge-v0.9.48-beta.fullscreen: 화면 전환 때 그림을 그대로 두었다가 그림과 커서를 한 번에 바꿈. 그 이전 판의 내용은 [릴리스 목록](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases)에 있습니다.
+- **지금 릴리스: gauge-v0.9.50-beta.fullscreen** (2027-01-01, 옵션에서 고른 것이 보이게: 타이어 설정 줄에 지금 값, 고르는 목록의 고른 줄에 '(선택됨)' — 실시간 설정의 목록도). 바로 앞 판 gauge-v0.9.49-beta.fullscreen: MINI APPS 터치 시험. 그 이전 판의 내용은 [릴리스 목록](https://github.com/shinjy0720/MINI_iDrive_Custom_Apps/releases)에 있습니다.
 - 그 앞 판: gauge-v0.8.18-beta.miniapps (게이지 4종을 한 앱으로 묶은 MINI APPS, iDrive 위젯 방식)
 
 ## MINI APPS 풀스크린 (gauge-v0.9~)

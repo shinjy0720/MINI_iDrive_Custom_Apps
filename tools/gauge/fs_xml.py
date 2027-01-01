@@ -17,6 +17,13 @@ SVC_READ = 64040      # 정비 '다시 읽기'
 # 타이어 화면의 옵션 목록(차 그림 고르기): 옵션 줄 4개 → 고르는 화면 4개. 고르기 동작 = CAR_PICK + 번호
 CAR_OPT_BTN, CAR_OPT_GO, CAR_STATE, CAR_PICK, CAR_BTN = 64100, 64120, 64130, 64200, 64300   # six lines each; picks 0..98
 CAR_SET, CAR_SET_GO, CAR_SET_BTN = 64140, 64141, 64142          # the one settings page the four lines live on
+# 0.9.50 (사용자 1/1: "옵션에서 뭘 선택하면 선택이 된 건지 안 된 건지 구분이 안 감"): 설정 줄과 고르는 줄의 글자를 플러그인이 써 넣는다
+# (글자 모델). 설정 줄 = "압력 단위: psi", 고르는 목록에서 지금 것 = "psi (선택됨)". 글자 모델 번호: 줄 +0..5 / 고르기 +0..98.
+CAR_ROW_TEXT, CAR_PICK_TEXT = 64150, 64700
+CAR_TITLES_EN = ["Pressure unit", "Temperature unit", "Model", "Body colour", "Bonnet stripes", "Light under the car"]
+CAR_MODELS_EN = ["3-door (F56)", "5-door (F55)", "Convertible (F57)", "Clubman (F54)", "Countryman (F60)"]
+CAR_STRIPES_EN = ["None", "White", "Black", "Red"]
+CAR_UNDERS_EN = ["Bluish white", "Red", "Body colour", "Off"]
 CAR_MODELS = ["3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"]          # 번호 0~4
 CAR_STRIPES = ["없음", "흰색", "검정", "빨강"]                                                  # 번호 80~83
 CAR_UNDERS = ["푸른빛 흰색", "빨강", "차체색", "끔"]                                             # 번호 90~93  (차체 색은 10 + 색 순서)
@@ -188,18 +195,30 @@ def add_fullscreen(root):
     # 12/30 (사용자: 하나 고르면 타이어 화면으로 나가 버림 → 다 고르고 iDrive 뒤로 버튼으로 나가게): 옵션 줄은 '타이어 설정' 하나,
     # 그 안에 여섯 줄(단위 둘 + 차 그림 넷, 지금 앱의 '설정' 화면과 같은 짜임). 고르는 화면의 부모가 이 설정 화면이라 뒤로를 누르면 여기로 돌아온다.
     # 값을 고르는 것은 raAction 뿐이라 화면이 바뀌지 않는다(목록에 그대로 있음).
+    names = []
+    def english(n, text):
+        if n < 5: return CAR_MODELS_EN[n]
+        if 10 <= n < 80: return (paints[n - 10].get("code") or "Colour %d" % (n - 9))
+        if 80 <= n < 84: return CAR_STRIPES_EN[n - 80]
+        if 90 <= n < 94: return CAR_UNDERS_EN[n - 90]
+        return text.replace("°", "deg ")
     oc = ET.Element("optionComponents"); tyres.insert(0, oc)
     ET.SubElement(actions, "hmiAction", id=str(CAR_SET_GO), target=str(CAR_SET))
     ET.SubElement(oc, "button", id=str(CAR_SET_BTN), action=str(CAR_SET_GO), text="타이어 설정")
     cs = ET.SubElement(ET.SubElement(states, "hmiState", id=str(CAR_SET), parentId=str(TYRES), text="타이어 설정"), "components")
     for gi, (title, rows) in enumerate(groups):
         ET.SubElement(actions, "hmiAction", id=str(CAR_OPT_GO + gi), target=str(CAR_STATE + gi))
-        ET.SubElement(cs, "button", id=str(CAR_OPT_BTN + gi), action=str(CAR_OPT_GO + gi), text=title)
+        ET.SubElement(models, "raDataModel", id=str(CAR_ROW_TEXT + gi), modelType="Richtext")
+        ET.SubElement(cs, "button", id=str(CAR_OPT_BTN + gi), action=str(CAR_OPT_GO + gi), text="", model=str(CAR_ROW_TEXT + gi))
+        names.append("%d\t%s\t%s" % (100 + gi, title, CAR_TITLES_EN[gi]))
         stg = ET.SubElement(states, "hmiState", id=str(CAR_STATE + gi), parentId=str(CAR_SET), text=title)
         cg = ET.SubElement(stg, "components")
         for n, text in rows:
             ET.SubElement(actions, "raAction", id=str(CAR_PICK + n))
-            ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text=text)
+            ET.SubElement(models, "raDataModel", id=str(CAR_PICK_TEXT + n), modelType="Richtext")
+            ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text="", model=str(CAR_PICK_TEXT + n))
+            names.append("%d\t%s\t%s" % (n, text, english(n, text)))
+    add_fullscreen.car_names = "\n".join(names) + "\n"     # 플러그인이 읽는 글자 표(fs_car_names.txt): 번호, 한글, 영어
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     # 0.9.48 (실차 로그 12/31: 화면을 바꿀 때마다 우리 그림이 1.05~1.36초 사라졌다가 0.55초 걸려 다시 뜸): 타일도 홈 버튼처럼
@@ -288,4 +307,5 @@ if __name__ == "__main__":
     import sys
     t = ET.parse(sys.argv[1]); add_fullscreen(t.getroot()); check_unique(t.getroot()); t.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
     open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), "fs_buttons.txt"), "w").write(add_fullscreen.buttons)
+    open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[2])), "fs_car_names.txt"), "w", encoding="utf-8").write(add_fullscreen.car_names)
     print("fs_xml: ok ->", sys.argv[2])

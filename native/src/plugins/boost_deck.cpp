@@ -445,7 +445,9 @@ void BoostDeck::updateSettings() {
         ko::text(this,120u+row,label);
         for (unsigned choice=0;choice<kBoostChoices[row];++choice) {
             settingValue(preferences_,row,choice,value,sizeof value);
-            ko::text(this,700u+row*20u+choice,koValue(value));
+            // 0.9.50 (owner 1/1: no telling what is picked, in the realtime options too): the picked line says so in its text
+            if (preferences_.choice[row]==choice) { char picked[64]; snprintf(picked,sizeof picked,ko::on() ? "%s (\xEC\x84\xA0\xED\x83\x9D\xEB\x90\xA8)" : "%s (selected)",koValue(value)); ko::text(this,700u+row*20u+choice,picked); }
+            else ko::text(this,700u+row*20u+choice,koValue(value));
             updateModel(5000u+row*20u+choice,preferences_.choice[row]==choice);
         }
     }

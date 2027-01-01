@@ -16,6 +16,7 @@
 #include "deck_dir.h"
 #include "diagnostic_worker.h"
 #include "cds_gear.h"
+#include "ko_text.h"
 #include "../fullscreen/fs_paints.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,7 @@ const unsigned kFsTickMs = 100u, kFsGraceMs = 250u;          // a tab change is 
 const char kFsProgram[] = DECK_DIR("MINIApps") "mini-apps-screen-qnx";
 const char kFsPack[] = DECK_DIR("MINIApps") "fs_pack.bin";
 const char kFsCar[] = "/var/opt/hmi/data/ID5/MINIApps.car";      // the tyre screen's settings: "v2 model paint stripe under pressure-unit temperature-unit" (kept where the decks keep theirs)
+const char kFsCarNames[] = DECK_DIR("MINIApps") "fs_car_names.txt";   // the tyre settings' texts: number, Korean, English (tools/gauge/fs_xml.py)
 const char kFsButtons[] = DECK_DIR("MINIApps") "fs_buttons.txt";   // the cursor buttons of each screen, in the order the eye reads them (tools/gauge/fs_xml.py)
 const char kFsVehicle[] = DECK_DIR("MINIApps") "mini-most-vehicle-qnx";   // tyres (MOST 05/00, read only)
 const char kFsCarInfo[] = DECK_DIR("MINIApps") "mini-car-info-qnx";       // service intervals, D/S/M (UDS 22, read only)
@@ -479,6 +481,7 @@ void fsThemeBootTick() {
 // that is up and has the focus, not in the first half second of a screen, not while a change of screen is under way.
 const unsigned kFsTouchEvent = 64500u, kFsTouchTile = 64620u;
 bool fsSettling();
+void fsCarTexts(bool all);
 void fsTouchPoll() {
     if (g_fs.fd < 0 || !g_fs.host) return;
     for (int i = 0; i < 8; ++i) {
@@ -504,6 +507,7 @@ bool fsMayShow() { return cdsgear::gear() != 2u && cdsgear::g_gear != 2u; }   //
 void fsCarSend();
 void fsTick() {
     g_fs.ticking = false;
+    { static bool texts = false; if (!texts) { texts = true; fsCarTexts(true); } }   // the first tick: 1.5 s after the app started
     fsTouchPoll();
     fsButtonsTick();
     fsThemePoll();
@@ -546,6 +550,7 @@ void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its
     if (focused) {
         if (g_fs_press_at) fsLog("screen change: %lu ms from the press to the new screen %d", static_cast<unsigned long>(fsNow() - g_fs_press_at), tab);
         g_fs_press_at = 0; g_fs_hold_until = 0;
+        if (tab == FS_TAB_TYRES) fsCarTexts(true);            // its settings' texts, again each time the screen opens (they are the only text those lines have)
         g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : FS_TABS;   /* in a screen the cursor starts on its home button */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
         g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
     else {
@@ -579,6 +584,56 @@ void fsCarLoad() {
     if (got >= 5 && m >= 0 && m < 5 && p >= 0 && p < FS_PAINT_COUNT && s >= 0 && s < 4 && u >= 0 && u < 4) { g_car.model = m; g_car.paint = p; g_car.stripe = s; g_car.under = u; }
     fclose(f);
 }
+// 0.9.50 (owner 1/1: "after picking something in the options there is no telling whether it was picked"): the plugin writes the
+// texts of the tyre settings. A settings line says its value ("압력 단위: psi"), and in a list the line that is picked says so
+// ("psi (선택됨)"). Text models 64150 + line and 64700 + pick number; the words come from fs_car_names.txt.
+const unsigned kCarRowText = 64150u, kCarPickText = 64700u;
+char g_car_name[106][2][56]; bool g_car_names = false; int g_car_marked[6] = {-1, -1, -1, -1, -1, -1};
+struct FsTextApp {                                            // what ko::text needs: the two ways a text goes to iDrive
+    void updateModel(unsigned m, const bmw::BasicString<char>& s) { if (g_fs.host) g_fs.host->updateModel(m, s); }
+    void updateModelWide(ko::WideUpdate fn, unsigned m, const wchar_t* w) { if (g_fs.host) fn(g_fs.host, m, w); }
+};
+void fsCarNamesLoad() {
+    g_car_names = true;
+    FILE* f = fopen(kFsCarNames, "r");
+    if (!f) { fsLog("tyre settings: no texts (%s)", kFsCarNames); return; }
+    char line[200]; int rows = 0;
+    while (fgets(line, sizeof line, f)) {
+        char* e = 0;
+        const unsigned long n = strtoul(line, &e, 10);
+        if (e == line || n >= 106ul || *e != '\t') continue;
+        char* ko_ = e + 1; char* en = strchr(ko_, '\t');
+        if (!en) continue;
+        *en++ = 0;
+        en[strcspn(en, "\r\n")] = 0;
+        snprintf(g_car_name[n][0], sizeof g_car_name[n][0], "%s", ko_); snprintf(g_car_name[n][1], sizeof g_car_name[n][1], "%s", en);
+        ++rows;
+    }
+    fclose(f);
+    fsLog("tyre settings: %d texts", rows);
+}
+int fsCarValue(int line) {                                    // the pick number that is the value of a settings line now
+    switch (line) { case 0: return 94 + g_car.punit; case 1: return 97 + g_car.tunit; case 2: return g_car.model;
+                    case 3: return 10 + g_car.paint; case 4: return 80 + g_car.stripe; default: return 90 + g_car.under; }
+}
+void fsCarText(int n, bool picked) {
+    if (n < 0 || n >= 100 || !g_car_name[n][0][0]) return;
+    const int lang = ko::on() ? 0 : 1;
+    char text[96]; snprintf(text, sizeof text, picked ? (lang ? "%s (selected)" : "%s (\xEC\x84\xA0\xED\x83\x9D\xEB\x90\xA8)") : "%s", g_car_name[n][lang]);
+    FsTextApp app; ko::text(&app, kCarPickText + static_cast<unsigned>(n), text);
+}
+void fsCarTexts(bool all) {                                   // all: every line of every list (once, and the file may have come late)
+    if (!g_fs.host) return;
+    if (!g_car_names) fsCarNamesLoad();
+    const int lang = ko::on() ? 0 : 1;
+    if (all) for (int n = 0; n < 100; ++n) fsCarText(n, false);
+    for (int line = 0; line < 6; ++line) {
+        const int now = fsCarValue(line);
+        if (g_car_marked[line] != now || all) { if (g_car_marked[line] >= 0 && g_car_marked[line] != now) fsCarText(g_car_marked[line], false); fsCarText(now, true); g_car_marked[line] = now; }
+        char text[128]; snprintf(text, sizeof text, "%s: %s", g_car_name[100 + line][lang], now >= 0 && now < 100 ? g_car_name[now][lang] : "");
+        FsTextApp app; ko::text(&app, kCarRowText + static_cast<unsigned>(line), text);
+    }
+}
 void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 model, 10~ body colour, 80~83 stripes, 90~93 light under the car, 94~98 units
     if (n >= 0 && n < 5) g_car.model = n;
     else if (n >= 10 && n < 10 + FS_PAINT_COUNT) g_car.paint = n - 10;
@@ -589,6 +644,7 @@ void fsCarPick(int n) {                 // tools/gauge/fs_xml.py's numbers: 0~4 
     FILE* f = fopen(kFsCar, "w");
     if (f) { fprintf(f, "v2 %d %d %d %d %d %d\n", g_car.model, g_car.paint, g_car.stripe, g_car.under, g_car.punit, g_car.tunit); fclose(f); }
     fsCarSend();
+    fsCarTexts(false);
 }
 }
 extern "C" {
