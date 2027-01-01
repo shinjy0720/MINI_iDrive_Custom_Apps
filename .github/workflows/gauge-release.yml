@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "릴리스 태그 (gauge- 로 시작. 태그에 fullscreen 이 들어 있으면 한글판 zip 이 MINI APPS 풀스크린 판)"
+        description: "릴리스 태그 (gauge- 로 시작, 예: gauge-v1.0.0). 한글판 zip 은 MINI APPS 풀스크린 판 — 태그에 classic 이 들어 있을 때만 예전 위젯 판"
         required: true
         default: "gauge-v4"
       upstream_tag:
@@ -86,9 +86,10 @@ jobs:
           python3 tools/gauge/check.py dist/fullscreen/MINI-iDrive-Gauges-KO.zip
           echo "== dist ==" ; ls -l dist
 
-      # 12/30 (사용자: "그냥 게이지 레포에 릴리스업해"): 태그에 fullscreen 이 들어 있으면 한글판 zip 자리에 풀스크린 시험판을 올린다
-      - name: Full-screen test as the Korean package
-        if: ${{ github.event_name != 'pull_request' && contains(github.event.inputs.tag, 'fullscreen') }}
+      # 12/30 (사용자: "그냥 게이지 레포에 릴리스업해"): 한글판 zip 자리에 풀스크린 판을 올린다.
+      # 1/1 (사용자: "1.0.0 으로, 정식버전으로"): 태그에 fullscreen 이 없어도 그렇게 — 풀스크린 판이 정식. 예전 위젯 판은 태그에 classic 이 있을 때만.
+      - name: The full-screen package as the Korean package
+        if: ${{ github.event_name != 'pull_request' && !contains(github.event.inputs.tag, 'classic') }}
         run: cp dist/fullscreen/MINI-iDrive-Gauges-KO.zip dist/MINI-iDrive-Gauges-KO.zip
 
       # 12/30 (사용자): 릴리스 이름 = 레포 이름 + v<버전> (태그 gauge-v0.9.4-beta.fullscreen → "MINI_iDrive_Custom_Apps v0.9.4-beta.fullscreen")
@@ -109,7 +110,9 @@ jobs:
           body: |
             BMW/MINI NBT Evo iDrive 센터 화면용 게이지(ID6 Apps). 앱의 'iDrive 게이지' 탭이 여기서 받아 설치합니다.
 
-            ※ 태그에 fullscreen 이 들어 있는 판은 **MINI APPS 풀스크린 시험판**입니다(실차 미확인): 시작 화면 + 실시간·변속·런치·고장 코드·타이어·정비를 화면 전체에 직접 그립니다. 문제가 있으면 이전 판(gauge-v0.8.18-beta.miniapps)을 다시 설치하세요. 기록: /dev/shmem/mini-apps-screen.log, mini-most-vehicle.log, mini-car-info.log
+            **1.0.0: 정식 버전.** 내용은 0.9.56 과 같고 버전 표시만 바뀌었습니다(MINI APPS 풀스크린: 시작 화면 + 실시간·변속·런치·고장 코드·타이어·정비·테마, iDrive 화면 테마 일곱 개). 0.9.x 의 '-beta.fullscreen' 판에서 이어지는 같은 프로그램입니다.
+
+            ※ 0.9.x(태그에 fullscreen)는 이 판의 시험판이었습니다: 시작 화면 + 실시간·변속·런치·고장 코드·타이어·정비를 화면 전체에 직접 그립니다. 기록: /dev/shmem/mini-apps-screen.log, mini-most-vehicle.log, mini-car-info.log
 
             ※ 0.9.17 부터 **iDrive 화면 테마**(MINI APPS 의 '테마' 화면, 실차 미확인): 차의 iDrive 바탕·상태 줄·아이콘을 테마(0.9.26 부터 일곱 개)로 바꿉니다. 차의 원래 그림은 보관해 두고 '순정으로 되돌리기'로 되돌립니다.
             게이지를 제거하기 전에는 먼저 테마를 순정으로 되돌려 주세요(되돌리는 도구가 같이 지워집니다).
