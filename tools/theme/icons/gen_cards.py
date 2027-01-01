@@ -204,6 +204,45 @@ def cursors(key, n=65, K=8):
     for pct in (100, 80, 60):
         px = np.dstack([np.clip(rgb, 0, 255), a * 255 * pct / 100]).astype(np.uint8); out[CUR % pct] = Image.fromarray(px, "RGBA").resize((n, n), Image.LANCZOS)
     return out
+# ---- the cards' large pictures (1/1 20:37, owner on a car photo: the large CarPlay picture of the card beside the middle one was
+# still the car's - "everything made so far was made to change that one, too"). The car's folder .../2D/Baukasten/MainMenu:
+#   Widget_Baidu_Apple/global_widget_carplay.png 152x152            the CarPlay card: the theme's badge, the mark's shape the car's own
+#   Pads/Widget_ConnectedDrive/[gokart_]widget_connecteddrive_{center,small}.png   the MINI Connected card: the badge where the car's globe stands
+#   Pads/Widget_ConnectedDrive/coverart_playerimages_hm_{global,gokart}_connecteddrive.png 360x360   its faint picture in the frame: the badge, faint, no disc
+#   Pads/Widget_Navigation/globe_naviloading_{175,206}.png, Widget_Baidu_Apple_Navi/..._{carplay,carlife}.png.png   the globe in the theme's tones; the small mark on it untouched
+# NOT made: global_widget_baidu.png - on a car with Android Auto it is not the factory's file (13,926 bytes, factory 12,235).
+BIG = "mini/id6l/assetDB/2D/Baukasten/MainMenu/"
+def _placed(hi, factory, level, grow=1.14, alpha=1.0):
+    """the badge where the factory picture's own symbol stands (its pixels above level of its strongest alpha), a little larger"""
+    fa = np.array(factory.convert("RGBA"))[..., 3].astype(np.float32); ys, xs = np.nonzero(fa > level * fa.max())
+    side = int(round(max(xs.max() - xs.min(), ys.max() - ys.min()) * grow)); cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    out = Image.new("RGBA", factory.size, (0, 0, 0, 0)); b = hi.resize((side, side), Image.LANCZOS)
+    if alpha < 1: b.putalpha(b.getchannel("A").point(lambda v: int(v * alpha)))
+    out.alpha_composite(b, (max(0, min(factory.width - side, int(round(cx - side / 2)))), max(0, min(factory.height - side, int(round(cy - side / 2)))))); return out
+def _toned(im, col, keep=None):
+    """a picture in the theme's tones: its darks a deep shade of the colour, its middle the colour, its lights white; alpha kept.
+    keep: a mask of pixels left exactly as they are (the small mark on a globe)"""
+    px = np.array(im.convert("RGBA")).astype(np.float32); L = (px[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)) / 255; c = np.array(col, np.float32)
+    lo = c * 0.16; t = np.clip(L * 2, 0, 1)[..., None]; u = np.clip(L * 2 - 1, 0, 1)[..., None]; rgb = (lo * (1 - t) + c * t) * (1 - u) + 255 * u
+    out = np.dstack([rgb, px[..., 3]]);
+    if keep is not None: out[keep] = px[keep]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+def bigs(src, key, fn, items):
+    base = os.path.join(src, "..", "Baukasten", "MainMenu"); op = lambda rel: Image.open(os.path.join(base, rel)); out = {}
+    out[BIG + "Widget_Baidu_Apple/global_widget_carplay.png"] = fn(items["Apple_Carplay"]["t"], True).resize((152, 152), Image.LANCZOS)
+    globe = fn(items["ConnectedDrive"]["t"], False)
+    for rel in ("widget_connecteddrive_center.png", "widget_connecteddrive_small.png", "gokart_widget_connecteddrive_center.png", "gokart_widget_connecteddrive_small.png"):
+        rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80)
+    for rel in ("coverart_playerimages_hm_global_connecteddrive.png", "coverart_playerimages_hm_gokart_connecteddrive.png"):
+        rel = "Pads/Widget_ConnectedDrive/" + rel; out[BIG + rel] = _placed(globe, op(rel), 0.80, 1.14, 0.45)
+    for n in (175, 206):
+        plain = op("Pads/Widget_Navigation/globe_naviloading_%d.png" % n).convert("RGBA"); out[BIG + "Pads/Widget_Navigation/globe_naviloading_%d.png" % n] = _toned(plain, CURSOR[key])
+        for tag in ("carplay", "carlife"):
+            rel = "Widget_Baidu_Apple_Navi/globe_naviloading_%d_%s.png.png" % (n, tag); v = op(rel).convert("RGBA")
+            diff = np.abs(np.array(v).astype(np.int16) - np.array(plain).astype(np.int16)).max(axis=2) > 24
+            keep = ndi.binary_dilation(ndi.binary_opening(diff, iterations=2), iterations=3)
+            out[BIG + rel] = _toned(v, CURSOR[key], keep)
+    return out
 def make(src):
     """{theme: {path below .../data/ro: picture}}, and the car's own pictures for the sheet"""
     items = {n: load(src, n) for n in NAMES}; made = {}
@@ -214,7 +253,7 @@ def make(src):
             made[key][REL + r[0] + "seeall_%s.png" % r[2]] = hi.resize((128, 128), Image.LANCZOS)
             made[key][REL + r[0] + "mainmenu_%s.png" % r[2]] = la(hi.resize((36, 36), Image.LANCZOS))
             if it["bar"] is not None: made[key][REL + r[1]] = la(bar_fit(hi, it))
-        made[key].update(cursors(key))
+        made[key].update(cursors(key)); made[key].update(bigs(src, key, fn, items))
     return made, items
 def png(im):
     b = io.BytesIO(); im.save(b, "PNG", optimize=True); return b.getvalue()
