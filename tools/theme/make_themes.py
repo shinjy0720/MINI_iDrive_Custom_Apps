@@ -104,13 +104,13 @@ def _fixed32(b, lo, hi, out):
     return i
 def layout():
     """mini/id6l/widget/MainMenuGraphicSlot.pbw for every theme: the factory file's 13 numbers with the big graphic's size and
-    place set (theme_frames.py FRAME_BOX, COVER_CENTRE) and the small graphic moved by the same step. mini-theme writes it only
+    place set (theme_frames.py COVER_BOX, COVER_CENTRE) and the small graphic moved by the same step. mini-theme writes it only
     as numbers into the car's own file (layout_refit), so the template here is just a carrier of the 13 numbers, in order:
     opacity 1 | big size w 0 h | big place x 0 z | small size w 0 h | small place x 0 z."""
     b = bytearray(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "layout", os.path.basename(LAYOUTS[0])), "rb").read())
     at = []; _fixed32(bytes(b), 0, len(b), at)
     if len(at) != 13: raise SystemExit("layout template: %d numbers, 13 expected" % len(at))
-    box, (cx, cz) = FR.FRAME_BOX, FR.COVER_CENTRE                            # 1/1: the box holds the whole frame (the cover's window in it stays COVER_BOX)
+    box, (cx, cz) = FR.COVER_BOX, FR.COVER_CENTRE
     x, z = cx - box / 2, cz - box / 2                                       # the place is the box's lower left corner
     dx, dz = x + box / 2 - (2 + 180), z + box / 2 - (-1 + 180)              # the step from the factory box (360 at 2, -1)
     for k, v in zip(range(13), (1, box, 0, box, x, 0, z, 200, 0, 200, 152 + dx, 0, 59 + dz)): struct.pack_into("<f", b, at[k], v)

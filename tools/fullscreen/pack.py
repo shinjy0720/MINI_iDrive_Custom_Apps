@@ -200,7 +200,7 @@ def thumb(key, which, w, h):
     """a theme's main screen, small: its background with its middle frame. The factory theme has no picture of ours to show (the car's own pictures are not copied
     into this package): a plain dark card."""
     if key:
-        pics = {rel: Image.open(os.path.join(THEME_DIR, key, rel)) for rel in list(MT.FR.UNDER.values()) + list(MT.FR.OVER.values())}   # with its middle frame on it (1/1: the mode's pair of pictures)
+        pics = {rel: Image.open(os.path.join(THEME_DIR, key, rel)) for rel in MT.FR.LENS_FILES.values()}       # with its middle frame on it
         return MT.FR.shown(key, which == "gokart", Image.open(os.path.join(THEME_DIR, key, MT.PATHS[which])), pics).resize((w, h), Image.LANCZOS)
     im = Image.new("RGB", (w, h), (30, 32, 37) if which == "global" else (16, 17, 20)); d = ImageDraw.Draw(im)
     for i in range(-h, w, 9): d.line((i, h, i + h, 0), fill=(36, 38, 44) if which == "global" else (21, 22, 26), width=1)

@@ -150,18 +150,6 @@ static int kind_fits(const unsigned char a[10], const unsigned char b[10]) {
   return memcmp(a, b, 8) == 0 && a[8] == 8 && b[8] == 8 && a[9] == 4 && b[9] == 6;
 }
 
-/* 1/1 (a theme's frame as whole pictures, tools/theme/theme_frames.py FRAME_BOX): the picture under the main menu's preview and
- * the one over it, for normal and for sport, may be of another size than the car's (360 x 360): a square of up to 1024, the
- * same depth and colour type. They stand in the preview's box, which the layout file sets; the other pictures keep the rule. */
-static int size_free(const char *rel) {
-  return strstr(rel, "/widgetasset/mainmenupreviewbg/main_menu_mask_background_") != 0 || strstr(rel, "/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_") != 0;
-}
-static unsigned long be32(const unsigned char *p) { return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) | ((unsigned long)p[2] << 8) | p[3]; }
-static int kind_fits_free(const unsigned char a[10], const unsigned char b[10]) {
-  const unsigned long w = be32(b), h = be32(b + 4);
-  return a[8] == b[8] && a[9] == b[9] && w == h && w >= 64 && w <= 1024;
-}
-
 /* 1/1: one layout file may be part of a theme - where the main menu's round preview (the album cover) stands and how big it is.
  * As with a colour table only fixed 4-byte numbers of the car's own file may differ; nothing else, never another length. */
 #define LAYOUT_FILE "mini/id6l/widget/MainMenuGraphicSlot.pbw"
@@ -563,7 +551,7 @@ int main(int argc, char **argv) {
     if (na <= 0 || !png_kind(g_a, na, ka)) { say("not on this iDrive as a picture, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; continue; }
     saved_path(s, sizeof s, i);                             /* the kind to fit is the factory file's: its saved copy once an earlier theme is in its place */
     { long ns = read_file(s, g_a); unsigned char ks[10]; if (ns > 0 && png_kind(g_a, ns, ks)) memcpy(ka, ks, 10); }
-    if (!png_kind(g_b, nb, kb) || !(kind_fits(ka, kb) || (size_free(g_rel[i]) && kind_fits_free(ka, kb)))) { say("another size or kind of picture than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
+    if (!png_kind(g_b, nb, kb) || !kind_fits(ka, kb)) { say("another size or kind of picture than this iDrive's, left out: %s%s", g_rel[i], 0); g_skip[i] = 1; ++skipped; }
   }
   /* 12/31 22:38 (a second car refused a whole theme, "not for this iDrive version"): a file that does not fit this car is
      left out - never written - and the rest of the theme goes on. Only a theme of which nothing fits is refused. */

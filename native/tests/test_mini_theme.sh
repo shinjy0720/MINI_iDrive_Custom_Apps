@@ -28,12 +28,6 @@ def png_any(w, h, depth, ctype):
     raw = b"".join(b"\x00" + bytes([90]) * (w * px) for _ in range(h))
     def chunk(t, b): return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-# 1/1: the two preview pictures of the main menu may be a square of another size (the frame as whole pictures); not a
-# rectangle, not another colour type, and no other picture gets that freedom
-f = "mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_gokart.png"
-for base, (w, h, ct) in (("live", (36, 36, 6)), ("free-ok", (80, 80, 6)), ("free-rect", (80, 70, 6)), ("free-kind", (80, 80, 2)), ("free-huge", (1100, 1100, 6))):
-    p = os.path.join(d, base, f); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(png(w, h, 77, ct))
-    if base != "live": open(os.path.join(d, base, "files.txt"), "w").write(f + "\n")
 g = "mini/id6l/assetDB/Main/x/grey.png"
 for base, (depth, ct) in (("live", (8, 4)), ("colour", (8, 6)), ("greyagain", (8, 4)), ("rgb", (8, 2)), ("deep", (16, 6))):
     p = os.path.join(d, base, g); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "wb").write(png_any(12, 12, depth, ct))
@@ -203,10 +197,4 @@ run --check "$D/mixed.mth";     [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" ||
 run --apply "$D/mixed.mth";     [ $RC = 0 ] && same "$D/live/$A" "$D/theme1/$A" && same "$D/live/$C" "$D/orig/$C" || { echo "mixed theme: the fitting picture is not in place or the other one changed ($RC)"; exit 1; }
 [ ! -e "$D/live/mini/id6l/none/x.png" ] && [ ! -e "$D/var/factory/mini/id6l/none/x.png" ] || { echo "mixed theme: a file the car does not have was written"; exit 1; }
 run --restore;                  [ $RC = 0 ] && same "$D/live/$A" "$D/orig/$A" && same "$D/live/$C" "$D/orig/$C" || { echo "mixed theme: restore ($RC)"; exit 1; }
-F=mini/id6l/widgetasset/mainmenupreviewfg/mask_mainmenu_lupe_gokart.png
-run --apply "$D/free-ok.mth";   [ $RC = 0 ] && same "$D/live/$F" "$D/free-ok/$F" || { echo "a preview picture of another square size was not taken ($RC)"; exit 1; }
-run --restore;                  [ $RC = 0 ] && same "$D/live/$F" "$D/orig/$F" || { echo "preview picture: restore ($RC)"; exit 1; }
-for t in free-rect free-kind free-huge; do
-  run --apply "$D/$t.mth";      [ $RC = 30 ] && same "$D/live/$F" "$D/orig/$F" || { echo "$t was not refused ($RC)"; exit 1; }
-done
 echo "mini theme tool: ok"

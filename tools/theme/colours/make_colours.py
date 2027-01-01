@@ -84,6 +84,16 @@ THEMES["coral"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (236, 206, 200), (0x94, 0xAD, 
 # hue came out as a hard magenta / a flat mid blue. Lighter, clearer tones that sit on the owner's dark backgrounds.
 for _k, _c in (("spring", (255, 132, 178)), ("summer", (84, 206, 255)), ("winter", (142, 196, 255))):
     THEMES[_k]["cid"].update({"GOKART_MAIN_CURSOR": _c, "GOKART_PANEL_PREVIEW": _c})
+# 1/1 13:20 (owner, with his sport pictures): the middle frame's colour of each mode, so that sport stands apart from normal.
+#   tailored, pink, aqua, coral: the frame as it was; its sport colour in the tone of his sport picture of that theme
+#   orange: normal a pale gold, sport a strong orange;   ice blue: normal a white tone, sport a clear ice blue
+#   GP: silver / red as before
+# These tables were changed by name in the kept files (the factory tables are not at hand): only these entries differ.
+FRAME = {"tailored": (None, (224, 104, 66)), "spring": (None, (244, 76, 160)), "summer": (None, (58, 172, 232)),
+         "autumn": ((255, 204, 132), (255, 104, 22)), "winter": ((242, 248, 255), (104, 172, 255)), "coral": (None, (255, 64, 62))}
+for _k, (_n, _s) in FRAME.items():
+    if _n: THEMES[_k]["cid"].update({"GLOBAL_MAIN_CURSOR": _n, "GLOBAL_PANEL_PREVIEW": _n})
+    THEMES[_k]["cid"].update({"GOKART_MAIN_CURSOR": _s, "GOKART_PANEL_PREVIEW": _s})
 KEEP_CID =re.compile(r"PURE_|WARNING_|VEHICLE_|ECO_|CLIMATE|PDC_|PMA_|BOARDCOMPUTER_|QUIBLA")
 KEEP_TEXT = re.compile(r"^(Alternative|Bypass|Current_|Green_|Highway_|Normal_|Short_|Recom_|Warn|Accept|Decline|PHEV|Status_|Functionbar)")
 
