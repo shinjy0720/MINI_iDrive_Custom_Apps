@@ -80,10 +80,8 @@ _own("coral", {"GLOBAL_MAIN_CURSOR": (255, 170, 150), "GLOBAL_PANEL_PREVIEW": (2
                "GLOBAL_PANEL_POPUPBORDER": (232, 150, 136), "GOKART_PANEL_POPUPBORDER": (150, 52, 52), "GOKART_CONTROLLER_OUTLINE": (240, 170, 156)},
      ((255, 168, 148), (255, 196, 180)))
 THEMES["coral"]["txtmap"] = ({(0x83, 0xB8, 0xC2): (236, 206, 200), (0x94, 0xAD, 0xB2): (236, 206, 200)}, {})   # faint text, warm instead of teal
-# sport mode's middle frame (owner 12/31 20:38: prettier for pink, aqua, ice blue): the factory red only turned to the theme's
-# hue came out as a hard magenta / a flat mid blue. Lighter, clearer tones that sit on the owner's dark backgrounds.
-for _k, _c in (("spring", (255, 132, 178)), ("summer", (84, 206, 255)), ("winter", (142, 196, 255))):
-    THEMES[_k]["cid"].update({"GOKART_MAIN_CURSOR": _c, "GOKART_PANEL_PREVIEW": _c})
+# The middle frame's colour of each mode. (12/31 20:38 the owner wanted pink's, aqua's and ice blue's sport frame prettier than
+# the factory red turned to the theme's hue; those tones were replaced by the ones below.)
 # 1/1 13:20 (owner, with his sport pictures): the middle frame's colour of each mode, so that sport stands apart from normal.
 #   tailored, pink, aqua, coral: the frame as it was; its sport colour in the tone of his sport picture of that theme
 #   orange: normal a pale gold, sport a strong orange;   ice blue: normal a white tone, sport a clear ice blue

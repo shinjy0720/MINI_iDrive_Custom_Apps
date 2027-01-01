@@ -115,7 +115,18 @@ def layout():
     dx, dz = x + box / 2 - (2 + 180), z + box / 2 - (-1 + 180)              # the step from the factory box (360 at 2, -1)
     for k, v in zip(range(13), (1, box, 0, box, x, 0, z, 200, 0, 200, 152 + dx, 0, 59 + dz)): struct.pack_into("<f", b, at[k], v)
     return bytes(b)
+def check_shown(here):
+    """theme_frames.SHOWN (the frame's colours in the small pictures, the calendar, the simulator) is written by hand:
+    it must say what the theme's colour table says, or the previews show a frame the car does not."""
+    sys.path.insert(0, os.path.join(here, "colours")); import make_colours as MC
+    for key in FR.SHOWN:
+        table = {n.replace("CID_MINI_", ""): c for n, c in MC.entries(open(os.path.join(here, "colours", key, "CID_colorregistry.pbc"), "rb").read()) if len(c) == 1}
+        data = open(os.path.join(here, "colours", key, "CID_colorregistry.pbc"), "rb").read()
+        for mode, pre in enumerate(("GLOBAL_", "GOKART_")):
+            got = MC.get(data, table[pre + "MAIN_CURSOR"][0])
+            if tuple(got) != tuple(FR.SHOWN[key][mode][3]): raise SystemExit("theme_frames.SHOWN[%s] %s line %s, the colour table says %s" % (key, pre, FR.SHOWN[key][mode][3], got))
 def main(out, icons=True, redraw=False):
+    check_shown(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(out, exist_ok=True); total = 0
     here = os.path.dirname(os.path.abspath(__file__))
     for key, name, normal, sport, cols in THEMES:

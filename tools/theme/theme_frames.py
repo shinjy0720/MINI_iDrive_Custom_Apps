@@ -117,9 +117,9 @@ def _from_ring(name, lo, hi, gamma=1.0, size=498):
     soft = np.array(mw.filter(ImageFilter.GaussianBlur(40)), np.float32) / 255 * (1 - out)
     bw = np.zeros((540, 1440), np.float32); bw[:, 416:1024] = band / 255
     d = _named(rgba(g=cur), rgba(g=band), rgba(r=band * _lobe()), rgba(r=128 * ins, g=13 * ins + 26 * bw, b=90 * soft))
-    _HOLE[id(d[LENS_FILES["shadow"]])] = np.array(centred(fit(hole * 255.0), 498, 498), np.float32) / 255
+    d[HOLE] = centred(fit(hole * 255.0), 498, 498)      # what the ring encloses: not a file of the theme, _complete takes it out
     return d
-_HOLE = {}
+HOLE = "(hole)"
 def gp():      # 1/1: the owner's squared frame with cut corners and a bar above and below
     return _from_ring("gp_sport_frame.png", 38, 215, 0.85)
 def winter():  # 1/1: the owner's ice hexagon
@@ -192,16 +192,15 @@ def _shade(inside):
     a = Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).resize((360, 360), Image.LANCZOS)
     out = Image.new("RGBA", (360, 360), (0, 0, 0, 0)); out.putalpha(a); return out
 def _plate_inside(pictures):                                                # the dark plate of the theme's shadow picture (red), a little inside its edge
-    hole = _HOLE.get(id(pictures[LENS_FILES["shadow"]]))
-    if hole is not None:                                                    # a ring frame: what the ring encloses
-        return np.array(Image.fromarray((hole * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
+    if HOLE in pictures:                                                    # a ring frame: what the ring encloses
+        return np.array(pictures[HOLE].filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
     plate = pictures[LENS_FILES["shadow"]].convert("RGBA").getchannel("R").crop((471, 21, 969, 519)).point(lambda v: 255 if v > 60 else 0)
     return np.array(plate.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(1.5)), np.float32) / 255
 def _complete(frame, inside):
     """a theme's drawn pictures beside its backgrounds: the frame's four, the five see-through ones, the cover's mask"""
     def f():
         d = dict(frame()); d.update({rel: Image.new("RGBA", size, (0, 0, 0, 0)) for rel, size in ROUND.items()})
-        d[COVER_MASK] = _shade(inside(d)); return d
+        d[COVER_MASK] = _shade(inside(d)); d.pop(HOLE, None); return d
     return f
 FRAMES = {k: _complete(f, _plate_inside)
           for k, f in {"gp": gp, "tailored": tailored, "spring": spring, "summer": summer, "autumn": autumn, "winter": winter, "coral": coral}.items()}
@@ -219,13 +218,12 @@ SHOWN = {
     "coral": [[(49, 31, 28), (57, 47, 45), (247, 192, 183), (255, 170, 150)], [(26, 45, 51), (44, 50, 58), (120, 142, 155), (255, 64, 62)]],
 }
 # the colours a theme's own small pictures are drawn in (the media default covers, the calendar pad): the dark plate as hue,
-# saturation, value; the accent = the frame's line colour of the mode, pink's and ice blue's sport colour a step deeper there
+# saturation, value; the accent = the frame's line colour of the mode
 PLATE = {"gp": (215, 0.10, 0.34), "tailored": (222, 0.50, 0.36), "spring": (335, 0.55, 0.40), "summer": (178, 0.75, 0.44),
          "autumn": (26, 0.70, 0.44), "winter": (210, 0.55, 0.42), "coral": (8, 0.50, 0.42)}
-_DEEPER = {}                                  # 1/1: the sport colours are strong themselves now
 def hsv(h, s, v): return tuple(int(255 * c) for c in colorsys.hsv_to_rgb((h % 360) / 360, s, v))
 def mix(a, b, t): return tuple(int(a[i] * (1 - t) + b[i] * t) for i in range(3))
-def accent(key, sport): return _DEEPER[key] if sport and key in _DEEPER else SHOWN[key][1 if sport else 0][3]
+def accent(key, sport): return SHOWN[key][1 if sport else 0][3]
 def shown(key, sport, background, pictures):
     """background: the theme's 1440x540 picture; pictures: {head-unit path: frame picture} (FRAMES[key]() or the saved files)"""
     bg = np.array(background.convert("RGB").resize((1440, 540)), np.float32); shadow, patch, band, cursor = SHOWN[key][1 if sport else 0]

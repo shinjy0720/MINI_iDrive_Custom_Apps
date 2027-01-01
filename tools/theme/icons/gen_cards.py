@@ -1,6 +1,7 @@
 """The main menu's card icons (7) and the left bar's icons (5) for each theme (1/1 20:06, owner: "go" on the second draft):
 every icon is a small badge in the shape language of its theme's centre frame, with the car's own symbol inside, drawn
 again with the theme's pen. CarPlay: the mark's shape is the car's own, untouched (no new pen, no slant).
+Communication: the handset alone, without the car's speech bubble (1/1 20:14) - the badge is its frame.
 
 NOT made: CarLife. On a car with Android Auto those two files are not the factory's (another picture, another size in
 bytes - car list of 12/31 12:43), so a theme must leave them alone. The left bar's sixth entry has no file of its own.
@@ -21,42 +22,33 @@ NAMES = ["Media_Radio", "Kommunikation", "Navigation", "ConnectedDrive", "Fahrze
 KO = ["미디어/라디오", "커뮤니케이션", "내비게이션", "MINI Connected", "내 MINI", "알림", "CarPlay"]
 BAR = ["Media_Radio", "Kommunikation", "Navigation", "ConnectedDrive", "Fahrzeug"]
 BRAND = ("Apple_Carplay",)
-ASIS = BRAND + ("Navigation",)          # the flag's squares close up under a new pen: its shape is used as it is, too
+# used in the car's own shape, not drawn again: the mark; the flag (its squares close up under a new pen); the handset (a new
+# pen makes a plain hook of it)
+ASIS = BRAND + ("Navigation", "Kommunikation")
 
 # ---- the car's symbol as lines and filled parts, and drawn again with another pen (as gen_icon_all.py)
-def trace(alpha, lum=None):
-    """the symbol as centre lines, filled parts, line ends and its own stroke width (all at S times the size)"""
+def trace(alpha):
+    """the symbol as centre lines, filled parts and its own stroke width (all at S times the size)"""
     a = np.clip(ndi.zoom(alpha, S, order=1), 0, 1); m = a > 0.45
-    if m.sum() < 20: return None
     dist = ndi.distance_transform_edt(m); sk = skeletonize(m)
-    hw = float(np.median(dist[sk])) if sk.any() else 1.0
-    hw = max(hw, 0.6 * S)
+    hw = max(float(np.median(dist[sk])) if sk.any() else 1.0, 0.6 * S)
     r = int(round(hw * 2.1)) + 1
     fill = ndi.binary_opening(m, structure=disk(r)) if r < min(m.shape) // 3 else np.zeros_like(m)
     fill = ndi.binary_dilation(fill, structure=disk(max(1, int(hw * 0.9)))) & m
-    lines = sk & ~fill
-    nb = ndi.convolve(lines.astype(np.uint8), np.ones((3, 3), np.uint8), mode="constant") - lines
-    ends = np.argwhere(lines & (nb == 1))
-    # how bright the factory drew each part: dimmed parts (the unlit bars of a signal icon) must stay dimmed - that is their meaning
-    lm = np.ones_like(a)
-    # the parts the factory draws faintly (the unlit bars of a signal icon): kept as they are, faint - that is their meaning
-    dim = np.where(ndi.binary_dilation(m, structure=disk(max(1, int(hw * 2)))), 0, a) if True else None
-    lm = ndi.grey_dilation(lm, size=int(hw * 4) | 1)
-    return dict(m=m, lines=lines, fill=fill, hw=hw, ends=[(int(x), int(y)) for y, x in ends], shape=m.shape, lum=lm, dim=np.clip(dim, 0, 1))
+    return dict(m=m, lines=sk & ~fill, fill=fill, hw=hw, shape=m.shape)
 
-def redraw(t, factor, square=False):
+def redraw(t, factor):
     """the traced symbol drawn again with a pen 'factor' times the factory stroke"""
     if factor > 1.0:                                           # heavier than the factory pen only where its stroke is thin: chevrons, solid arrows keep their weight
         thick = t["hw"] / (0.034 * t["shape"][0])              # 1 = an ordinary factory stroke for this icon size
         factor = 1.0 + (factor - 1.0) * float(np.clip(1.9 - thick, 0.0, 1.0))
     w = max(1.0, t["hw"] * factor)
     if not t["lines"].any(): body = np.zeros_like(t["m"])
-    elif square: body = ndi.maximum_filter(t["lines"], size=int(2 * w) | 1)
     else: body = ndi.distance_transform_edt(~t["lines"]) <= w
     fill = t["fill"]
     if factor > 1.05 and fill.any(): fill = ndi.binary_dilation(fill, structure=disk(max(1, int(t["hw"] * (factor - 1)))))
     out = (body | fill).astype(np.float32)
-    return np.maximum(np.clip(ndi.gaussian_filter(out, 0.45 * S / 2) * 1.15, 0, 1), t["dim"])
+    return np.clip(ndi.gaussian_filter(out, 0.45 * S / 2) * 1.15, 0, 1)
 
 def bbox(a):
     ys, xs = np.where(a > 0.3)
@@ -68,15 +60,11 @@ def colour(a, stops):
     out = np.zeros((h, w, 4), np.float32); out[..., :3] = c[i] * (1 - f) + c[i + 1] * f; out[..., 3] = a * 255
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
-def finish(im, shape): return im.resize((shape[1] // S, shape[0] // S), Image.LANCZOS)
 def shrink(a, k, dy=0.0):
     """the drawing reduced about its own middle (room for what a theme adds), moved by dy of the height"""
     h, w = a.shape
     return ndi.affine_transform(a, [[1 / k, 0], [0, 1 / k]], offset=[h / 2 - h / (2 * k) - dy * h / k, w / 2 - w / (2 * k)], order=1)
 
-def base(t, factor, brand, k, dy=0.0):
-    a = np.clip(ndi.zoom(t["a0"], S, order=1), 0, 1) if "m" not in t else redraw(t, factor)
-    return shrink(a, k, dy)
 def layer(a_shape): return Image.new("L", (a_shape[1], a_shape[0]), 0)
 def over(im, mask, col):
     c = Image.new("RGBA", im.size, col + (0,)); c.putalpha(mask); return Image.alpha_composite(im, c)
@@ -85,11 +73,11 @@ def arr(mask): return np.array(mask).astype(np.float32) / 255
 def poly_line(d, pts, width, closed=True):
     pts = list(pts) + ([pts[0], pts[1]] if closed else []); d.line(pts, fill=255, width=int(width), joint="curve")
 def glyph(t, brand, factor, k, stops, dy=0.0, skew=0.0):
-    a = base(t, factor, brand, k, dy)
+    """the symbol at k of the picture, in the theme's colours: drawn again with a pen 'factor' times the car's, or - a
+    symbol of ASIS - in the car's own shape. A mark (brand) is not slanted either."""
+    a = shrink(redraw(t, factor) if "lines" in t else np.clip(ndi.zoom(t["a0"], S, order=1), 0, 1), k, dy)
     if skew and not brand: a = np.clip(ndi.affine_transform(a, [[1, 0], [skew, 1]], offset=[0, -skew * Cc], order=1), 0, 1)
     return a, colour(a, stops)
-def clear(im, mask, px):                       # a gap between the symbol and what is drawn beside it
-    cut = np.clip(1 - ndi.maximum_filter(arr(mask), size=int(px) | 1), 0, 1); im.putalpha(Image.fromarray((np.array(im.getchannel("A")) * cut).astype(np.uint8))); return im
 def under(im, mask, col, alpha=1.0):
     c = Image.new("RGBA", im.size, col + (0,)); c.putalpha(mask.point(lambda v: int(v * alpha))); return Image.alpha_composite(c, im)
 
@@ -183,13 +171,13 @@ def load(src, n):
     big = Image.open(os.path.join(d, "seeall_%s.png" % low)).convert("RGBA"); a0 = np.array(big)[..., 3].astype(np.float32) / 255
     bb = bbox(a0)
     if n == "Kommunikation": a0 = handset(a0)
-    t = dict(a0=a0) if n in ASIS + ("Kommunikation",) else dict(trace(a0), a0=a0)      # the handset, too: a new pen makes a plain hook of it
+    t = dict(a0=a0) if n in ASIS else dict(trace(a0), a0=a0)
     bar = "Icon_Functionbar/Functionbar_%s/functionbar_%s.png" % (n, low)
     return dict(t=t, big=big, small=Image.open(os.path.join(d, "mainmenu_%s.png" % low)), bar=Image.open(os.path.join(src, bar)) if n in BAR else None, bb=bb,
                 rel=("Icons_MainMenu/36x36/MainMenu_%s/" % n, bar, low))
 def bar_fit(hi, it):       # the drawing placed where the left bar's own symbol stands (its 46x46 picture has a margin)
     fa = np.array(it["bar"])[..., 1].astype(np.float32) / 255; fx0, fy0, fx1, fy1 = bbox(fa); x0, y0, x1, y1 = it["bb"]
-    k = ((fx1 - fx0) / (x1 - x0) + (fy1 - fy0) / (y1 - y0)) / 2; n = hi.size[0]; side = 128 * k
+    k = ((fx1 - fx0) / (x1 - x0) + (fy1 - fy0) / (y1 - y0)) / 2; side = 128 * k
     cx, cy = (fx0 + fx1 + 1) / 2 - ((x0 + x1 + 1) / 2 - 64) * k, (fy0 + fy1 + 1) / 2 - ((y0 + y1 + 1) / 2 - 64) * k
     K = 8; can = Image.new("RGBA", (46 * K, 46 * K), (0, 0, 0, 0)); s = hi.resize((int(round(side * K)),) * 2, Image.LANCZOS); can.alpha_composite(s, (int(round((cx - side / 2) * K)), int(round((cy - side / 2) * K))))
     return can.resize((46, 46), Image.LANCZOS)

@@ -299,7 +299,9 @@ def charset():
     t = "".join(chr(c) for c in range(32, 127)) + "°×−–·★●…—"
     for f in ("common/ko_names.h", "common/ko_text.h", "common/dme_descriptions_ko.h", "fullscreen/fs_scenes.c"):
         p = os.path.join(SRC, f)
-        if os.path.exists(p): t += open(p, encoding="utf-8").read()
+        if not os.path.exists(p):       # 0.9.51 went out without Korean letters: the second argument was another folder and this was passed over in silence
+            raise SystemExit("pack.py: %s is not there - the second argument must be native/src (or leave it out)" % p)
+        t += open(p, encoding="utf-8").read()
     return sorted(set(c for c in t if ord(c) >= 32))
 
 
