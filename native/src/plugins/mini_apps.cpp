@@ -482,6 +482,12 @@ void fsThemeBootTick() {
 const unsigned kFsTouchEvent = 64500u, kFsTouchTile = 64620u;
 bool fsSettling();
 void fsCarTexts(bool all);
+// 1.0.1 (car videos 1/1 22:33, the first time touch was seen on a car): a finger on a button did nothing, or the screen left
+// for the start screen and came back by itself, and the home button went out to iDrive's main menu. Which of the two it is -
+// the finger's place read in another measure, or iDrive's own buttons under the picture taking the press - only the car's
+// log says. Until it is read, a touch is only written down (and the ring still shows where the finger was taken to be):
+// nothing is pressed for it. The controller is as before.
+static const bool kFsTouchActs = false;
 void fsTouchPoll() {
     if (g_fs.fd < 0 || !g_fs.host) return;
     for (int i = 0; i < 8; ++i) {
@@ -496,11 +502,11 @@ void fsTouchPoll() {
             continue;
         }
         unsigned event = 0;
-        if (t.kind == 0 && tab == FS_TAB_HOME && t.index < 7) { event = kFsTouchTile + t.index; g_fs.home_sel = t.index; }   // the cursor comes back to this tile
+        if (t.kind == 0 && tab == FS_TAB_HOME && t.index < 7) { event = kFsTouchTile + t.index; if (kFsTouchActs) g_fs.home_sel = t.index; }   // the cursor comes back to this tile
         else if (t.kind == 1 && tab < FS_TABS) event = kFsTouchEvent + static_cast<unsigned>(tab) * 16u;
         else if (t.kind == 2 && tab < FS_TABS && t.index < 11) event = kFsTouchEvent + static_cast<unsigned>(tab) * 16u + 1u + t.index;
-        fsLog("touch: %s %d of screen %d at %d,%d in the picture (%d,%d on the screen): event %u", what, t.index, tab, t.x, t.y, t.rx, t.ry, event);
-        if (event) g_fs.host->triggerEvent(event);
+        fsLog("touch: %s %d of screen %d at %d,%d in the picture (%d,%d on the screen): event %u%s", what, t.index, tab, t.x, t.y, t.rx, t.ry, event, kFsTouchActs ? "" : " - written down only, touch presses nothing in this version");
+        if (event && kFsTouchActs) g_fs.host->triggerEvent(event);
     }
 }
 bool fsMayShow() { return cdsgear::gear() != 2u && cdsgear::g_gear != 2u; }   // reverse by either source hides the picture
