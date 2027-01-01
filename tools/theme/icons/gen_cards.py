@@ -9,6 +9,7 @@ bytes - car list of 12/31 12:43), so a theme must leave them alone. The left bar
 The car's files: Icons_MainMenu/36x36/MainMenu_<X>/mainmenu_<x>.png 36x36 grey+alpha, seeall_<x>.png 128x128 RGBA,
 Icon_Functionbar/Functionbar_<X>/functionbar_<x>.png 46x46 grey+alpha. Grey+alpha holds no colour: those are white.
 Where the car shows which size, and whether it tints them, is not known yet (no car has shown them).
+Also the left bar's cursor plate (three files), see cursors().
 
     python3 gen_cards.py <the car's .../mini/id6l/assetDB/2D/Icons> <out dir> [--into-derived]
       <out>/<theme>/mini/id6l/assetDB/2D/Icons/... and <out>/sheet.png; --into-derived puts them into ../derived/<theme>.zip
@@ -181,6 +182,28 @@ def bar_fit(hi, it):       # the drawing placed where the left bar's own symbol 
     cx, cy = (fx0 + fx1 + 1) / 2 - ((x0 + x1 + 1) / 2 - 64) * k, (fy0 + fy1 + 1) / 2 - ((y0 + y1 + 1) / 2 - 64) * k
     K = 8; can = Image.new("RGBA", (46 * K, 46 * K), (0, 0, 0, 0)); s = hi.resize((int(round(side * K)),) * 2, Image.LANCZOS); can.alpha_composite(s, (int(round((cx - side / 2) * K)), int(round((cy - side / 2) * K))))
     return can.resize((46, 46), Image.LANCZOS)
+# ---- the left bar's cursor: the plate behind the icon the controller stands on. The car's is a white disc, 65x65 RGBA, in three
+# files (full, 80 %, 60 % opacity). 1/1 20:30 (owner, on the preview: "the left bar should carry the theme, too"): the plate
+# in the shape of the theme's badge and in the theme's strong colour, lighter in the middle, a fine pale rim.
+CUR = "mini/id6l/widgetasset/mainmenu_functionbar_cursor/resources/function_bar_cursor_%d.png"
+CURSOR = {"gp": (232, 18, 40), "tailored": (224, 104, 66), "spring": (244, 76, 160), "summer": (58, 172, 232), "autumn": (255, 104, 22), "winter": (104, 172, 255), "coral": (255, 64, 62)}
+def cursor_shape(key, n=65, K=8):
+    """the plate's outline at n*K, as a list of points about the middle"""
+    R = n * K * 0.47; th = np.linspace(0, 2 * math.pi, 360, endpoint=False)
+    if key == "gp": c = R * 0.30; return [(-R + c, -R * 0.86), (R - c, -R * 0.86), (R, -R * 0.86 + c), (R, R * 0.86 - c), (R - c, R * 0.86), (-R + c, R * 0.86), (-R, R * 0.86 - c), (-R, -R * 0.86 + c)]
+    if key == "tailored": q = 4.0; return [(R * np.sign(math.cos(t)) * abs(math.cos(t)) ** (2 / q), R * np.sign(math.sin(t)) * abs(math.sin(t)) ** (2 / q)) for t in th]
+    if key == "winter": return [(R * math.cos(math.radians(60 * i - 90)), R * math.sin(math.radians(60 * i - 90))) for i in range(6)]
+    if key == "coral": return [(R * 0.95 * (1 + 0.055 * math.sin(8 * t)) * math.cos(t), R * 0.95 * (1 + 0.055 * math.sin(8 * t)) * math.sin(t)) for t in th]
+    return [(R * math.cos(t), R * math.sin(t)) for t in th]
+def cursors(key, n=65, K=8):
+    N = n * K; c = N / 2; m = Image.new("L", (N, N), 0); ImageDraw.Draw(m).polygon([(c + x, c + y) for x, y in cursor_shape(key, n, K)], fill=255)
+    a = np.array(m, np.float32) / 255; yy, xx = np.mgrid[0:N, 0:N].astype(np.float32); r = np.hypot(xx - c, yy - c) / (N / 2)
+    col = np.array(CURSOR[key], np.float32); rgb = col[None, None, :] * (1.12 - 0.30 * r[..., None]) + 255 * 0.16 * np.clip(1 - r * 1.6, 0, 1)[..., None]
+    rim = a * (1 - ndi.binary_erosion(a > 0.5, iterations=int(1.6 * K))); rgb = rgb * (1 - rim[..., None] * 0.75) + 255 * rim[..., None] * 0.75
+    out = {}
+    for pct in (100, 80, 60):
+        px = np.dstack([np.clip(rgb, 0, 255), a * 255 * pct / 100]).astype(np.uint8); out[CUR % pct] = Image.fromarray(px, "RGBA").resize((n, n), Image.LANCZOS)
+    return out
 def make(src):
     """{theme: {path below .../data/ro: picture}}, and the car's own pictures for the sheet"""
     items = {n: load(src, n) for n in NAMES}; made = {}
@@ -191,6 +214,7 @@ def make(src):
             made[key][REL + r[0] + "seeall_%s.png" % r[2]] = hi.resize((128, 128), Image.LANCZOS)
             made[key][REL + r[0] + "mainmenu_%s.png" % r[2]] = la(hi.resize((36, 36), Image.LANCZOS))
             if it["bar"] is not None: made[key][REL + r[1]] = la(bar_fit(hi, it))
+        made[key].update(cursors(key))
     return made, items
 def png(im):
     b = io.BytesIO(); im.save(b, "PNG", optimize=True); return b.getvalue()
