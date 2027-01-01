@@ -57,16 +57,33 @@ const char kFsHostLog[] = "/var/opt/hmi/data/ID5/MINIApps.host.log";
 const unsigned kFsLogLines = 1200u;
 unsigned g_fs_log_lines = 0;
 uint64_t fsNow();
-void fsLog(const char* fmt, ...) {
-    if (g_fs_log_lines >= kFsLogLines) return;
-    ++g_fs_log_lines;
+// 0.9.48: the cursor's lines wait in memory (fsLogLater) and are written together - within a second, when a screen is left, and
+// before any other line, so the order in the file stays the order of the events. Every cursor step used to open, write and
+// close the file on iDrive's own thread, in the middle of the turn of the controller. A sudden restart can lose the last
+// second of cursor lines; every other line is written at once as before.
+char g_fs_log_wait[2400]; unsigned g_fs_log_wait_n = 0; uint64_t g_fs_log_wait_at = 0;
+void fsLogWrite(const char* text, unsigned n) {
     FILE* f = fopen(kFsHostLog, "a");
     if (!f) return;
     fseek(f, 0, SEEK_END);
     if (ftell(f) > 60000) { fclose(f); f = fopen(kFsHostLog, "w"); if (!f) return; }
-    char line[200]; va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
-    fprintf(f, "%lu %s\n", static_cast<unsigned long>(fsNow()), line); fclose(f);
+    fwrite(text, 1, n, f); fclose(f);
 }
+void fsLogFlush() { if (g_fs_log_wait_n) fsLogWrite(g_fs_log_wait, g_fs_log_wait_n); g_fs_log_wait_n = 0; }
+void fsLogLine(bool later, const char* fmt, va_list ap) {
+    if (g_fs_log_lines >= kFsLogLines) return;
+    ++g_fs_log_lines;
+    char text[200], line[232];
+    vsnprintf(text, sizeof text, fmt, ap);
+    const int len = snprintf(line, sizeof line, "%lu %s\n", static_cast<unsigned long>(fsNow()), text);
+    const unsigned n = len < 0 ? 0u : len >= static_cast<int>(sizeof line) ? static_cast<unsigned>(sizeof line) - 1u : static_cast<unsigned>(len);
+    if (!later) { fsLogFlush(); fsLogWrite(line, n); return; }
+    if (g_fs_log_wait_n + n > sizeof g_fs_log_wait) fsLogFlush();
+    if (!g_fs_log_wait_n) g_fs_log_wait_at = fsNow();
+    memcpy(g_fs_log_wait + g_fs_log_wait_n, line, n); g_fs_log_wait_n += n;
+}
+void fsLog(const char* fmt, ...) { va_list ap; va_start(ap, fmt); fsLogLine(false, fmt, ap); va_end(ap); }
+void fsLogLater(const char* fmt, ...) { va_list ap; va_start(ap, fmt); fsLogLine(true, fmt, ap); va_end(ap); }
 uint64_t fsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<uint64_t>(t.tv_sec) * 1000u + static_cast<uint64_t>(t.tv_nsec / 1000000); }
 void fsRaw(const void* p, unsigned n) {
     if (g_fs.fd < 0) {
@@ -178,6 +195,16 @@ bool g_btn_parked = false; uint64_t g_btn_show_at = 0; int g_btn_show_slot = -1;
 // hidden under the cursor (log 12/30 21:08: tab 1..5 within 6 ms of 'focus 0 on' after leaving the service screen): the
 // picture's white cursor went to another tab than iDrive's own cursor, which stands on the open screen's tab.
 uint64_t g_fs_opened_at = 0; const unsigned kFsSettleMs = 500u;
+// 0.9.48 (car log 12/31: with every change of screen the picture was away for 1.05-1.36 s, iDrive's own change of page, and then
+// took 0.55 s to come back - the window is made again): a press of ours that leads to another screen of ours (a start-screen
+// tile, a screen's home button) keeps the picture that is up until iDrive reaches the new page, at most kFsHoldMs; then the
+// picture and its cursor change together (owner 1/1: "the cursor and the change of screen at the same moment"). Nothing is
+// drawn ahead. Reverse gear hides at once as before (fsMayShow), and a page that never comes is given up after the hold.
+uint64_t g_fs_hold_until = 0, g_fs_press_at = 0; const unsigned kFsHoldMs = 2000u;
+void fsHold(const char* what, int k) {
+    g_fs_press_at = fsNow(); g_fs_hold_until = g_fs_press_at + kFsHoldMs;
+    fsLog("%s %d pressed (shown tab %d): the picture stays until the new screen", what, k, static_cast<int>(g_fs.tab));
+}
 const unsigned kPropVisibleFs = 3u, kFsBtnShowMs = 600u, kFsBtnFirstMs = 1500u;
 void fsButtonsLoad() {
     memset(g_btn, 0, sizeof g_btn);
@@ -459,6 +486,7 @@ void fsTick() {
           fsRaw(&s, sizeof s);
       } }
     fsGearLog();
+    if (g_fs_log_wait_n && fsNow() - g_fs_log_wait_at >= 1000u) fsLogFlush();
     // 12/31 23:38 (car: the start screen's theme tile said "factory" after GP was applied, until a screen was opened and left):
     // the applied theme is sent when a screen opens, but the picture program that has just been started is not listening yet
     // and the message is lost. Sent again every tenth tick while a screen shows (a small datagram, the same values).
@@ -467,7 +495,10 @@ void fsTick() {
         if (++again % 10u == 0) { fsThemeSend(); fsCarSend(); }
         fsProgram(); fsGear(true); fsShow(fsMayShow()); fsPostTick(); return;
     }
-    if (g_fs.hidden_at && fsNow() - g_fs.hidden_at < kFsGraceMs) { fsShow(fsMayShow()); fsPostTick(); return; }
+    if (g_fs.hidden_at && (fsNow() - g_fs.hidden_at < kFsGraceMs || fsNow() < g_fs_hold_until)) { fsShow(fsMayShow()); fsPostTick(); return; }
+    if (g_fs_press_at) { fsLog("the screen asked for did not come within %u ms: the picture goes", kFsHoldMs); g_fs_press_at = 0; }
+    g_fs_hold_until = 0;
+    fsLogFlush();
     fsGear(false);
     fsShow(false); fsShow(false);                            // really gone: say so (the program also notices the silence)
 }
@@ -483,7 +514,10 @@ void fsl_visible(int tab, int visible);
 }
 namespace {
 void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its own tab
-    if (focused) { g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : FS_TABS;   /* in a screen the cursor starts on its home button */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
+    if (focused) {
+        if (g_fs_press_at) fsLog("screen change: %lu ms from the press to the new screen %d", static_cast<unsigned long>(fsNow() - g_fs_press_at), tab);
+        g_fs_press_at = 0; g_fs_hold_until = 0;
+        g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : FS_TABS;   /* in a screen the cursor starts on its home button */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
         g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
     else {
         if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
@@ -595,14 +629,15 @@ class MiniApps : public bmw::PluginApp {
     // 0.9.15: counted for each screen, and the count starts again each time that screen is opened, so the lines of the
     // screen in question are there however long the run was (log 12/30: the 60 of the run were used up early).
     static unsigned& cursorCount(int tab) { static unsigned n[FS_TABS + 1]; return n[tab >= 0 && tab < FS_TABS ? tab : FS_TABS]; }
-    static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); const unsigned cap = tab == 0 ? 200u : 12u; if (n < cap) { ++n; fsLog("cursor: %s %d (screen %d)%s", what, k, tab, n == cap ? " - no more until this screen is opened again" : ""); } }
+    static void cursorLog(const char* what, int k, int tab) { unsigned& n = cursorCount(tab); const unsigned cap = tab == 0 ? 200u : 12u; if (n < cap) { ++n; fsLogLater("cursor: %s %d (screen %d)%s", what, k, tab, n == cap ? " - no more until this screen is opened again" : ""); } }
     static bool settling() { return g_fs.tab != FS_TAB_HOME && g_fs_opened_at && fsNow() - g_fs_opened_at < kFsSettleMs; }
     template <int K> bool homeFocus(const bmw::Parcel&) { cursorLog("start screen tile", K, 255); g_fs.home_sel = K; if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsShow(fsMayShow()); return true; }
     template <int K> bool tabFocus(const bmw::Parcel&) {
         if (settling()) { cursorLog("not taken (the screen just opened): tab", K >= 10 ? K - 10 : K, g_fs.tab); return true; }
         if (K != 20) fsRestartDisarm();                       // the cursor left the restart button: the first press is forgotten
         cursorLog(K >= 10 ? "inner button" : "tab", K >= 10 ? K - 10 : K, g_fs.tab); g_fs.focus = K; if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsShow(fsMayShow()); return true; }
-    template <int K> bool homePress(const bmw::Parcel&) { fsLog("home button pressed (screen %d, shown tab %d)", K, static_cast<int>(g_fs.tab)); return true; }
+    template <int K> bool homePress(const bmw::Parcel&) { if (g_fs.visible && g_fs.tab != FS_TAB_HOME) fsHold("home button of screen", K); else fsLog("home button pressed (screen %d, shown tab %d)", K, static_cast<int>(g_fs.tab)); return true; }
+    template <int K> bool tilePress(const bmw::Parcel&) { if (g_fs.visible && g_fs.tab == FS_TAB_HOME) fsHold("start screen tile", K); else fsLog("start screen tile %d pressed (shown tab %d)", K, static_cast<int>(g_fs.tab)); return true; }
     void fsHandlers() {
         typedef bmw::Delegate<bool, const bmw::Parcel&> Action;
         Action a; a.m_obj = this;
@@ -625,6 +660,9 @@ class MiniApps : public bmw::PluginApp {
 #define HP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homePress<k> >; addHandler(64300u + k, a)
         HP(0); HP(1); HP(2); HP(3); HP(4); HP(5); HP(6);
 #undef HP
+#define TP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::tilePress<k> >; addHandler(64330u + k, a)
+        TP(0); TP(1); TP(2); TP(3); TP(4); TP(5); TP(6);
+#undef TP
 #define HF(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::homeFocus<k> >; addHandler(kFsHomeFocus + k, a)
         HF(0); HF(1); HF(2); HF(3); HF(4); HF(5); HF(6);
 #undef HF

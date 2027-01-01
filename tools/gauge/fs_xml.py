@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 HOME, TYRES, SERVICE, THEME = 64000, 64001, 64002, 64003
 NT = 7                # 화면(탭) 수: 실시간·변속·런치·고장 코드·타이어·정비·테마
-GO = 64010            # +0..6: 실시간·변속·런치·고장 코드·타이어·정비·테마 화면으로, +7: 시작 화면으로(0.9.36 부터 홈 버튼은 HOME_COMBO 를 씀 — +7 은 정의만 남아 있음)
+GO = 64010            # +0..6: 실시간·변속·런치·고장 코드·타이어·정비·테마 화면으로, +7: 시작 화면으로 — 정의만 남아 있음(홈 버튼은 0.9.36 부터 HOME_COMBO, 타일은 0.9.48 부터 TILE_COMBO)
 HOME_FOCUS = 64020    # +0..6: 시작 화면의 칸에 커서(6 = 오른쪽의 큰 테마 칸)
 TAB_FOCUS = 64030     # +0..6: 왼쪽 탭에 커서, +7: '홈'에 커서
 SVC_READ = 64040      # 정비 '다시 읽기'
@@ -32,6 +32,7 @@ THEME_CARDS = 8
 # 0.9.0~0.9.7 은 여섯 화면이 64050~64056 을 같이 썼고, 실차에서 시작 화면(안 겹침)은 뜨고 다른 화면으로 넘어가는 순간
 # iDrive 가 멈춰 헤드유닛이 재부팅됐다(12/30). 원작의 화면 정의 17개와 우리 0.8.18 에는 겹치는 번호가 하나도 없다.
 BTN = 64400
+TILE_PRESS, TILE_COMBO, TILE_GO2 = 64330, 64340, 64350   # 시작 화면의 타일마다(+0..6): 누름 알림 / 묶음 동작 / 그 화면으로 (0.9.48)
 HOME_PRESS, HOME_COMBO, HOME_GO2 = 64300, 64310, 64320   # 화면마다(+0..6): 홈 버튼 누름 알림 / 묶음 동작 / 시작 화면으로
 TAB_IMAGES = set(range(60020, 60024)) | set(range(60030, 60034))
 TAB_RECT = lambda i: (14, 12 + i * 56, 112, 48)      # 탭이 일곱이라 간격을 64 → 56 으로(12/31)
@@ -200,7 +201,15 @@ def add_fullscreen(root):
             ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text=text)
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
-    tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=GO + k, select=HOME_FOCUS + k) for k in range(NT)]
+    # 0.9.48 (실차 로그 12/31: 화면을 바꿀 때마다 우리 그림이 1.05~1.36초 사라졌다가 0.55초 걸려 다시 뜸): 타일도 홈 버튼처럼
+    # '플러그인에 알림 + 그 화면으로'의 묶음 동작. 플러그인은 알림을 받으면 iDrive 가 새 화면에 닿을 때까지(2초 안) 지금 그림을
+    # 그대로 두고, 닿으면 그림과 커서를 한 번에 바꾼다. GO+0..6 은 정의만 남는다.
+    for k, t in enumerate(targets):
+        combo = ET.SubElement(actions, "combinedAction", id=str(TILE_COMBO + k))
+        ca = ET.SubElement(combo, "actions")
+        ET.SubElement(ca, "raAction", id=str(TILE_PRESS + k))
+        ET.SubElement(ca, "hmiAction", id=str(TILE_GO2 + k), target=str(t))
+    tiles = [_button(comps, HOME_BTN + k, TILE_RECT(k), off_model, action=TILE_COMBO + k, select=HOME_FOCUS + k) for k in range(NT)]
     finish(home, NT, tiles)
     # 12/31 23:49 (실차, 0.9.34: 부모를 시작 화면으로 바꿔도 홈 버튼·토글 왼쪽이 여전히 실시간 화면으로 감 — 사용자: "홈 화면이
     # 제일 상위여야지"): 이 iDrive 는 parentId 가 아니라 **화면 정의에서 맨 앞에 적힌 화면**을 앱의 맨 위로 삼는 것으로 보인다
