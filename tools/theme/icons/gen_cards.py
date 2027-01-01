@@ -220,16 +220,54 @@ def _placed(hi, factory, level, grow=1.14, alpha=1.0):
     if alpha < 1: b.putalpha(b.getchannel("A").point(lambda v: int(v * alpha)))
     out.alpha_composite(b, (max(0, min(factory.width - side, int(round(cx - side / 2)))), max(0, min(factory.height - side, int(round(cy - side / 2)))))); return out
 # ---- the navigation card's large picture (1/1 20:43, owner: "make the navigation shape more creative" - the car's globe only
-# toned was too little): a globe of a few lines inside the theme's badge, and over it a compass needle in the theme's own
+# toned was too little): a round map in the theme's own make (see _globe) inside the theme's badge, and over it a compass needle in the theme's own
 # object - GP a double racing chevron, tailored a sewing needle with its eye, pink a petal, aqua a map pin that is a water
 # drop, orange a leaf, ice blue a shard of ice, coral a waving ribbon. The needle leans to the upper left, clear of the
 # corner where the car's small CarPlay / CarLife mark sits on two of the six files.
 NAVK = {"gp": (0.60, 0.0, 0.14), "tailored": (0.58, 0.0, 0), "spring": (0.58, 0.0, 0), "summer": (0.56, -0.03, 0), "autumn": (0.58, 0.0, 0), "winter": (0.56, 0.0, 0), "coral": (0.56, 0.0, 0)}   # each badge's size, shift, slant of its symbol
-def _globe():
-    m = Image.new("L", (512, 512), 0); d = ImageDraw.Draw(m); c, R, w = 256, 226, 24
-    d.ellipse((c - R, c - R, c + R, c + R), outline=255, width=w); d.ellipse((c - R * 0.46, c - R, c + R * 0.46, c + R), outline=255, width=w - 4)
-    d.arc((c - R, c - R * 0.34, c + R, c + R * 0.34), 0, 180, fill=255, width=w - 4); d.arc((c - R * 0.86, c - R * 1.06, c + R * 0.86, c - R * 0.30), 20, 160, fill=255, width=w - 6)
-    return np.array(m, np.float32) / 255
+def _globe(key):
+    """the round map in the theme's own make (1/1 20:45, owner: "that round map, more in the theme"): GP a cut, low-poly globe of
+    straight lines; tailored a ball of yarn; pink a round blossom; aqua a water world with waving latitudes; orange a woven
+    wicker ball; ice blue a faceted crystal; coral a globe of flowing ribbons."""
+    m = Image.new("L", (512, 512), 0); d = ImageDraw.Draw(m); c, R, w = 256.0, 226.0, 22
+    ell = lambda rx, ry, rot=0.0, cx=c, cy=c, t0=0.0, t1=2 * math.pi, n=90: [(cx + rx * math.cos(t) * math.cos(rot) - ry * math.sin(t) * math.sin(rot), cy + rx * math.cos(t) * math.sin(rot) + ry * math.sin(t) * math.cos(rot)) for t in np.linspace(t0, t1, n)]
+    line = lambda pts, width=w - 4: d.line(pts, fill=255, width=int(width), joint="curve")
+    ring = lambda: d.ellipse((c - R, c - R, c + R, c + R), outline=255, width=w)
+    inside = True
+    if key == "gp":
+        V = [(c + R * math.cos(math.radians(45 * i + 22.5)), c + R * math.sin(math.radians(45 * i + 22.5))) for i in range(8)]; line(V + V[:2], w)
+        line([(c, c - R * 0.92), (c - R * 0.46, c), (c, c + R * 0.92)]); line([(c, c - R * 0.92), (c + R * 0.46, c), (c, c + R * 0.92)])
+        for y in (-0.40, 0.40): line([(c - R, c + R * y), (c + R, c + R * y)], w - 6)
+    elif key == "tailored":
+        ring()
+        for rot, ry in ((0.55, 0.30), (0.55, 0.62), (-0.75, 0.22), (-0.75, 0.55), (1.45, 0.40)): line(ell(R * 1.0, R * ry, rot), w - 8)
+    elif key == "spring":
+        ring()
+        for i in range(5):
+            an = math.radians(72 * i - 90); line(ell(R * 0.50, R * 0.30, an, c + R * 0.50 * math.cos(an), c + R * 0.50 * math.sin(an)), w - 8)
+        d.ellipse((c - R * 0.15, c - R * 0.15, c + R * 0.15, c + R * 0.15), fill=255)
+    elif key == "summer":
+        ring(); line(ell(R * 0.44, R, 0.0), w - 6)
+        for y, ph in ((-0.42, 0.0), (0.0, 1.6), (0.42, 3.1)): line([(x, c + R * y + 15 * math.sin((x - c) / 30.0 + ph)) for x in np.arange(c - R, c + R + 1, 4)], w - 8)
+    elif key == "autumn":
+        ring()
+        for rot in (math.pi / 4, -math.pi / 4):
+            for ry in (0.22, 0.62): line(ell(R, R * ry, rot), w - 6)
+    elif key == "winter":
+        O = [(c + R * math.cos(math.radians(60 * i - 90)), c + R * math.sin(math.radians(60 * i - 90))) for i in range(6)]; I = [(c + R * 0.50 * math.cos(math.radians(60 * i - 60)), c + R * 0.50 * math.sin(math.radians(60 * i - 60))) for i in range(6)]
+        line(O + O[:2], w); line(I + I[:2], w - 8)
+        for i in range(6): line([O[i], I[i]], w - 10); line([O[(i + 1) % 6], I[i]], w - 10)
+        inside = False
+    else:
+        ring()
+        for k in (-0.55, 0.0, 0.55): line([(c + R * k * math.cos((y - c) / R * 1.35) + 26 * math.sin((y - c) / 52.0 + k * 3), y) for y in np.arange(c - R, c + R + 1, 4)], w - 6)
+        for y in (-0.45, 0.45): line([(x, c + R * y + 16 * math.sin((x - c) / 44.0)) for x in np.arange(c - R, c + R + 1, 4)], w - 10)
+    a = np.array(m, np.float32) / 255
+    if inside and key != "gp":                                               # the inner lines end at the round edge
+        yy, xx = np.mgrid[0:512, 0:512]; a *= (np.hypot(xx - c, yy - c) <= R + 1)
+    elif key == "gp":
+        k8 = Image.new("L", (512, 512), 0); ImageDraw.Draw(k8).polygon([(c + (R + w / 2) * math.cos(math.radians(45 * i + 22.5)), c + (R + w / 2) * math.sin(math.radians(45 * i + 22.5))) for i in range(8)], fill=255); a *= np.array(k8, np.float32) / 255
+    return a
 def _needle(key):
     """the needle standing upright about the middle of a 512 picture (then turned): the strong part, and a pale part or None"""
     m = Image.new("L", (512, 512), 0); d = ImageDraw.Draw(m); pale = Image.new("L", (512, 512), 0); dp = ImageDraw.Draw(pale); c = 256
@@ -261,7 +299,7 @@ def _needle(key):
 def nav(key, fn):
     """the navigation card's picture at 512"""
     strong, soft = _needle(key); both = np.maximum(strong, soft) if soft is not None else strong
-    globe = _globe() * (1 - np.clip(ndi.maximum_filter(both, size=41), 0, 1)); im = fn(dict(a0=globe), False); k, dy, skew = NAVK[key]
+    globe = _globe(key) * (1 - np.clip(ndi.maximum_filter(both, size=41), 0, 1)); im = fn(dict(a0=globe), False); k, dy, skew = NAVK[key]
     def put(a):
         a = shrink(a, k * 1.16, dy)                                          # the needle reaches a little past the globe
         if skew: a = np.clip(ndi.affine_transform(a, [[1, 0], [skew, 1]], offset=[0, -skew * Cc], order=1), 0, 1)
