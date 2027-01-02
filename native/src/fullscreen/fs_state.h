@@ -30,7 +30,8 @@ enum { FS_THEME_COUNT = 8 };
 /* avail: bit k set = theme k's file is on the car (the installer puts only the chosen themes there, 12/31) */
 struct fs_theme { uint32_t magic; uint8_t type, applied, picked, state; int32_t code; uint8_t avail, pad[3]; };
 /* the left column's live values (12/31), from iDrive's own car data: v[0] revs, 1 speed km/h, 2 coolant degC, 3 oil degC,
-   4 torque Nm, 5 accelerator pedal %; have: bit k = v[k] is known. Twice a second while a screen shows. */
+   4 torque Nm, 5 accelerator pedal %; have: bit k = v[k] is known. Twice a second while a screen shows
+   (1.0.3: the start screen too, for its top line). */
 struct fs_side { uint32_t magic; uint8_t type, have, pad[2]; int16_t v[6]; };
 struct fs_odo { uint32_t magic; uint8_t type, pad[3]; int32_t km; };   /* the odometer, for the service screen */
 #endif

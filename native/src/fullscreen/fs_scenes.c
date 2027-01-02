@@ -303,11 +303,33 @@ static void fs_blit(const uint32_t *px, int w, int h, int dx, int dy) {
   }
 }
 
+/* the start screen's top line, between the title and the hint (1.0.3, owner 1/2: "the start screen should keep reading too"):
+   the car's live values from iDrive's own car data - the same ones as a screen's left column, nothing is asked of the engine.
+   6 = the gear, 0..5 = fs_side.v. The words are ones the font already has (tools/fullscreen/pack.py charset). */
+static void home_live(void) {
+  static const char *const nm[5] = {"기어", "속도", "RPM", "냉각수", "오일"}, *const un[5] = {"", "km/h", "", "°C", "°C"};
+  static const signed char what[5] = {6, 1, 0, 2, 3};
+  for (int i = 0; i < 5; i++) {
+    const int k = what[i], x = 292 + i * 152; char t[12]; uint32_t col = INK; int e;
+    snprintf(t, sizeof t, "--");
+    if (k == 6) {
+      const int c = A.host_gear; col = RED;
+      if (c == 1) snprintf(t, sizeof t, "N"); else if (c == 2) snprintf(t, sizeof t, "R"); else if (c == 3) snprintf(t, sizeof t, "P");
+      else if (c >= 5 && c <= 14) snprintf(t, sizeof t, "%d", c - 4);
+    } else if (A.side.magic && (A.side.have >> k & 1)) snprintf(t, sizeof t, "%d", (int)A.side.v[k]);
+    const int none = t[0] == '-' && t[1] == '-';
+    e = x + fs_text_w(1, 13, nm[i]) + 8; fs_text(1, 13, x, 42, nm[i], DIM, 0, 1);
+    fs_text(0, 24, e, 42, t, none ? DIM : col, 0, 1); e += fs_text_w(0, 24, t) + 5;
+    if (un[i][0] && !none) fs_text(1, 12, e, 45, un[i], DIM, 0, 1);
+  }
+}
+
 static void scene_home(int sel) {
   static const char *nm[6] = {"실시간", "변속", "런치", "고장 코드", "타이어", "정비"};
   static const char *wheel[4] = {"앞 왼쪽", "앞 오른쪽", "뒤 왼쪽", "뒤 오른쪽"};
   char t[96];
   fs_bg(S_BG_HOME);
+  home_live();
   for (int i = 0; i < 6; i++) {
     const int x = 40 + (i % 3) * 304, y = 88 + (i / 3) * 184, on = i == sel; uint32_t c = SUB;
     if (on) fs_put(S_TILE_ON, x, y, 0, 255);

@@ -102,6 +102,8 @@ function icon(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyle=c;g
 function home(){const d=demo(),low=st.p.map((v,k)=>v<2?k:-1).filter(k=>k>=0),nm=['앞 왼쪽','앞 오른쪽','뒤 왼쪽','뒤 오른쪽'];
  glow(RED,8,()=>poly([[40,26],[58,26],[46,58],[28,58]],RED));poly([[64,26],[74,26],[62,58],[52,58]],'#780a18');
  text(92,42,'MINI APPS',num(30),INK,'left','middle');text(1240,42,'돌려서 고르고 눌러서 엽니다',ko(14),DIM,'right','middle');
+ // 1.0.3: the top line's live values (the car: native/src/fullscreen/fs_scenes.c home_live)
+ [['기어',''+d.gear,'',RED],['속도',''+d.spd,'km/h',INK],['RPM',''+d.rpm,'',INK],['냉각수',d.cool.toFixed(0),'°C',INK],['오일',d.oil.toFixed(0),'°C',INK]].forEach((v,i)=>{const x=292+i*152;g.font=ko(13);let e=x+g.measureText(v[0]).width+8;text(x,42,v[0],ko(13),DIM,'left','middle');g.font=num(24);text(e,42,v[1],num(24),v[3],'left','middle');e+=g.measureText(v[1]).width+5;if(v[2])text(e,45,v[2],ko(12),DIM,'left','middle')});
  const L=[['실시간',d.boost.toFixed(2)+' bar · '+d.oil.toFixed(0)+'°C',INK],['변속','기어 '+d.gear+' · 알림 '+st.lim,INK],['런치','최고 '+st.bestM[st.lmode].toFixed(2)+' 초',INK],
   ['고장 코드',st.codes?st.codes+'건 저장됨':'없음',st.codes?RED:OKC],['타이어',low.length?(low.length>1?low.length+'개 바퀴':nm[low[0]])+' 낮음':'모두 정상',low.length?RED:OKC],['정비','엔진 오일 4,200 km',AMB]];
  L.forEach((r,i)=>{const x=40+(i%3)*304,y=88+Math.floor(i/3)*184,w=292,h=164,on=i===st.sel;

@@ -486,7 +486,8 @@ void fsTick() {
     fsButtonsTick();
     fsThemePoll();
     { static unsigned n = 0;                                 // the left column's live values, twice a second while a screen shows
-      if (g_fs.visible && g_fs.tab != FS_TAB_HOME && ++n % 5u == 0) {
+      // 1.0.3: on the start screen too (its top line shows them) - iDrive's own car data, already here; nothing more is read for it
+      if (g_fs.visible && ++n % 5u == 0) {
           struct fs_side s; memset(&s, 0, sizeof s);
           s.magic = FS_MAGIC; s.type = FS_SIDE;
           for (int k = 0; k < 6; ++k) if (g_cd[k].have) { s.have |= 1 << k; s.v[k] = static_cast<int16_t>(g_cd[k].value < -32000 ? -32000 : g_cd[k].value > 32000 ? 32000 : g_cd[k].value); }
