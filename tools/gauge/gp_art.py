@@ -11,7 +11,7 @@ make_boostdeck_extended.py, shift_art.py, launch_art.py)에 맞춰 우리 그림
   python3 tools/gauge/gp_art.py
 필요: Pillow, Noto Sans CJK(한글), Pretendard ExtraBold(숫자, OFL) — 경로는 아래 FONT_* 환경변수로 바꿀 수 있음.
 """
-import io, math, os, re
+import io, math, os, re, sys
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 try:                                       # build.py(CI)는 번호·배치 상수만 쓰므로 Pillow 없이도 읽히게
@@ -53,6 +53,14 @@ def canvas(w, h):
 
 def down(im):
     return im.resize((im.width // SS, im.height // SS), Image.LANCZOS)
+
+
+def clear_edges(im, n=2):
+    """가장자리 n px 투명 — 차가 그림을 늘려 그릴 때 반대쪽 끝 색이 번져 선이 생기는 것 막기."""
+    im = im.copy(); w, h = im.size; blank = Image.new("RGBA", (w, n), CLEAR)
+    im.paste(blank, (0, 0)); im.paste(blank, (0, h - n))
+    side = Image.new("RGBA", (n, h), CLEAR); im.paste(side, (0, 0)); im.paste(side, (w - n, 0))
+    return im
 
 
 def backdrop(theme, w, h):
@@ -123,6 +131,7 @@ BOOST_BUTTONS = (  # (x0, x1, 글자, 아이콘) — 바탕 기준 좌표, 높�
     # 12/20: 막대·원형도 칸 하나씩(사용자 요청) — 1·2번째 칸 열 아래, 게이지 구성은 4번째 칸 열, 설정은 RPM 칸 아래.
     (6, 246, "막대", None), (264, 504, "원형", None), (780, 1020, "게이지 구성", None), (1036, 1166, "설정", "gear"))
 BOOST_BTN_Y = (372, 416)
+BOOST_STYLE_ON = 56301   # 56301 막대 선택, 56302 원형 선택
 
 
 def boost_background(theme):
@@ -167,8 +176,8 @@ def boost_bar(step, steps, size, p, vertical=False):
             d.polygon([(x0 + (x1 - x0) * .5, max(sl * .5, top + sl * .5)), (x1, max(0, top)), (x1, H), (x0 + (x1 - x0) * .5, H)],
                       fill=(236, 52, 58, 255))
     else:
-        race_bar(d, 0, 0, min(w, 210) * SS, h * SS, f, p, edge=False)   # 화면 칸은 210 — 그 안에만 그림, 끝은 빨강→회색 그대로
-    return down(im)
+        race_bar(d, 1 * SS, 1 * SS, (min(w, 210) - 2) * SS, (h - 2) * SS, f, p, edge=False)   # 화면 칸은 210 — 그 안에만, 가장자리 1px 투명
+    return clear_edges(down(im), 1)
 
 
 def boost_dial(step, steps, p, empty=False):
@@ -220,6 +229,11 @@ def name_image(text, w, h, size):
 def boost_images(theme):
     p = pal(theme); out = {}
     out[56300] = png(boost_background(theme))
+    # 지금 고른 모양(막대/원형) 버튼을 빨갛게 — 바탕의 버튼 위에 겹치는 그림. 프로그램이 모양에 따라 56301/56302 ↔ 투명(57000)
+    for k, (x0, x1, t, ic) in enumerate(BOOST_BUTTONS[:2]):
+        w, h = x1 - x0, BOOST_BTN_Y[1] - BOOST_BTN_Y[0]
+        im, d = canvas(w, h); button_art(d, (0, 0, w, h), t, p, on=True, icon=ic)
+        out[BOOST_STYLE_ON + k] = png(down(im))
     # 실차 12/20: 8색으로 줄이면 빨강이 든 칸은 막대 끝 부드러운 픽셀이 붉게 잡혀(빈 칸만 회색) 끝 색이 제각각 → 색 줄이지 않음
     bars = {s: png(boost_bar(s, 32, (240, 12), p)) for s in range(33)}
     vbars = {s: png(boost_bar(s, 20, (40, 250), p, vertical=True)) for s in range(21)}
@@ -237,6 +251,10 @@ def boost_images(theme):
     chamfer(d, (0, 0, 1172 * SS - 1, 43 * SS - 1), 10 * SS, fill=(150, 20, 26, 255), outline=RED, width=2 * SS)
     out[56999] = png(down(warn))
     out[57000] = png(Image.new("RGBA", (1, 1), CLEAR))
+    import gp2   # GP2 그림(사용자 12/26 시안)으로 덮어씀
+    out.update(gp2.boost_art(KO_NAMES, png))
+    for k in gp2.DROP_IMAGES:
+        out.pop(k, None)
     return out
 
 
@@ -249,29 +267,27 @@ SH_OFF, SH_ON = 55914, 55915
 SH_SPEED_MPH, SH_RPM_LEGEND, SH_SCALE, SH_LOWER = 55916, 55917, 55918, 55919
 SH_SPEED_KMH = 56660
 SH_BG = 56661              # 우리가 더한 바탕(원작에는 없음)
-SH_TARGETS = tuple(range(6000, 8001, 100))
-SH_PRESETS = (6000, 6200, 6400, 6500, 6700, 7000)
+SH_TARGETS = (5000, 5500, 6000, 6500, 7000)   # 사용자 12/23: 다섯 가지만(프로그램 kShiftTargets 와 같음)
+SH_PRESETS = SH_TARGETS
+SH_DEFAULT = 3   # 6,500
 SH_MAX = 7000.0
 SH_W = 1104
 # 화면 배치(우리 XML 과 같게): 불빛 y10, 숫자 y108, SHIFT y215, 막대 y262(80), 눈금 y342(40), 프리셋 줄 y386..430
 SH_MARK_Y, SH_MARK_H = 253, 177
 SH_PRESET_Y = 133          # 표시 이미지 안에서 프리셋 줄 위치(= 386-253)
 SH_PRESET_H = 44
-SH_PRESET_X0, SH_PRESET_W, SH_PRESET_GAP = 120, 136, 10   # 첫 버튼 x(패널 기준), 폭, 간격; 마지막은 '100 단위 ›'
+SH_PRESET_X0, SH_PRESET_GAP = 120, 10   # 첫 버튼 x(패널 기준), 간격 — 폭은 다섯 칸 균등(shift_preset_boxes)
 
 
 def shift_preset_boxes():
-    boxes = []
-    for k in range(len(SH_PRESETS)):
-        x = SH_PRESET_X0 + k * (SH_PRESET_W + SH_PRESET_GAP); boxes.append((x, x + SH_PRESET_W))
-    x = SH_PRESET_X0 + len(SH_PRESETS) * (SH_PRESET_W + SH_PRESET_GAP); boxes.append((x, SH_W - 2))
-    return boxes
+    n = len(SH_PRESETS); w = (SH_W - 2 - SH_PRESET_X0 - (n - 1) * SH_PRESET_GAP) / n
+    return [(round(SH_PRESET_X0 + k * (w + SH_PRESET_GAP)), round(SH_PRESET_X0 + k * (w + SH_PRESET_GAP) + w)) for k in range(n)]
 
 
 def shift_images(theme):
     p = pal(theme); out = {}
-    # 변속 막대 — 우리 HUD Wide View 회전계(tachoRow)와 같은 M 색: 21칸 비스듬, ~3,000 하늘 / ~5,000 파랑 /
-    # ~6,000 주황 / 그 위 빨강, 꺼진 칸은 같은 색의 어두운 판. 변속 알림을 넘으면 켜진 칸이 전부 흰색(HUD 와 같음)
+    # 변속 막대 — HUD Wide View 회전계와 같은 M 색: 21칸 비스듬, ~3,000 하늘 / ~5,000 파랑 / ~6,000 주황 / 그 위 빨강,
+    # 꺼진 칸은 같은 색의 어두운 판. 변속 알림을 넘어도 색은 그대로(흰색으로 바뀌던 것 없앰, 사용자 12/23)
     def mcol(top):
         if top <= 3000: return (94, 200, 240, 255), (23, 54, 68, 255)
         if top <= 5000: return (47, 111, 214, 255), (19, 37, 74, 255)
@@ -288,7 +304,7 @@ def shift_images(theme):
             for i in range(N):
                 on, off = mcol((i + 1) * SH_MAX / N)
                 a_ = x0 + (x1 - x0) * i / N; b_ = x0 + (x1 - x0) * (i + 1) / N - 6
-                col = (WHITE if alert else on) if i < lit else off
+                col = on if i < lit else off
                 d.polygon([(a_ + sk, y0), (b_ + sk, y0), (b_, y1), (a_, y1)], fill=col)
             out[(SH_ALERT if alert else SH_SWEEP) + step] = png(im, 12)
     # 시프트 라이트 12칸: 흰 6 → 노랑 3 → 빨강 3, 13 = 전부 빨강(변속!)
@@ -312,8 +328,8 @@ def shift_images(theme):
         x = (20 + (SH_W - 40) * min(rpm, SH_MAX) / SH_MAX) * SS
         d.polygon([(x - 8 * SS, 0), (x + 8 * SS, 0), (x, 10 * SS)], fill=RED)
         for k, (bx0, bx1) in enumerate(boxes):
-            label = f"{SH_PRESETS[k]:,}" if k < len(SH_PRESETS) else "100 단위 ›"
-            on = k < len(SH_PRESETS) and SH_PRESETS[k] == rpm
+            label = f"{SH_PRESETS[k]:,}"
+            on = SH_PRESETS[k] == rpm
             button_art(d, (bx0, SH_PRESET_Y, bx1, SH_PRESET_Y + SH_PRESET_H), label, p, on=on, size=22)
         d.text((4 * SS, (SH_PRESET_Y + SH_PRESET_H / 2) * SS), "변속 알림", font=font(KB, 20), fill=WHITE if theme == "black" else (36, 36, 40, 255), anchor="lm")
         out[SH_MARK + i] = png(down(im), 64)
@@ -351,6 +367,10 @@ def shift_images(theme):
     out[SH_SCALE] = png(down(im))
     out[SH_LOWER] = png(Image.new("RGBA", (1, 1), CLEAR))
     out[SH_BG] = png(shift_background(theme))
+    import gp2   # GP2 그림(사용자 12/26 시안)으로 덮어씀
+    out.update(gp2.shift_art(sys.modules[__name__], png))
+    for k in list(out):
+        if gp2.SHIFT_DROP(k): out.pop(k)
     return out
 
 
@@ -429,9 +449,13 @@ def launch_images(theme):
         out[L_STATUS + k] = png(down(im))
     for step in range(L_BAR_STEPS + 1):
         im, d = canvas(1008, 22)
-        race_bar(d, 0, 0, 1008 * SS, 22 * SS, step / L_BAR_STEPS, p, slant=14 * SS, edge=False)
-        out[L_BAR + step] = png(down(im), 16)
+        race_bar(d, 1 * SS, 1 * SS, 1006 * SS, 20 * SS, step / L_BAR_STEPS, p, slant=13 * SS, edge=False)   # 가장자리 1px 투명(차가 늘려 그릴 때 반대쪽 끝 색 번짐 방지)
+        out[L_BAR + step] = png(clear_edges(down(im), 1), 16)
     out[L_CLEAR] = png(Image.new("RGBA", (1, 1), CLEAR))
+    import gp2   # GP2 그림(사용자 12/26 시안)으로 덮어씀(None = 뺌)
+    for k, v in gp2.launch_art(sys.modules[__name__], png).items():
+        if v is None: out.pop(k, None)
+        else: out[k] = v
     return out
 
 
@@ -455,7 +479,10 @@ def codes_background(theme):
 
 
 def codes_images(theme):
-    return {E_BG: png(codes_background(theme)), 56701: png(Image.new("RGBA", (1, 1), CLEAR))}
+    import gp2   # GP2 그림(사용자 12/26 시안)
+    out = {E_BG: png(codes_background(theme)), 56701: png(Image.new("RGBA", (1, 1), CLEAR))}
+    out.update(gp2.codes_art(sys.modules[__name__], png))
+    return out
 
 
 APPS = {"BoostDeck": boost_images, "ShiftDeck": shift_images, "LaunchDeck": launch_images, "EngineCodes": codes_images}
@@ -464,6 +491,37 @@ APPS = {"BoostDeck": boost_images, "ShiftDeck": shift_images, "LaunchDeck": laun
 def cover():
     """설정 목록 뒤를 가리는 화면 전체 어두운 판(순정 스포츠 테마 차콜과 비슷, 살짝 비침)."""
     return Image.new("RGBA", (1280, 480), (24, 24, 27, 244))
+
+
+def strip_images():
+    """왼쪽 탭(GP). 덱마다 off/on — off: 투명 + 왼쪽 위 대각선 빨간 바, on: 빨강 채움. 글자 크기는 가장 긴 이름에 맞춰 통일."""
+    import merge_apps as M
+    p = pal("black"); W, H = M.STRIP_W, M.STRIP_H
+    labels = M.STRIP_LABELS
+    probe, pd = canvas(W, H)
+    sz = 21 * SS; longest = max(labels, key=len)
+    while pd.textlength(longest, font=font(NAME_FONT, sz)) > (W - 18) * SS and sz > 12 * SS:
+        sz -= SS
+    fnt = font(NAME_FONT, sz)
+    def tab(label, on):
+        im, d = canvas(W, H)
+        box = (3 * SS, 3 * SS, (W - 3) * SS, (H - 3) * SS)
+        fill = (RED[0], RED[1], RED[2], 235) if on else (0, 0, 0, 0)   # off 는 투명(순정 테마 비침), 선택만 레드
+        chamfer(d, box, 12 * SS, fill=fill, outline=p["edge"], width=2 * SS)
+        if not on:
+            x0, y0, c = box[0], box[1], 12 * SS          # GP 레드 — 좌측 위 챔퍼와 나란한 대각선 바
+            inv, off, th = 0.70710678, 0, 5 * SS   # off=0: 챔퍼 대각선 선에 밀착, 얇게
+            A = (x0 + c + off * inv, y0 + off * inv); B = (x0 + off * inv, y0 + c + off * inv)
+            A2 = (A[0] + th * inv, A[1] + th * inv); B2 = (B[0] + th * inv, B[1] + th * inv)
+            d.polygon([A, B, B2, A2], fill=RED)
+        d.text(((W / 2) * SS, (H / 2) * SS), label, font=fnt, fill=(WHITE if on else p["ink"]), anchor="mm")
+        return png(down(im))
+    out = {}
+    import gp2   # GP2(사용자 12/26 시안): 어두운 칸 + 아이콘 + 이름, 선택 = 빨강
+    for i, label in enumerate(labels):
+        out[M.STRIP_ICON_IMG + i] = png(gp2.tab_image(label, i, False, W, H))
+        out[M.STRIP_ICON_IMG_ON + i] = png(gp2.tab_image(label, i, True, W, H))
+    return out
 
 
 def main():
@@ -478,6 +536,13 @@ def main():
                     info = ZipInfo(f"{ident}.png", date_time=(2026, 12, 19, 0, 0, 0))
                     zf.writestr(info, imgs[ident], ZIP_DEFLATED)
             print(theme, app, len(imgs), "images", z.stat().st_size // 1024, "kB")
+    # 스트립 아이콘(테마 무관, 공유) → art/strip.zip
+    simgs = strip_images()
+    sz = OUT / "strip.zip"
+    with ZipFile(sz, "w", ZIP_DEFLATED) as zf:
+        for ident in sorted(simgs):
+            zf.writestr(ZipInfo(f"{ident}.png", date_time=(2026, 12, 19, 0, 0, 0)), simgs[ident], ZIP_DEFLATED)
+    print("strip", len(simgs), "icons", sz.stat().st_size // 1024, "kB")
 
 
 if __name__ == "__main__":

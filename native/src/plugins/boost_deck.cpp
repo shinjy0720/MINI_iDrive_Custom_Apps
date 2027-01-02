@@ -1,6 +1,9 @@
 // Native NBT EVO RA plugin. Models are touched only on the HMI dispatcher.
 // Network diagnostics run in the separate collector process, never in HmiMain3D.
 #include "plugin_factory.h"
+#include "deck_base.h"
+#include "fs_link.h"
+#include "deck_dir.h"
 #include "deck_accent.h"
 #include "gauge_core.h"
 #include "dial_scales.h"
@@ -39,7 +42,13 @@ const unsigned kActivePollIntervalMs = 25u;
 const unsigned kIdlePollIntervalMs = 250u;
 // Without a new packet the display only changes when a reading goes stale (2.5 s or more).
 const unsigned kStaleCheckMs = 250u;
-const char kCollector[] = "/var/opt/hmi/data/ID5/Plugins/BoostDeck/boostdeck-collector-qnx";
+const unsigned kMostHoldMs = 10000u;   // MOST: 화면 숫자 유지 시간
+const char kCollector[] = DECK_DIR("BoostDeck") "boostdeck-collector-qnx";
+// 12/24: MINI(MOST) 전용 빠른 수집기 — 한 요청에 여러 값(native/src/tools/most_collector.c). 원작 수집기는 HSFZ(gateway-ip 있을 때)와 경고음.
+const char kMostCollector[] = DECK_DIR("BoostDeck") "mini-most-collector-qnx";
+#ifndef X_OK
+#define X_OK 1
+#endif
 const char kPreferences[] = "/var/opt/hmi/data/ID5/BoostDeck.prefs";
 const unsigned kBarCount = 9;
 const unsigned kVerticalSlot = 8;
@@ -54,6 +63,33 @@ const unsigned kTransparent = 57000;
 const unsigned kDialFirst = 57001;
 const unsigned kCircularSteps = 12;
 const unsigned kAlertSignals[] = {BD_COOLANT, BD_OIL_TEMP, BD_OIL};
+// GP2 화면(사용자 12/26 시안): 숫자를 그림으로 — 칸마다 글자칸 5개(오른쪽 맞춤) + 단위 그림, 가운데 칸(9번째)은 큰 숫자를
+// 가운데 맞춤(5칸/4칸 두 벌 중 글자 수 홀짝에 맞는 쪽). 그림 번호는 tools/gauge/gp_art.py(G2_*)와 같아야 함.
+// 글자 그림: 0~9 숫자, 10~19 '숫자.'(점을 앞 숫자에 붙임), 20 '-'. 빈칸 = 투명.
+const unsigned kGlyphSmall = 61000u, kGlyphBig = 61030u;
+const unsigned kUnitSmall = 61060u, kUnitBig = 61080u;
+const unsigned kBarRightFirst = 61100u;   // 오른쪽 칸 막대(오른쪽→왼쪽), 33단계
+const unsigned kNameRightFirst = 61140u;  // 칸 이름(오른쪽 맞춤 그림) + 신호 — 양쪽 칸(12/26 한 줄 배치)
+const unsigned kStatusOk = 61190u;        // 경고 없을 때 상태 줄 표시(초록 점)
+const unsigned kStatusOff = 61191u;       // 경고 3개 모두 꺼짐(회색 점)
+const unsigned kCellModel = 1400u;        // 칸 i: 1400+i*10+k(글자칸 0~4), +5 단위. 가운데: 1480~1484(5칸) 1485~1488(4칸) 1489 단위
+const unsigned kRowCells = 5;
+const char* const kUnitNames[] = {"", "bar", "psi", "kPa", "deg", "\260C", "\260F", "%", "V", "rpm", "km/h", "mph", "g/s", "L/h"};
+unsigned unitIndex(const char* u) {
+    for (unsigned k=0;k<sizeof kUnitNames/sizeof kUnitNames[0];++k) if (!strcmp(u,kUnitNames[k])) return k;
+    return 0;
+}
+// "102.0" → 글자 그림 번호들(점은 앞 숫자에 붙임). 돌려주는 값 = 글자 수
+unsigned glyphCodes(const char* text, unsigned char* out, unsigned max) {
+    unsigned n=0;
+    for (const char* c=text; *c && n<max; ++c) {
+        if (*c>='0' && *c<='9') {
+            if (c[1]=='.') { out[n++]=static_cast<unsigned char>(10+(*c-'0')); ++c; }
+            else out[n++]=static_cast<unsigned char>(*c-'0');
+        } else if (*c=='-') out[n++]=20;
+    }
+    return n;
+}
 const char* const kSettingLabels[] = {
     "Pressure", "Speed", "Temperature", "Gauge style", "Alert mode",
     "Coolant high", "Oil temp high", "Oil pressure low"
@@ -90,7 +126,7 @@ const char kAssignments[] = "/var/opt/hmi/data/ID5/BoostDeck.signals";
 
 }
 
-class BoostDeck : public bmw::PluginApp {
+class BoostDeck : public DECK_BASE {
     int fd_;
     unsigned poll_generation_;
     unsigned gaugeAccent_;
@@ -108,6 +144,7 @@ class BoostDeck : public bmw::PluginApp {
     uint64_t retry_at_;
     unsigned char signals_[2][kBarCount];
     bool diesel_;
+    bool most_;   // 컬렉터가 MOST 로 읽는 중(느림)
     unsigned editing_;
     void loadAssignments();
     void updateAssignments();
@@ -121,6 +158,8 @@ class BoostDeck : public bmw::PluginApp {
     void restartCollector();
     char labels_[kBarCount][128];
     unsigned images_[kBarCount], dials_[kBarCount];
+    unsigned cells_[kBarCount][10];   // 마지막으로 보낸 글자칸·단위 그림(같으면 안 보냄)
+    void showCells(unsigned slot, const char* number, const char* unit);
     // What each gauge was last built from; an unchanged gauge needs no formatting.
     struct Shown { bool valid, fresh, circular; unsigned signal, units; double value; };
     Shown shown_[kBarCount];
@@ -128,10 +167,10 @@ class BoostDeck : public bmw::PluginApp {
 public:
     BoostDeck(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned maj, unsigned mn,
               bmw::RHMIInterfaceVersion rhmi, const bmw::Bundle& cfg, const bmw::Bundle& res)
-        : bmw::PluginApp(d,name,maj,mn,rhmi,cfg,res), fd_(-1), poll_generation_(0),
+        : DECK_BASE(d,name,maj,mn,rhmi,cfg,res), fd_(-1), poll_generation_(0),
           received_(0), refreshed_(0), collector_(-1), stopping_(false), gauges_visible_(false),
-          tone_(-1), last_tone_(0), alert_mask_(0),
-          retry_at_(0), diesel_(false), editing_(kBarCount) {
+          tone_(-1), last_tone_(0), alert_mask_(0x80000000u),
+          retry_at_(0), diesel_(false), most_(false), editing_(kBarCount) {
         resetDisplay();
     }
     virtual ~BoostDeck() { shutdown(); }
@@ -139,6 +178,50 @@ public:
     virtual bool onFinalize() { shutdown(); return true; }
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data);
     bool gaugeVisibility(const bmw::Parcel&);
+    bool shown(bool);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    virtual void fsShown(bool on) { shown(on); }
+    // 1.0.5: the settings screen drawn by us (the same steps as the option list's changeGauge / changeSetting / changeProfile)
+    virtual int fsCellSignal(int slot) { return slot>=0 && slot<static_cast<int>(kBarCount) ? signals_[diesel_][slot] : -1; }
+    virtual bool fsSetCell(int slot, int signal) {
+        if (slot<0 || slot>=static_cast<int>(kBarCount) || signal<0 || signal>=static_cast<int>(BD_COUNT)) return false;
+        unsigned char& selected=signals_[diesel_][slot];
+        if (selected==signal) return true;
+        const unsigned char before=selected;
+        selected=static_cast<unsigned char>(signal);
+        if (saveAssignments()) { assignmentsChanged(); return true; }
+        selected=before;
+        return false;
+    }
+    virtual void fsSettingText(int row, char* text, unsigned size) {
+        if (!size) return;
+        text[0]=0;
+        if (row==100) snprintf(text,size,"%s",diesel_ ? "\xEB\x94\x94\xEC\xA0\xA4" : "\xEA\xB0\x80\xEC\x86\x94\xEB\xA6\xB0");   // 디젤 / 가솔린
+        else if (row>=0 && row<static_cast<int>(BOOST_SETTING_COUNT)) {
+            char value[32];
+            settingValue(preferences_,static_cast<unsigned>(row),preferences_.choice[row],value,sizeof value);
+            const char* shown=koValue(value);
+            if (shown!=value) { snprintf(text,size,"%s",shown); return; }
+            unsigned n=0;                                     // the degree sign of the unit texts is one Latin-1 byte: as UTF-8 for the picture
+            for (const char* p=value; *p && n+3<size; ++p) { if (static_cast<unsigned char>(*p)==0xB0u) text[n++]='\xC2'; text[n++]=*p; }
+            text[n]=0;
+        }
+    }
+    virtual void fsNextSetting(int row) {
+        if (row==100) {
+            diesel_=!diesel_;
+            if (saveAssignments()) assignmentsChanged(); else diesel_=!diesel_;
+        } else if (row>=0 && row<static_cast<int>(BOOST_SETTING_COUNT)) {
+            BoostPreferences changed=preferences_;
+            changed.choice[row]=static_cast<unsigned char>((changed.choice[row]+1u)%kBoostChoices[row]);
+            if (!changed.save(kPreferences)) return;
+            preferences_=changed;
+            if (row>=static_cast<int>(BOOST_COOLANT_ALERT)) { alerts_.reset(static_cast<unsigned>(row)-BOOST_COOLANT_ALERT); restartCollector(); }
+            updateSettings();
+            refresh();
+        }
+    }
+#endif
     bool changeDctTemperature(const bmw::Parcel&) {
         const bool saved=toggleDctTemperature();
         if (saved) restartCollector();
@@ -223,7 +306,7 @@ public:
     }
     void resetDisplay() {
         memset(&frame_,0,sizeof frame_); memset(labels_,0,sizeof labels_);
-        memset(images_,0,sizeof images_); memset(dials_,0,sizeof dials_);
+        memset(images_,0,sizeof images_); memset(dials_,0,sizeof dials_); memset(cells_,0,sizeof cells_);
         memset(shown_,0,sizeof shown_);
         received_=0;
     }
@@ -318,8 +401,9 @@ static uint64_t g_show_settings_at = 0;
 // (XML actionEvent 9910 = 막대 2060, 9911 = 원형 2061). 그 실행이 게이지 화면을 다시 열어 보임 신호가 또 오므로 3초 안에는 다시 안 함.
 static uint64_t g_click_at = 0, g_last_click = 0;
 static bool g_was_hidden = false;
+static int g_shown_style = -1;   // 막대/원형 버튼 표시 — 화면이 다시 보이면 다시 보냄
 
-static void settingsButtonVisible(bmw::PluginApp* app, bool on) {
+template <class A> static void settingsButtonVisible(A* app, bool on) {
     for (unsigned i = 0; i < sizeof kTouchButtons / sizeof kTouchButtons[0]; ++i) {
         bmw::Parcel value(on);
         app->setProperty(kTouchButtons[i], kPropVisible, value);
@@ -328,8 +412,18 @@ static void settingsButtonVisible(bmw::PluginApp* app, bool on) {
 
 bool BoostDeck::gaugeVisibility(const bmw::Parcel& event) {
     bool visible;
-    if (!event.readBool(visible) || gauges_visible_==visible) return true;
+    if (!event.readBool(visible)) return true;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    return true;                     // the host decides (fsShown)
+#else
+    return shown(visible);
+#endif
+}
+bool BoostDeck::shown(bool visible) {
+    if (gauges_visible_==visible) return true;
     gauges_visible_=visible;
+    fsl_visible(FS_TAB_BOOST,visible);
+    if (visible) g_shown_style=-1;
     if (!visible) { settingsButtonVisible(this,false); g_show_settings_at=0; g_click_at=0; g_was_hidden=true; }
     else {
         const uint64_t now=bd_mono_ms();
@@ -355,12 +449,15 @@ bool BoostDeck::gaugeVisibility(const bmw::Parcel& event) {
 void BoostDeck::startVisibleCollector() {
     if (!gauges_visible_ || collector_>0 || fd_<0 ||
         bd_mono_ms()<retry_at_) return;
-    const DiagnosticGateway gateway("/var/opt/hmi/data/ID5/Plugins/" "BoostDeck" "/gateway-ip.txt");
+    const DiagnosticGateway gateway(DECK_DIR("BoostDeck") "gateway-ip.txt");
     unsigned mask=0;
     for (unsigned i=0;i<kBarCount;++i) mask |= 1u << signals_[diesel_][i];
     for (unsigned i=0;i<3;++i)
         if (preferences_.choice[BOOST_COOLANT_ALERT+i]) mask |= 1u<<kAlertSignals[i];
     if (preferences_.choice[BOOST_OIL_PRESSURE_ALERT]) mask |= 1u<<BD_RPM;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    mask |= 1u<<BD_SPEED;            // the speed under the gear in the full-screen picture (the shift screen's reader is off here)
+#endif
     char selected[16];
     snprintf(selected,sizeof selected,"%u",mask);
     const char *args[]={kCollector,"--host",gateway.host(),"--session","--signals",selected,
@@ -368,7 +465,13 @@ void BoostDeck::startVisibleCollector() {
     unsigned next=8;
     if (mask & (1u<<BD_ETHANOL)) args[next++]="--ethanol";
     if (diesel_) args[next]="--diesel";
-    collector_=launch(args,-1);
+    most_=!strcmp(gateway.transport(),"most");
+    if (most_ && access(kMostCollector,X_OK)==0) {
+        const char *fast[]={kMostCollector,"--signals",selected,diesel_ ? "--diesel" : 0,0};
+        collector_=launch(fast,-1);
+    } else {
+        collector_=launch(args,-1);
+    }
     retry_at_=bd_mono_ms()+2000;
 }
 
@@ -382,7 +485,9 @@ void BoostDeck::updateSettings() {
         ko::text(this,120u+row,label);
         for (unsigned choice=0;choice<kBoostChoices[row];++choice) {
             settingValue(preferences_,row,choice,value,sizeof value);
-            ko::text(this,700u+row*20u+choice,koValue(value));
+            // 0.9.50 (owner 1/1: no telling what is picked, in the realtime options too): the picked line says so in its text
+            if (preferences_.choice[row]==choice) { char picked[64]; snprintf(picked,sizeof picked,ko::on() ? "%s (\xEC\x84\xA0\xED\x83\x9D\xEB\x90\xA8)" : "%s (selected)",koValue(value)); ko::text(this,700u+row*20u+choice,picked); }
+            else ko::text(this,700u+row*20u+choice,koValue(value));
             updateModel(5000u+row*20u+choice,preferences_.choice[row]==choice);
         }
     }
@@ -418,7 +523,11 @@ void BoostDeck::updateAlerts(uint64_t now, uint64_t elapsed) {
             mask|=1u<<i;
         chime=chime || entered;
     }
-    if (mask!=alert_mask_) {
+    // GP2(사용자 12/26): 경고 3개가 모두 꺼져 있으면 '정상' 대신 '경고 꺼짐'(아무것도 판단하지 않으니까)
+    const bool all_off=!preferences_.choice[BOOST_COOLANT_ALERT] && !preferences_.choice[BOOST_OIL_TEMP_ALERT] &&
+                       !preferences_.choice[BOOST_OIL_PRESSURE_ALERT];
+    const unsigned state=mask | (all_off ? 0x10u : 0u);
+    if (state!=alert_mask_) {
         static const char* const en[]={"Coolant hot", "Oil temp high", "Oil pressure low"};
         static const char* const kr[]={"냉각수 온도 높음", "엔진 오일 온도 높음", "유압 낮음"};
         const char* const* text=ko::on() ? kr : en;
@@ -429,9 +538,11 @@ void BoostDeck::updateAlerts(uint64_t now, uint64_t elapsed) {
             if (*banner) strcat(banner," | ");
             strcat(banner,text[priority[i]]);
         }
-        ko::text(this,119u,banner);
-        updateModel(68u,bmw::ImageID(mask ? 56999u : kTransparent));
-        alert_mask_=mask;
+        if (!*banner) strcpy(banner,all_off ? (ko::on() ? "경고 꺼짐" : "Alerts off") : (ko::on() ? "정상 — 모든 값이 범위 안" : "OK — all values in range"));
+        // 12/26: 글자는 그림(가운데 맞춤, 61190 정상 / 61191 꺼짐 / 61191+mask 경고)으로 — 글자 칸은 비움(banner 는 영어판용으로 남김)
+        ko::text(this,119u,ko::on() ? "" : banner);
+        updateModel(68u,bmw::ImageID(mask ? kStatusOff+(mask&7u) : all_off ? kStatusOff : kStatusOk));
+        alert_mask_=state;
     }
     if (chime && !preferences_.choice[BOOST_CHIME] && tone_<0 &&
         (!last_tone_ || now-last_tone_>=12000)) {
@@ -452,7 +563,7 @@ void BoostDeck::postPoll() {
 }
 
 bool BoostDeck::invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
-    if (key!=kPollKey) return bmw::PluginApp::invokeDataUpdate(key,data);
+    if (key!=kPollKey) return DECK_BASE::invokeDataUpdate(key,data);
     unsigned generation;
     if (!data.readUInt32(generation)) return false;
     if (fd_<0 || generation!=poll_generation_) return true;
@@ -463,10 +574,18 @@ bool BoostDeck::invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
 
 void BoostDeck::poll() {
     if (g_show_settings_at && bd_mono_ms()>=g_show_settings_at) { g_show_settings_at=0; settingsButtonVisible(this,true); }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    // Full-screen build: this page is under our picture, the preview this click was made to clear is never seen. And here the
+    // click is a jump to the gauge screen that iDrive did not ask for: the page turns "visible" at other moments than in the
+    // plain build (the start screen's previews, the screens that hang under it), so it could pull the driver out of an option
+    // list (car 12/30: "gauge layout" would not open). Not done.
+    g_click_at=0;
+#else
     if (g_click_at && bd_mono_ms()>=g_click_at) {
         g_click_at=0; g_last_click=bd_mono_ms();
         triggerEvent(preferences_.choice[BOOST_STYLE] ? 9911u : 9910u);
     }
+#endif
     reapCollector();
     reapTone();
     startVisibleCollector();
@@ -572,9 +691,14 @@ void BoostDeck::updateAssignments() {
         ko::text(this,340u+i,name);
         const unsigned signal=signals_[diesel_][i];
         const char* caption=kGaugeCaptions[signal][i==kVerticalSlot];
+#ifdef MINIAPPS
+        Quiet quiet(this);
+#endif
         updateModel(370u+i,bmw::BasicString<char>(caption));
         // 칸 이름은 그림(한글, GP 글씨체)으로: 59000 + 신호*2 (+1 세로 칸)
-        updateModel(390u+i,bmw::ImageID(kKoNameImageFirst+signal*2u+(i==kVerticalSlot ? 1u : 0u)));
+        // GP2(12/26 한 줄 배치): 양쪽 8칸 = 오른쪽 맞춤 이름(61140+신호), 가운데 = 가운데 맞춤(59000+신호*2+1)
+        updateModel(390u+i,bmw::ImageID(i==kVerticalSlot ? kKoNameImageFirst+signal*2u+1u :
+                                         kNameRightFirst+signal));   // 12/26: 왼쪽·오른쪽 모두 숫자 왼쪽 + 이름 오른쪽(한 줄)
     }
     ko::text(this,360u,diesel_ ? ko::pick("Engine profile: Diesel","엔진 종류: 디젤") : ko::pick("Engine profile: Gasoline","엔진 종류: 가솔린"));
     updateModel(5210u,!diesel_);
@@ -601,16 +725,87 @@ void BoostDeck::assignmentsChanged() {
     updateAssignments();
 }
 
+void BoostDeck::showCells(unsigned slot, const char* number, const char* unit) {
+    unsigned char g[8];
+    const bool big=slot==kVerticalSlot;
+    const unsigned n=glyphCodes(number,g,big ? 5 : kRowCells);
+    const unsigned base=big ? kGlyphBig : kGlyphSmall;
+    unsigned want[10];
+    unsigned models[10], count=0;
+    if (!big) {   // 왼쪽·오른쪽 칸 모두(사용자 12/26): 왼쪽부터 숫자, 바로 뒤 칸에 단위
+        for (unsigned k=0;k<=kRowCells;++k) {
+            want[count]=k<n ? base+g[k] : k==n ? kUnitSmall+unitIndex(unit) : kTransparent;
+            models[count++]=kCellModel+slot*10u+k;
+        }
+    } else {      // 가운데: 글자 수가 홀수면 5칸 벌, 짝수면 4칸 벌(반 칸 어긋난 자리)에 가운데 맞춤
+        const bool odd=n%2u==1u;
+        const unsigned cells=odd ? 5u : 4u, at=(cells-(n<cells ? n : cells))/2u;
+        for (unsigned k=0;k<9;++k) {
+            const bool five=k<5;
+            const unsigned kk=five ? k : k-5;
+            unsigned img=kTransparent;
+            if (five==odd && kk>=at && kk-at<n) img=base+g[kk-at];
+            want[count]=img; models[count++]=kCellModel+80u+k;
+        }
+        want[count]=kUnitBig+unitIndex(unit); models[count++]=kCellModel+89u;
+    }
+    for (unsigned k=0;k<count;++k) {
+        if (cells_[slot][k]==want[k]) continue;
+        updateModel(models[k],bmw::ImageID(want[k]));
+        cells_[slot][k]=want[k];
+    }
+}
+
 void BoostDeck::refresh() {
     const uint64_t now=bd_mono_ms();
     const uint64_t elapsed=received_ ? now-received_ : static_cast<uint64_t>(BD_STALE_MS);
     updateAlerts(now,elapsed);
-    const bool circular=preferences_.choice[BOOST_STYLE]!=0;
+#ifdef MINIAPPS
+    Quiet quiet(this);   // 0.9.15, full-screen build: nothing of the cells goes to the covered iDrive screen
+#endif
+    const bool circular=false;   // GP2: 막대만(원형 칸 없음)
+    // 지금 모양 버튼 빨강 표시(gp_xml 모델 680 막대 / 681 원형, 그림 56301/56302, 투명 57000)
+    if (g_shown_style!=(circular ? 1 : 0)) {
+        g_shown_style=circular ? 1 : 0;
+        updateModel(680u,bmw::ImageID(circular ? 57000u : 56301u));
+        updateModel(681u,bmw::ImageID(circular ? 56302u : 57000u));
+    }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    struct fs_boost fsb; memset(&fsb,0,sizeof fsb); fsb.type=FS_BOOST;   // the same values for the full-screen picture
+#endif
     for (unsigned i=0;i<kBarCount;++i) {
         const unsigned signal=signals_[diesel_][i];
-        const bool fresh=received_ && bd_is_fresh(&frame_,signal,elapsed);
-        const double value=fresh ? frame_.value[signal] : 0;
+        // MINI(MOST, 12/24 실차 영상): 값마다 2.5~3.5 초보다 늦게 와서 숫자와 '--' 가 번갈아 깜빡임 →
+        // MOST 일 때는 화면 숫자만 마지막 값을 kMostHoldMs 동안 둠(경고 판단은 그대로 엄격).
+        bool fresh=received_ && (bd_is_fresh(&frame_,signal,elapsed) ||
+            (most_ && signal<BD_COUNT && (frame_.valid & (1u<<signal)) &&
+             elapsed<kMostHoldMs && frame_.age_ms[signal]<kMostHoldMs-elapsed));
+        double value=fresh ? frame_.value[signal] : 0;
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        if (!fresh) {                    // 0.9.14: nothing from the engine's reader -> what iDrive itself has of it
+            const int what=signal==BD_RPM ? 0 : signal==BD_SPEED ? 1 : signal==BD_COOLANT ? 2 : signal==BD_OIL_TEMP ? 3 : signal==BD_ACCELERATOR ? 5 : -1;
+            int cv=0;
+            if (what>=0 && fsl_car(what,&cv)) { fresh=true; value=cv; }
+        }
+#endif
         const unsigned units=preferences_.units(signal);
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+        {
+            struct fs_cellv& c=fsb.c[i<9 ? i : 8];
+            c.signal=static_cast<uint8_t>(signal);
+            if (fresh) {
+                double r=bd_display_selected(signal,value,units);
+                if (signal==BD_BOOST && fabs(r)<0.05) r=0;
+                const int dec=signal==BD_BATTERY || signal==BD_LAMBDA_TARGET ? 2 : signal==BD_RPM || signal==BD_RAIL || signal==BD_ETHANOL ? 0 : 1;
+                snprintf(c.val,sizeof c.val,"%.*f",dec,r);
+                snprintf(c.unit,sizeof c.unit,"%s",bd_unit_selected(signal,units));
+                const int fill=bd_bar(signal,value);
+                c.frac=static_cast<uint8_t>(fill<0 ? 0 : fill>1000 ? 100 : fill/10);
+                c.flags=1;
+                for (unsigned a=0;a<3;++a) if (signal==kAlertSignals[a] && (alert_mask_ & (1u<<a))) c.flags|=2;   // this page's own warning
+            }
+        }
+#endif
         Shown& shown=shown_[i];
         if (shown.valid && shown.fresh==fresh && shown.circular==circular && shown.signal==signal &&
             shown.units==units && shown.value==value) continue;
@@ -619,7 +814,7 @@ void BoostDeck::refresh() {
         char label[128];
         const bool vertical=i==kVerticalSlot;
         const unsigned steps=vertical ? kVerticalSteps : kDialSteps;
-        unsigned image=circular ? kTransparent : vertical ? kVerticalFirst : kBarFirst;
+        unsigned image=circular ? kTransparent : vertical ? kVerticalFirst : i>=4 ? kBarRightFirst : kBarFirst;
         unsigned dial=circular ? kDialFirst : kTransparent;
         if (fresh) {
             const char *unit=bd_unit_selected(signal,units);
@@ -629,6 +824,9 @@ void BoostDeck::refresh() {
                 signal==BD_RPM || signal==BD_RAIL || signal==BD_ETHANOL ? 0 : 1;
             snprintf(label,sizeof label,"%.*f%s%s",decimals,reading,
                      *unit && *unit!='%' ? " " : "",unit);
+            char number[32];
+            snprintf(number,sizeof number,"%.*f",decimals,reading);
+            showCells(i,number,unit);
             const int fill=bd_bar(signal,value);
             if (circular) {
                 const unsigned step=(fill*kCircularSteps+500)/1000;
@@ -639,6 +837,7 @@ void BoostDeck::refresh() {
             }
         } else {
             strcpy(label,"--");
+            showCells(i,"--","");
         }
         if (image!=images_[i]) {
             updateModel(320u+i,bmw::ImageID(image));
@@ -653,9 +852,26 @@ void BoostDeck::refresh() {
             strcpy(labels_[i],label);
         }
     }
+#if defined(MINIAPPS) && defined(MINIAPPS_FS)
+    fsb.pad[0]=(alert_mask_ & 0x10u) ? 1 : 0;                  // all three warnings switched off
+    fsb.pad[1]=static_cast<uint8_t>(alert_mask_ & 7u);        // which warnings are on now: 1 coolant, 2 oil temperature, 4 oil pressure
+    {   // pad[2]: the speed, km/h + 1 (0 = none)
+        const bool have=received_ && (frame_.valid & (1u<<BD_SPEED)) && elapsed<kMostHoldMs && frame_.age_ms[BD_SPEED]<kMostHoldMs-elapsed;
+        double v=have ? frame_.value[BD_SPEED] : -1;
+        if (v<0) { int cv=0; if (fsl_car(1,&cv)) v=cv; }
+        fsb.pad[2]=static_cast<uint8_t>(v<0 ? 0 : v>253 ? 254 : static_cast<int>(v+.5)+1);
+    }
+    fsl_send(&fsb,sizeof fsb);
+#endif
 }
 
 extern "C" {
+#ifndef MINIAPPS
 PluginAppInfo pluginAppInfo = {1, "BoostDeck", "owner-development", 1,
                               create_app<BoostDeck>, destroy_app};
+#else
+// MINI APPS: 호스트가 이 덱을 만들어 품는다 (개별 pluginAppInfo 는 병합 빌드에서 제외).
+miniapps::SubApp* make_BoostDeck(bmw::IDispatcher& d, bmw::BasicString<char> n, bmw::RHMIInterfaceVersion v,
+                             const bmw::Bundle& c, const bmw::Bundle& r) { return new BoostDeck(d, n, 1u, 0u, v, c, r); }
+#endif
 }

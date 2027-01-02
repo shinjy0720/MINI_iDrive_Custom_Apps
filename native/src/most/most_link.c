@@ -185,6 +185,7 @@ static void h_target_down(void *u)
 
 /* A FktID 0x050 report: [src][tgt], then either 71 01 <routine> <ecu> <len:2> <inner> (the ECU's reply) or
    7F 31 <nrc> (the tunnel routine itself refused). 7F 31 78 and an inner 7F xx 78 mean pending: keep waiting. */
+static volatile int g_refusal = -1;
 static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t n)
 {
     struct most_ctx *m = u;
@@ -195,7 +196,7 @@ static void h_report(void *u, uint16_t fkt, uint8_t op, const uint8_t *p, size_t
     pthread_mutex_lock(&g_mu);
     if (!m->waiting || m->reply_ready || fkt != MOST_FKTID || n < 2) goto out;
     if (n >= 5 && p[2] == 0x7F && p[3] == 0x31 && p[4] == 0x78) { m->pending_seen = 1; wake(); goto out; }
-    if (n >= 4 && p[2] == 0x7F && p[3] == 0x31) { m->route_refused = 1; wake(); goto out; }
+    if (n >= 4 && p[2] == 0x7F && p[3] == 0x31) { m->route_refused = 1; g_refusal = n >= 5 ? p[4] : 0x100; wake(); goto out; }
     if (most_tunnel_parse(p + 2, n - 2, MOST_ROUTINE, inner, m->resp_cap, &ilen) != 0) goto out;
     if (p[6] != m->req_ecu) goto out;
     r = uds_check(m->req, m->req_len, inner, ilen);
@@ -303,8 +304,28 @@ enum most_open_rc most_open(int timeout_ms)
     return rc;
 }
 
+/* The code of the tunnel's last refusal (the byte after 7F 31; 0x100 = none given), -1 before any. For logs only. */
+int most_refusal_code(void) { return g_refusal; }
+
+static enum most_rc request_once(uint8_t ecu, const uint8_t *uds, size_t uds_len,
+                                 uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms);
+/* 0.9.12: the tunnel answers 7F 31 21 (busy, repeat the request) while a request of another program is still in it - ours
+   (a reader that was just stopped) or the head unit's own. Car 12/30: sixteen requests in a row came back so within 40 ms and
+   the reader then left every value alone for two minutes. Busy is now waited out: up to 15 tries 100 ms apart. */
 enum most_rc most_request_wait(uint8_t ecu, const uint8_t *uds, size_t uds_len,
                                uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms)
+{
+    int tries;
+    enum most_rc rc = MOST_CLOSED;
+    for (tries = 0; tries < 15; tries++) {
+        rc = request_once(ecu, uds, uds_len, resp, resp_cap, resp_len, timeout_ms);
+        if (rc != MOST_NOROUTE || g_refusal != 0x21 || stopping()) break;
+        { struct timespec t; t.tv_sec = 0; t.tv_nsec = 100000000L; nanosleep(&t, 0); }
+    }
+    return rc;
+}
+static enum most_rc request_once(uint8_t ecu, const uint8_t *uds, size_t uds_len,
+                                 uint8_t *resp, size_t resp_cap, size_t *resp_len, unsigned timeout_ms)
 {
     struct most_ctx *m = &g_most;
     uint8_t frame[FRAME_MAX];

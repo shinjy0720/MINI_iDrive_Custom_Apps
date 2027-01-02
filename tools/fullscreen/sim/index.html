@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MINI iDrive 게이지 시뮬레이터</title>
+<style>
+@font-face{font-family:Num;src:url(assets/num.woff) format("woff");font-weight:700}
+@font-face{font-family:Ko;src:url(assets/ko.otf) format("opentype");font-weight:700}
+@font-face{font-family:Ko;src:url(assets/kox.otf) format("opentype");font-weight:800}
+:root{color-scheme:dark}
+body{background:#0b0c0f;color:#d8dbe0;font-family:Ko,system-ui,sans-serif;font-weight:700;margin:0;padding:16px}
+#wrap{max-width:1280px;margin:0 auto}
+h1{font-size:18px;font-weight:800;margin:0 0 4px}
+.sub{color:#8a9099;font-size:13px;margin:0 0 12px}
+canvas{width:100%;aspect-ratio:1280/480;display:block;border-radius:10px;background:#07080a;cursor:pointer;touch-action:manipulation}
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:14px}
+.card{background:#15161a;border:1px solid #2c2f36;border-radius:10px;padding:12px}
+.card h2{font-size:13px;color:#b0b5bd;margin:0 0 8px;font-weight:700}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:6px 0;color:#b0b5bd}
+select,button{background:#1f2126;color:#fff;border:1px solid #3a3d45;border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
+button{cursor:pointer}button:hover{border-color:#e81228}
+input[type=range]{flex:1;accent-color:#e81228}
+#sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(22px,1fr));gap:4px}
+#sw button{height:22px;padding:0;border-radius:4px;border:1px solid #3a3d45}
+#sw button.on{outline:2px solid #fff;outline-offset:1px}
+#pname{font-size:12px;color:#fff;margin-top:8px}
+.note{font-size:12px;color:#8a9099;margin-top:12px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="wrap">
+<h1>MINI APPS 풀스크린 시뮬레이터</h1>
+<p class="sub">시작 화면에서 칸을 눌러 들어갑니다. 방향키 = 컨트롤러 돌리기(흰 테두리가 커서), Enter = 누르기, O = 옵션 버튼, Esc = 뒤로. 마우스로 눌러도 됩니다. 값은 전부 시험용 예시입니다.</p>
+<canvas id="c" width="2560" height="960"></canvas>
+<div class="panel">
+ <div class="card"><h2>차 모양 (타이어 화면)</h2>
+  <label>차종<select id="model"><option value="f56">3도어 (F56)</option><option value="f55">5도어 (F55)</option><option value="f57">컨버터블 (F57)</option><option value="f54">클럽맨 (F54)</option><option value="f60">컨트리맨 (F60)</option></select></label>
+  <label>보닛 줄무늬<select id="stripe"><option value="">없음</option><option value="white">흰색</option><option value="black">검정</option><option value="red">빨강</option></select></label>
+  <label>언더라이트<select id="under"><option value="150,190,255">푸른빛 흰색</option><option value="232,18,40">빨강</option><option value="body">차체색</option><option value="status">공기압 상태 색</option><option value="">끔</option></select></label>
+ </div>
+ <div class="card"><h2>차체 색 (62종)</h2><div id="sw"></div><div id="pname"></div></div>
+ <div class="card"><h2>타이어 공기압 (bar)</h2>
+  <label>앞 왼쪽<input type="range" id="p0" min="1.5" max="3.5" step="0.1" value="2.4"></label>
+  <label>앞 오른쪽<input type="range" id="p1" min="1.5" max="3.5" step="0.1" value="2.4"></label>
+  <label>뒤 왼쪽<input type="range" id="p2" min="1.5" max="3.5" step="0.1" value="1.7"></label>
+  <label>뒤 오른쪽<input type="range" id="p3" min="1.5" max="3.5" step="0.1" value="2.3"></label>
+ </div>
+ <div class="card"><h2>시험</h2>
+  <label>런치 타이머<button id="go">출발</button></label>
+  <label>변속 알림<select id="lim"><option>5000</option><option>5500</option><option>6000</option><option selected>6500</option><option>7000</option></select></label>
+  <label>고장 코드<button id="rd">읽기</button></label>
+ </div>
+</div>
+<p class="note">실제 차 화면은 1280×480입니다. 이 시뮬레이터는 차에 들어간 화면(gauge-v0.9.19-beta.fullscreen)을 브라우저에서 다시 그린 것입니다. 테마 화면은 누르는 흐름만 보여 주고, 여기서는 아무것도 바뀌지 않습니다(차에서는 다시 시동해야 iDrive 화면이 바뀝니다). 추가한 차체 색의 색상값은 화면용 근사치입니다.</p>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById('c'),g=cv.getContext('2d');g.scale(2,2);
+const RED='#e81228',INK='#fff',SUB='#b0b5bd',DIM='#70757e',FILL='#131418',LINE='#42464e',OFF='#32353c',OKC='#40d680',AMB='#ffa824',BLUE='#60b0ff',SKY='#6ec8ff';
+const TABS=['실시간','변속','런치','고장 코드','타이어','정비','테마'];
+const $=id=>document.getElementById(id);
+const st={th:{applied:0,picked:0,state:0,t0:0,doing:0},tpu:0,ttu:0,tab:-1,sel:0,svcT:'18:49',focus:0,opt:null,sub:null,lmode:0,kmh:true,set:{press:1,speed:1,temp:1,style:0,alert:0,cool:4,oilt:9,oilp:2,eng:0},slots:[0,1,8,7,2,3,6,9,10],t:0,model:'f56',paint:0,stripe:'',under:'150,190,255',p:[2.4,2.4,1.7,2.3],lim:6500,launch:null,bestM:[5.82,9.64],recsM:[[6.04,5.82,6.31],[9.92,9.64,10.3]],codes:3};
+const num=s=>`700 ${s}px Num`,ko=(s,x)=>`${x?800:700} ${s}px Ko`;
+function poly(p,fill,stroke,lw){g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||1;g.stroke()}}
+function glow(col,blur,fn){g.save();g.shadowColor=col;g.shadowBlur=blur*2;fn();g.restore()}
+function text(x,y,t,f,fill,al,base){g.font=f;g.fillStyle=fill||INK;g.textAlign=al||'left';g.textBaseline=base||'top';g.fillText(t,x,y)}
+function tw(t,f){g.font=f;return g.measureText(t).width}
+function cell(x,y,w,h,c,o){o=o||{};poly([[x,y],[x+w,y],[x+w,y+h-c],[x+w-c,y+h],[x,y+h]],o.fill||FILL,o.line||LINE,o.lw||1);
+ if(o.tab!==false)glow(RED,5,()=>poly([[x+10,y-3],[x+62,y-3],[x+56,y+4],[x+4,y+4]],RED))}
+function segbar(x,y,w,h,n,on,col,cols){const gg=w/n;for(let i=0;i<n;i++){const x0=x+i*gg,k=Math.min(h*.35,gg*.3),c=i<on?(cols?cols[i]:col):OFF;
+ const d=()=>poly([[x0+k,y],[x0+gg-2,y],[x0+gg-2-k,y+h],[x0,y+h]],c);i<on?glow(c,5,d):d()}}
+function octo(cx,cy,w,h,c){const x=cx-w/2,y=cy-h/2;return[[x+c,y],[x+w-c,y],[x+w,y+c],[x+w,y+h-c],[x+w-c,y+h],[x+c,y+h],[x,y+h-c],[x,y+c]]}
+function clipHalf(q,px,py,mx,my,gp){const o=[];for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length],dp=(p[0]-px)*mx+(p[1]-py)*my-gp,dq=(r[0]-px)*mx+(r[1]-py)*my-gp;
+  if(dp>=0)o.push(p);if((dp<0)!==(dq<0)){const t=dp/(dp-dq);o.push([p[0]+(r[0]-p[0])*t,p[1]+(r[1]-p[1])*t])}}return o}
+function edgeSegs(a,b,cx,cy,cols,ins,dep,ca=true,cb=true){const L=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;let nx=-uy,ny=ux;if((cx-a[0])*nx+(cy-a[1])*ny<0){nx=-nx;ny=-ny}
+ const S5=.92388,C5=.38268;   // a corner end runs into the corner and is cut along the corner's bisector, 3 px back: no overlap, no empty corner
+ const n=cols.length;cols.forEach((c,i)=>{const s0=L*i/n+3,s1=L*(i+1)/n-3,P=(s,d)=>[a[0]+ux*s+nx*d,a[1]+uy*s+ny*d];
+  let q=[P(s0,ins),P(s1,ins),P(s1-4,ins+dep),P(s0-4,ins+dep)];if(ca)q=clipHalf(q,a[0],a[1],ux*S5-nx*C5,uy*S5-ny*C5,3);if(cb)q=clipHalf(q,b[0],b[1],-ux*S5-nx*C5,-uy*S5-ny*C5,3);
+  if(q.length<3)return;const d=()=>poly(q,c);c[0]==='#'&&c!=='#26292f'?glow(c,5,d):d()})}
+function button(x,y,w,h,t,on,f){cell(x,y,w,h,10,{fill:on?'#340a10':'#1b1d21',line:on?RED:LINE,lw:on?2:1,tab:false});text(x+w/2,y+h/2,t,f||ko(15,on),on?INK:SUB,'center','middle')}
+function rpmCols(n,sf){const o=[];for(let i=0;i<n;i++){const f=i/(n-1);o.push(f<.42?SKY:f<.7?BLUE:f<sf?AMB:RED)}return o}
+function bg(){g.fillStyle='#07080a';g.fillRect(0,0,1280,480);const r=g.createRadialGradient(640,240,40,640,240,760);r.addColorStop(0,'#17181c');r.addColorStop(1,'#07080a');g.fillStyle=r;g.fillRect(0,0,1280,480);
+ g.strokeStyle='#0d0e11';g.lineWidth=2;g.beginPath();for(let i=-480;i<1280;i+=12){g.moveTo(i,480);g.lineTo(i+480,0)}g.stroke();
+ if(st.tab<0)return;
+ // 0.9.19: no tabs. One home button at the top; under it the car's live values this screen does not show large already
+ cell(14,12,112,48,12,{fill:'#191b1f',line:LINE,tab:false});text(70,36,'◀ 홈',ko(16,true),INK,'center','middle');
+ const d=demo(),ped=Math.max(0,Math.min(100,Math.round((d.rpm-1400)/52))),V={g:[''+d.gear,'기어',''],s:[''+d.spd,'속도','km/h'],r:[''+d.rpm,'RPM',''],c:[d.cool.toFixed(0),'냉각수','°C'],o:[d.oil.toFixed(0),'오일','°C'],q:[''+Math.round(60+d.boost*240),'토크','Nm'],a:[''+ped,'가속 페달','%']};
+ (SIDE[st.tab]||'gsrco').split('').forEach((k,n)=>{const y=72+n*78,v=V[k];cell(14,y,112,70,10,{fill:'#131418',line:'#2c2f36',tab:false});text(24,y+15,v[1],ko(12),SUB,'left','middle');text(116,y+15,v[2],ko(11),DIM,'right','middle');
+  text(70,y+45,v[0],num(30),k==='g'?RED:INK,'center','middle')})}
+const SIDE=['rqaco','qaco'];
+// ---- the start screen: six tiles, each with a small picture and one live line, and the tall theme tile at the right (0.9.17)
+function icon(k,x,y,c){g.save();g.translate(x,y);g.strokeStyle=c;g.fillStyle=c;g.lineWidth=4;g.lineCap='round';g.lineJoin='round';g.beginPath();
+ if(k===0){g.arc(0,8,30,Math.PI*.85,Math.PI*2.15);g.stroke();g.beginPath();g.moveTo(0,8);g.lineTo(17,-12);g.stroke();g.beginPath();g.arc(0,8,5,0,7);g.fill()}
+ if(k===1){for(let i=0;i<5;i++){const h=10+i*9;g.fillStyle=i<3?c:i<4?AMB:RED;g.fillRect(-32+i*14,30-h,9,h)}}
+ if(k===2){g.arc(0,6,26,0,7);g.stroke();g.beginPath();g.moveTo(0,6);g.lineTo(0,-10);g.moveTo(0,6);g.lineTo(11,12);g.moveTo(-7,-28);g.lineTo(7,-28);g.moveTo(0,-28);g.lineTo(0,-20);g.stroke()}
+ if(k===3){g.moveTo(0,-26);g.lineTo(31,28);g.lineTo(-31,28);g.closePath();g.stroke();g.beginPath();g.moveTo(0,-6);g.lineTo(0,10);g.stroke();g.beginPath();g.arc(0,19,3,0,7);g.fill()}
+ if(k===4){g.roundRect(-15,-32,30,64,9);g.stroke();g.lineWidth=2;for(let q=-20;q<=20;q+=10){g.beginPath();g.moveTo(-9,q);g.lineTo(9,q);g.stroke()}}
+ if(k===6){g.ellipse(0,1,30,25,0,0,7);g.stroke();[[-14,-8],[2,-12],[15,-2]].forEach(q=>{g.beginPath();g.arc(q[0],q[1],5,0,7);g.fill()});g.beginPath();g.arc(6,11,8,0,7);g.stroke()}
+ if(k===5){g.arc(-14,-14,13,Math.PI*.1,Math.PI*1.4);g.stroke();g.beginPath();g.moveTo(-6,-6);g.lineTo(26,26);g.stroke();g.beginPath();g.arc(26,26,4,0,7);g.fill()}
+ g.restore()}
+function home(){const d=demo(),low=st.p.map((v,k)=>v<2?k:-1).filter(k=>k>=0),nm=['앞 왼쪽','앞 오른쪽','뒤 왼쪽','뒤 오른쪽'];
+ glow(RED,8,()=>poly([[40,26],[58,26],[46,58],[28,58]],RED));poly([[64,26],[74,26],[62,58],[52,58]],'#780a18');
+ text(92,42,'MINI APPS',num(30),INK,'left','middle');text(1240,42,'돌려서 고르고 눌러서 엽니다',ko(14),DIM,'right','middle');
+ // 1.0.3: the top line's live values (the car: native/src/fullscreen/fs_scenes.c home_live)
+ [['기어',''+d.gear,'',RED],['속도',''+d.spd,'km/h',INK],['RPM',''+d.rpm,'',INK],['냉각수',d.cool.toFixed(0),'°C',INK],['오일',d.oil.toFixed(0),'°C',INK]].forEach((v,i)=>{const x=292+i*152;g.font=ko(13);let e=x+g.measureText(v[0]).width+8;text(x,42,v[0],ko(13),DIM,'left','middle');g.font=num(24);text(e,42,v[1],num(24),v[3],'left','middle');e+=g.measureText(v[1]).width+5;if(v[2])text(e,45,v[2],ko(12),DIM,'left','middle')});
+ const L=[['실시간',d.boost.toFixed(2)+' bar · '+d.oil.toFixed(0)+'°C',INK],['변속','기어 '+d.gear+' · 알림 '+st.lim,INK],['런치','최고 '+st.bestM[st.lmode].toFixed(2)+' 초',INK],
+  ['고장 코드',st.codes?st.codes+'건 저장됨':'없음',st.codes?RED:OKC],['타이어',low.length?(low.length>1?low.length+'개 바퀴':nm[low[0]])+' 낮음':'모두 정상',low.length?RED:OKC],['정비','엔진 오일 4,200 km',AMB]];
+ L.forEach((r,i)=>{const x=40+(i%3)*304,y=88+Math.floor(i/3)*184,w=292,h=164,on=i===st.sel;
+  if(on)glow(RED,10,()=>cell(x,y,w,h,20,{fill:'#340a10',line:RED,lw:2}));else cell(x,y,w,h,20,{fill:'#16181c',tab:false});
+  icon(i,x+50,y+80,on?INK:SUB);text(x+100,y+60,r[0],ko(24,true),on?INK:'#d8dbe0','left','middle');text(x+100,y+98,r[1],ko(15),r[2]===INK?SUB:r[2],'left','middle');
+  if(on)text(x+w-18,y+h-22,'열기 ▶',ko(13,true),RED,'right','middle')});
+ {const x=952,y=88,w=288,h=348,on=st.sel===6,ap=st.th.applied;
+  if(on)glow(RED,10,()=>cell(x,y,w,h,20,{fill:'#340a10',line:RED,lw:2}));else cell(x,y,w,h,20,{fill:'#16181c',tab:false});
+  icon(6,x+46,y+42,on?INK:SUB);text(x+92,y+32,'테마',ko(24,true),on?INK:'#d8dbe0','left','middle');text(x+92,y+58,'iDrive 화면 테마',ko(13),SUB,'left','middle');
+  if(on)text(x+w-18,y+22,'열기 ▶',ko(13,true),RED,'right','middle');
+  text(x+20,y+86,'일반',ko(12),on?SUB:DIM,'left','alphabetic');thumb(ap,0,x+20,y+90,248,93);text(x+20,y+203,'스포츠',ko(12),on?SUB:DIM,'left','alphabetic');thumb(ap,1,x+20,y+207,248,93);
+  g.fillStyle=OKC;g.beginPath();g.arc(x+27,y+324,6,0,7);g.fill();text(x+44,y+324,THN[ap],ko(20,true),INK,'left','middle');text(x+268,y+324,'적용됨',ko(13),OKC,'right','middle')}}
+// ---- the iDrive screen themes (0.9.17): seven cards, apply, back to factory. Here nothing is written anywhere: the answer is acted.
+const THN=['순정','GP','테일러드','핑크','아쿠아','오렌지','아이스 블루'],THK=['','gp','tailored','spring','summer','autumn','winter'];
+const THA=['차가 처음부터 가지고 있던 그림으로 되돌립니다.','검정 바탕에 빨강. 상태 줄과 아이콘도 빨강으로 맞춥니다.','네 가지 색 부채꼴 바탕. 상태 줄과 아이콘도 같은 네 색으로 맞춥니다.','봄의 분홍빛 바탕. 상태 줄과 아이콘도 분홍빛으로 맞춥니다.','여름의 청록빛 바탕. 상태 줄과 아이콘도 청록빛으로 맞춥니다.','가을의 주황빛 바탕. 상태 줄과 아이콘도 주황빛으로 맞춥니다.','겨울의 푸른 흰빛 바탕. 상태 줄과 아이콘도 같은 빛으로 맞춥니다.'];
+const thImg={};
+function thumb(k,sport,x,y,w,h){if(!k){g.fillStyle=sport?'#101114':'#1e2025';g.fillRect(x,y,w,h);g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.strokeStyle=sport?'#15161a':'#24262c';g.lineWidth=1;g.beginPath();for(let i=-h;i<w;i+=9){g.moveTo(x+i,y+h);g.lineTo(x+i+h,y)}g.stroke();g.restore();
+  text(x+w/2,y+h/2,'차의 원래 그림',ko(Math.max(11,h/5)),'#969ba4','center','middle')}
+ else{const key=THK[k]+(sport?'_s':'_n');if(!thImg[key]){thImg[key]=new Image();thImg[key].src='assets/theme_'+key+'.png'}const im=thImg[key];if(im.complete&&im.naturalWidth)g.drawImage(im,x,y,w,h);else{g.fillStyle='#1e2025';g.fillRect(x,y,w,h)}}
+ g.strokeStyle='#2c2f36';g.lineWidth=1;g.strokeRect(x-.5,y-.5,w+1,h+1)}
+function theme(){const T=st.th;if(T.state===1&&st.t-T.t0>1.6){T.applied=T.doing;T.picked=T.doing;T.state=T.doing?2:3}
+ text(150,30,'iDrive 화면 테마',ko(22),INK,'left','middle');text(150,60,'차의 iDrive 화면 바탕 · 상태 줄 · 아이콘을 바꿉니다. 다시 시동하면 보입니다.',ko(14),DIM,'left','middle');
+ THN.forEach((n,i)=>{const x=150+i*161,pk=i===T.picked;cell(x,86,150,196,14,{line:pk?RED:LINE,lw:pk?2:1,tab:pk});thumb(i,0,x+8,96,134,50);thumb(i,1,x+8,152,134,50);text(x+75,226,n,ko(19),INK,'center','middle');
+  if(i===T.applied){g.fillStyle=OKC;g.beginPath();g.arc(x+46,258,5,0,7);g.fill();text(x+58,258,'적용됨',ko(13),OKC,'left','middle')}else if(pk)text(x+75,258,'고름',ko(13),RED,'center','middle')});
+ cell(150,300,1116,100,14);let t,l1,l2='',c=INK;
+ if(T.state===1){t='바꾸는 중…';l1='그림을 바꾸고 있습니다. 끝날 때까지 시동을 끄지 마세요.';c=AMB}
+ else if(T.state===2){t=THN[T.applied]+' 테마를 적용했습니다';l1='시동을 껐다 켜면 새 그림이 보입니다.';l2='차의 원래 그림은 보관해 두었습니다. 화면이 제대로 켜지지 않으면 스스로 순정으로 돌아갑니다.';c=OKC}
+ else if(T.state===3){t='순정으로 되돌렸습니다';l1='시동을 껐다 켜면 차의 원래 그림이 보입니다.';c=OKC}
+ else{t=THN[T.picked];l1=THA[T.picked];l2=T.picked===T.applied?'지금 적용되어 있습니다.':T.picked?"'이 테마 적용'을 누르면 바꿉니다. 다시 시동하면 보입니다.":"'순정으로 되돌리기'를 누르면 되돌립니다. 다시 시동하면 보입니다."}
+ text(168,328,t,ko(20,true),c,'left','middle');text(168,358,l1,ko(15),SUB,'left','middle');text(168,381,l2,ko(14),DIM,'left','middle');
+ button(150,414,200,44,'이 테마 적용',true);button(362,414,200,44,'순정으로 되돌리기');text(582,436,'순정 그림은 처음 한 번 따로 보관합니다 · 문제가 생기면 스스로 순정으로 돌아갑니다',ko(13),DIM,'left','middle')}
+function thPress(k){const T=st.th;if(T.state===1)return;if(k<7){T.picked=k;T.state=0}else{T.doing=k===7?T.picked:0;if(k===8)T.picked=0;T.state=1;T.t0=st.t}}
+// ---- service intervals: read only, read again after the workshop has reset them
+const SVC=[['엔진 오일','4,200 km','2027년 5월',.28,AMB],['앞 브레이크 패드','21,000 km','—',.62,OKC],['뒤 브레이크 패드','34,000 km','—',.8,OKC],['브레이크액','—','2027년 11월',.55,OKC],['차량 점검','12,500 km','2028년 2월',.45,OKC],['법정 검사','—','2027년 9월',.4,OKC]];
+function service(){cell(150,44,300,386,18);text(168,60,'다음 정비',ko(17),SUB);glow(AMB,4,()=>text(168,96,'엔진 오일',ko(30,true),AMB));
+ text(168,150,'4,200',num(84));text(168+tw('4,200',num(84))+10,222,'km',ko(22),SUB,'left','alphabetic');text(168,250,'또는 2027년 5월',ko(17),SUB);
+ g.fillStyle='#2c2f36';g.fillRect(168,292,264,1);text(168,306,'주행 거리',ko(14),DIM);text(432,330,'48,310 km',num(22),INK,'right','alphabetic');
+ text(168,346,'읽은 시각',ko(14),DIM);text(432,370,st.svcT,num(22),INK,'right','alphabetic');text(168,396,'정비 후 리셋은 서비스센터에서',ko(12),DIM);
+ SVC.forEach((r,i)=>{const x=462,y=44+i*58,w=804,soon=r[4]!==OKC;cell(x,y,w,50,12,{fill:soon?'#2a1c08':FILL,line:soon?AMB:LINE,lw:soon?2:1,tab:false});
+  g.fillStyle=r[4];g.beginPath();g.arc(x+22,y+25,6,0,7);g.fill();text(x+42,y+25,r[0],ko(18,soon),INK,'left','middle');
+  segbar(x+270,y+18,200,14,10,Math.round(10*r[3]),r[4]);text(x+620,y+25,r[1],num(22),r[1]==='—'?DIM:INK,'right','middle');text(x+w-18,y+25,r[2],ko(16),r[2]==='—'?DIM:SUB,'right','middle')});
+ button(462,396,180,40,'다시 읽기',true);text(660,416,'계기판·엔진·DSC에서 읽은 값입니다 (읽기 전용)',ko(13),DIM,'left','middle')}
+// ---- demo values
+function demo(){const t=st.t,s=(Math.sin(t*.55)+1)/2,rpm=Math.round((1400+5200*Math.pow(s,1.3))/10)*10,gear=Math.min(6,1+Math.floor(t*.11%6));
+ return{rpm,gear,spd:Math.round(30+rpm*gear/170),boost:Math.max(0,(rpm-2200)/4200),afr:14.7-s*1.6,ign:8+s*9,oil:96+Math.sin(t*.07)*3,cool:91+Math.sin(t*.05)*2,iat:34+s*5,oilp:2.2+s*2.6,volt:14.3+Math.sin(t*.3)*.1}}
+const SIG=['터보 부스트','공기 연료 비율','점화시기','흡기 온도','변속기 온도','레일 압력','유압','냉각수 온도','엔진 오일 온도','배터리 전압','엔진 RPM','속도','엔진 사용률','매니폴드 압력','공기량','스로틀','대기압','가속 페달','점화 진각','엔진 사용률 (절대)','단기 연료 보정','장기 연료 보정','목표 람다','촉매 온도','목표 스로틀'];
+const PU=['psi','bar','kPa'],SU=['mph','km/h'],TU=['°F','°C'];
+function P(bar){const u=st.set.press;return u===0?[(bar*14.5038).toFixed(1),'psi']:u===2?[(bar*100).toFixed(0),'kPa']:[bar.toFixed(2),'bar']}
+function T(c){return st.set.temp===0?[(c*1.8+32).toFixed(0),'°F']:[c.toFixed(0),'°C']}
+function V(k){return st.set.speed===0?[''+Math.round(k*.621371),'mph']:[''+Math.round(k),'km/h']}
+function sig(i,d){const s=(Math.sin(st.t*.55)+1)/2;switch(i){
+ case 0:return[...P(d.boost),d.boost/1.4];case 1:return[d.afr.toFixed(1),'',(d.afr-9)/10];case 2:return[d.ign.toFixed(1),'deg',(d.ign+20)/70];case 3:return[...T(d.iat),(d.iat+20)/120];
+ case 4:return[...T(78+s*6),.55];case 5:return[...P(120+s*60).map((v,k)=>k?v:(+v).toFixed(0)),.6+s*.3];case 6:return[...P(d.oilp),d.oilp/8];case 7:return[...T(d.cool),d.cool/130];case 8:return[...T(d.oil),(d.oil-40)/110];
+ case 9:return[d.volt.toFixed(1),'V',(d.volt-11)/4.5];case 10:return[''+d.rpm,'',d.rpm/7000];case 11:return[...V(d.spd),d.spd/250];case 12:return[(20+s*70).toFixed(0),'%',.2+s*.7];
+ case 13:return[...P(1+d.boost),(1+d.boost)/2.6];case 14:return[(8+s*150).toFixed(0),'g/s',s];case 15:return[(12+s*80).toFixed(0),'%',.12+s*.8];case 16:return[...P(1.01),.4];
+ case 17:return[(s*100).toFixed(0),'%',s];case 18:return[(d.ign+4).toFixed(1),'deg',(d.ign+24)/70];case 19:return[(25+s*90).toFixed(0),'%',.2+s*.6];case 20:return[(s*6-3).toFixed(1),'%',.5];
+ case 21:return[(1.6).toFixed(1),'%',.52];case 22:return[(1-s*.15).toFixed(2),'',.6];case 23:return[...T(520+s*240),.5+s*.3];default:return[(10+s*80).toFixed(0),'%',s]}}
+const ALERT_C=[0,104.4,107.2,110,112.8,115.6,118.3,121.1,123.9,126.7],ALERT_P=[0,.34,.69,1.03,1.38,1.72];
+function boost(){const d=demo(),cx=708,cy=238,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',LINE);
+ const ne=[8,5,8,5,8,5,8,5],tot=52,cols=rpmCols(tot,.86),lit=Math.round(tot*d.rpm/7000);let k=0;
+ [5,6,7,0,1,2,3,4].forEach(e=>{const n=ne[e],cs=[];for(let i=0;i<n;i++)cs.push(k+i<lit?cols[k+i]:'#26292f');k+=n;edgeSegs(O[e],O[(e+1)%8],cx,cy,cs,6,12)});
+ const hero=sig(st.slots[8],d);text(cx,cy-112,SIG[st.slots[8]],ko(14),DIM,'center','middle');text(cx,cy-52,hero[0],num(84),INK,'center','middle');
+ g.strokeStyle='#30333a';g.lineWidth=1;g.beginPath();g.moveTo(cx-92,cy+6);g.lineTo(cx+92,cy+6);g.stroke();
+ text(cx-70,cy+30,'기어',ko(13),DIM,'center','middle');glow(RED,4,()=>text(cx-70,cy+70,'S'+d.gear,num(46),RED,'center','middle'));
+ text(cx+62,cy+30,'속도',ko(13),DIM,'center','middle');{const v=V(d.spd);text(cx+62,cy+66,v[0],num(46),INK,'center','middle');text(cx+62,cy+100,v[1],ko(12),DIM,'center','middle')}
+ const A=st.set,off=!A.cool&&!A.oilt&&!A.oilp,w=A.cool&&d.cool>ALERT_C[A.cool]?'냉각수 온도 높음':A.oilt&&d.oil>ALERT_C[A.oilt]?'엔진 오일 온도 높음':A.oilp&&d.rpm>=600&&d.oilp<ALERT_P[A.oilp]?'유압 낮음':'';
+ text(cx,cy+142,w?'● '+w:off?'● 경고 꺼짐':'● 모든 값 정상',ko(14),w?RED:off?DIM:OKC,'center','middle');
+ const C=st.slots.slice(0,8).map(i=>[SIG[i],...sig(i,d)]);
+ const xs=[150,344,885,1079],ys=[44,240];C.forEach((c,i)=>{const x=xs[(i%2)+(i<4?0:2)],y=ys[(i>>1)%2];cell(x,y,186,186,16);text(x+14,y+16,c[0],ko(15),SUB);text(x+14,y+62,c[1],num(54));
+  if(c[2])text(x+172,y+136,c[2],ko(15),DIM,'right','alphabetic');segbar(x+14,y+150,158,16,10,Math.round(10*Math.max(0,Math.min(1,c[3]))),RED)});
+ text(150,452,'OPTION  게이지 구성 · 설정',ko(13),DIM)}
+function shift(){const d=demo(),lim=st.lim,n=15,x0=150,gg=1116/n,on=Math.max(0,Math.min(n,Math.round(n-(lim-d.rpm)/2000*12)));
+ for(let i=0;i<n;i++){const f=i/(n-1),c=d.rpm>=lim?RED:f<.4?'#f0f0f0':f<.74?AMB:RED,l=i<on,dr=()=>poly([[x0+i*gg+10,34],[x0+(i+1)*gg-4,34],[x0+(i+1)*gg-12,56],[x0+i*gg+2,56]],l?c:'#22242a');l?glow(c,6,dr):dr()}
+ const N=42;cell(150,74,1116,104,18);segbar(168,96,1080,44,N,Math.round(N*d.rpm/7000),RED,rpmCols(N,lim/7000));
+ for(let k=0;k<8;k++)text(168+1080*k/7,158,''+k,num(15),k*1000<lim?DIM:RED,'center','middle');
+ const xa=168+1080*lim/7000;poly([[xa-7,84],[xa+7,84],[xa,96]],INK);text(1250,92,'×1000 rpm',ko(11),DIM,'right','alphabetic');
+ const cx=708,cy=316,over=d.rpm>=lim;glow(RED,over?14:6,()=>poly(octo(cx,cy,210,232,48),over?'#5a0c16':'#28090e',RED,2));
+ text(cx,cy-86,'기어',ko(14),SUB,'center','middle');text(cx,cy+6,''+d.gear,num(150),INK,'center','middle');text(cx,cy+92,'SPORT',num(15),RED,'center','middle');
+ cell(150,200,430,232,18);text(168,216,'속도',ko(16),SUB);{const v=V(d.spd);text(168,250,v[0],num(118));text(168+tw(v[0],num(118))+12,358,v[1],ko(20),DIM,'left','alphabetic')}segbar(168,398,394,16,16,Math.round(16*d.spd/250),RED);
+ cell(836,200,430,232,18);text(854,216,'RPM',num(17),SUB);text(854,250,''+d.rpm,num(104),over?RED:INK);text(854,378,'변속 알림',ko(14),DIM,'left','middle');
+ [5000,5500,6000,6500,7000].forEach((v,i)=>button(930+i*66,366,60,34,''+v,v===lim,num(15)));
+ text(1248,418,over?'변속!':(lim-d.rpm)+' rpm 남음',ko(13),over?RED:AMB,'right','alphabetic')}
+function launch(){const M=st.lmode,lo=M?100:0,hi=lo+100,tau=M?3.6:2.1;st.best=st.bestM[M];st.recs=st.recsM[M];
+ const L=st.launch,run=L&&!L.done,el=L?(L.done?L.time:st.t-L.t0):0,spd=L?Math.min(100,100*(1-Math.exp(-el/tau))*1.07):0;
+ if(run&&spd>=100){L.done=true;L.time=el;st.recs=st.recsM[M]=[el,st.recs[0],st.recs[1]];L.best=el<st.best;if(L.best)st.best=st.bestM[M]=el}
+ const col=!L?OKC:L.done?(L.best?'#ffc83c':RED):AMB,msg=!L?(M?'● 준비됨 — 100 km/h 를 넘으면 잽니다':'● 준비됨 — 정지 상태에서 출발하세요'):L.done?(L.best?'★ 신기록!':'● 완료'):'● 측정 중';
+ button(150,40,150,44,'0 – 100 km/h',st.lmode===0);button(310,40,150,44,'100 – 200 km/h',st.lmode===1);button(1116,40,150,44,'기록 초기화');glow(col,5,()=>text(708,62,msg,ko(18,true),col,'center','middle'));
+ const cx=708,cy=250,O=octo(cx,cy,470,292,60);poly(O,'#0d0e11',LINE);const onN=Math.round(14*spd/100);
+ [[0,i=>i<onN],[4,i=>i>=14-onN]].forEach(([e,f])=>{const cs=[];for(let i=0;i<14;i++)cs.push(f(i)?col:'#26292f');edgeSegs(O[e],O[(e+1)%8],cx,cy,cs,7,12)});
+ text(cx-20,cy-8,el.toFixed(2),num(150),L&&L.done?col:INK,'center','middle');text(cx+196,cy+34,'초',ko(30,true),SUB,'center','middle');
+ if(L){const dlt=el-st.best;text(cx,cy+92,L.done?'최고 기록 '+st.best.toFixed(2)+' 초':'최고 기록까지  '+(dlt<0?'−':'+')+Math.abs(dlt).toFixed(2)+' 초',ko(15),dlt<=0?OKC:AMB,'center','middle')}
+ cell(150,104,290,292,18);text(168,120,'지금 속도',ko(16),SUB);const sp=''+Math.round(L?lo+spd:lo);text(168,150,sp,num(96));text(168+tw(sp,num(96))+10,236,'km/h',ko(18),DIM,'left','alphabetic');
+ const gx=168,gy=286,gw=254,gh=92;g.strokeStyle='#2c2f36';g.lineWidth=1;g.strokeRect(gx,gy,gw,gh);g.strokeStyle='#1e2026';for(const k of[.25,.5,.75]){g.beginPath();g.moveTo(gx,gy+gh*k);g.lineTo(gx+gw,gy+gh*k);g.stroke()}
+ const curve=(tm,T)=>Math.min(100,100*(1-Math.exp(-tm/tau))*1.07),X=t=>gx+gw*t/(M?14:8),Y=v=>gy+gh-gh*.95*v/100;
+ g.strokeStyle='#464a52';g.lineWidth=2;g.beginPath();for(let t=0;t<=st.best;t+=.1)g.lineTo(X(t),Y(curve(t*(M?9.7:5.9)/st.best)));g.stroke();
+ if(L){g.strokeStyle=RED;g.lineWidth=3;g.beginPath();for(let t=0;t<=el;t+=.1)g.lineTo(X(t),Y(curve(t)));g.stroke();g.fillStyle=INK;g.beginPath();g.arc(X(el),Y(spd),5,0,7);g.fill()}
+ text(gx+gw,gy-6,'회색: 최고 기록',ko(11),DIM,'right','alphabetic');
+ cell(976,104,290,292,18);text(994,120,'기록',ko(16),SUB);text(994,150,'최고',ko(14),'#ffc83c');glow('#ffc83c',4,()=>text(1248,184,st.best.toFixed(2),num(44),'#ffc83c','right','alphabetic'));
+ st.recs.forEach((r,i)=>{const y=214+i*56;g.fillStyle='#2c2f36';g.fillRect(994,y-8,254,1);text(994,y+6,'기록 '+(i+1),ko(15),SUB);text(1248,y+34,r.toFixed(2),num(30),INK,'right','alphabetic')});
+ segbar(150,416,1116,24,40,Math.round(40*spd/100),col,Array(40).fill(col));text(150,452,''+lo,num(14),DIM);text(1266,452,hi+' km/h',num(14),DIM,'right');text(708,452,'평평하고 안전한 곳에서만 사용하세요',ko(12),DIM,'center')}
+function codes(){const n=st.codes;cell(150,44,236,386,18);text(168,60,'엔진 고장 코드',ko(17),SUB);glow(RED,5,()=>text(168,96,''+n,num(110),n?RED:OKC));text(168+tw(''+n,num(110))+12,186,'건',ko(24,true),SUB,'left','alphabetic');
+ [['현재',n?1:0,RED],['대기',n?1:0,AMB],['저장됨',n?1:0,SUB]].forEach((r,i)=>{const y=236+i*40;g.fillStyle='#2c2f36';g.fillRect(168,y-8,200,1);g.fillStyle=r[2];g.beginPath();g.arc(174,y+10,6,0,7);g.fill();text(190,y,r[0],ko(15),SUB);text(368,y+22,''+r[1],num(22),INK,'right','alphabetic')});
+ text(168,366,'배터리',ko(14),DIM);text(368,402,'12.4 V',num(24),INK,'right','alphabetic');text(168,392,'읽은 시각 18:49',ko(12),DIM);
+ const R=n?[['120308','과급압 제어: 압력이 너무 낮음','현재',RED],['130108','흡기 VANOS: 위치에 도달하지 못함','대기',AMB],['1B9308','연료 고압: 시동 직후 압력이 낮음','저장됨',SUB],null]:[null,null,null,null];
+ R.forEach((r,i)=>{const y=44+i*80,x=398,w=868,hot=r&&r[3]===RED;cell(x,y,w,70,14,{fill:hot?'#2e0a0f':FILL,line:hot?RED:LINE,lw:hot?2:1,tab:!!r});
+  if(!r){text(x+w/2,y+35,i===0&&!n?'저장된 고장 코드 없음':'—',ko(18),'#3c4048','center','middle');return}
+  text(x+18,y+35,r[0],num(30),INK,'left','middle');text(x+170,y+35,r[1],ko(18),INK,'left','middle');const bw=tw(r[2],ko(14,true))+28;
+  poly([[x+w-bw-16,y+20],[x+w-16,y+20],[x+w-16,y+44],[x+w-22,y+50],[x+w-bw-16,y+50]],'#1e2025',r[3],2);text(x+w-16-bw/2,y+35,r[2],ko(14,true),r[3],'center','middle')});
+ button(398,378,210,52,'엔진 코드 읽기',true);button(618,378,150,52,'다음 쪽');text(790,404,'1 / 1 쪽',ko(14),DIM,'left','middle');button(1086,378,180,52,'코드 지우기')}
+// ---- the car
+const CARS={},img={};let META=null;
+function load(m,n){const k=m+'_'+n;if(!img[k]){const i=new Image();i.src='assets/'+k+'.png';i.onload=()=>{tintCache={}};img[k]=i}return img[k]}
+let tintCache={};
+function tinted(m,n,rgb){const im=load(m,n);if(!im.complete||!im.naturalWidth)return null;const key=m+n+rgb;if(tintCache[key])return tintCache[key];
+ const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext('2d'),G=n==='under'?1:META.gain;
+ x.fillStyle=`rgb(${rgb.map(v=>Math.min(255,Math.round(v*G))).join(',')})`;x.fillRect(0,0,c.width,c.height);if(n!=='under'){x.globalCompositeOperation='multiply';x.drawImage(im,0,0)}
+ x.globalCompositeOperation='destination-in';x.drawImage(im,0,0);return tintCache[key]=c}
+const ROOFS={black:[20,21,24],white:[236,236,232],silver:[176,180,186],red:[214,22,38]},STR={white:[240,240,236],black:[22,23,26],red:[214,22,38]};
+function tyreCol(p){return p<2.0?RED:OKC}
+function tyres(){const cx=600,cy=236,O=octo(cx,cy,330,404,74);poly(O,'#0d0e11',LINE);
+ const names=['앞 왼쪽','앞 오른쪽','뒤 왼쪽','뒤 오른쪽'],temps=[31,32,30,30],col=st.p.map(tyreCol),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ const T=mid(O[0],O[1]),Rm=mid(O[2],O[3]),Bm=mid(O[4],O[5]),Lm=mid(O[6],O[7]);
+ [[1,[T,O[1],O[2],Rm]],[3,[Rm,O[3],O[4],Bm]],[2,[Bm,O[5],O[6],Lm]],[0,[Lm,O[7],O[0],T]]].forEach(([k,p])=>{for(let i=0;i+1<p.length;i++){const a=p[i],b=p[i+1];edgeSegs(a,b,cx,cy,Array(Math.max(2,Math.floor(Math.hypot(b[0]-a[0],b[1]-a[1])/22))).fill(col[k]),6,10,i>0,i<p.length-2)}});
+ if(META){const m=st.model,M=META.cars[m],P=META.paints[st.paint],rgb=P.rgb,lum=.3*rgb[0]+.59*rgb[1]+.11*rgb[2];
+  const cw=M.wid/2,ch=M.len/2,top=cy-ch/2+4,dx=cx-cw/2-M.pad/2,dy=top-M.pad/2,dw=M.w/2,dh=M.h/2,put=c=>c&&g.drawImage(c,dx,dy,dw,dh);
+  if(st.under){const u=st.under==='body'?rgb:st.under==='status'?(col.includes(RED)?[232,18,40]:[64,214,128]):st.under.split(',').map(Number);put(tinted(m,'under',u))}
+  [[-1,.19,0],[1,.19,1],[-1,.8,2],[1,.8,3]].forEach(([sx,fy,k])=>{const tx=cx+sx*((M.bw||M.wid)/4-1),ty=top+ch*fy;g.fillStyle='#0a0b0d';g.strokeStyle=col[k];g.lineWidth=3;g.beginPath();g.roundRect(tx-12,ty-27,24,54,7);g.fill();
+   glow(col[k],4,()=>g.stroke());g.strokeStyle='#3a3e46';g.lineWidth=1;for(let q=-18;q<20;q+=9){g.beginPath();g.moveTo(tx-8,ty+q);g.lineTo(tx+8,ty+q);g.stroke()}});
+  put(tinted(m,'body',rgb));if(st.stripe)put(tinted(m,'stripe',STR[st.stripe]));const f=load(m,'fixed'),t=load(m,'top');if(f.complete)put(f);if(t.complete)put(t);
+  text(1050,452,document.querySelector('#model option:checked').textContent+' · '+P.ko,ko(13),DIM,'right')}
+ [[150,44],[790,44],[150,250],[790,250]].forEach(([x,y],k)=>{const v=tyP(st.p[k]),low=col[k]===RED,w=262,h=180;cell(x,y,w,h,18,{fill:low?'#2e0a0f':FILL,line:low?RED:LINE,lw:low?2:1});
+  text(x+16,y+16,names[k],ko(17),SUB);if(low)text(x+w-16,y+16,'낮음',ko(17,true),RED,'right');const big=st.tpu===2?62:78;text(x+16,y+44+(78-big)*.8,v,num(big));text(x+22+tw(v,num(big)),y+118,TPU[st.tpu],ko(19),SUB,'left','alphabetic');
+  text(x+w-16,y+120,tyT(temps[k]),num(24),INK,'right','alphabetic');segbar(x+16,y+142,w-32,16,12,Math.round(12*(st.p[k]-1.5)/2),col[k]);
+  g.fillStyle='#28784e';g.fillRect(x+16+(w-32)*.35,y+162,(w-32)*.3,3)});
+ const sx=1072,lows=names.filter((_,k)=>col[k]===RED),mn=Math.min(...st.p),fr=Math.abs((st.p[0]+st.p[1])/2-(st.p[2]+st.p[3])/2),lr=Math.max(Math.abs(st.p[0]-st.p[1]),Math.abs(st.p[2]-st.p[3]));
+ cell(sx,44,194,386,18);text(sx+16,62,'상태',ko(17),SUB);
+ if(lows.length){glow(RED,4,()=>{text(sx+16,92,lows.length>1?lows.length+'개 바퀴':lows[0],ko(20,true),RED);text(sx+16,120,'공기압 낮음',ko(20,true),RED)})}else glow(OKC,4,()=>text(sx+16,100,'모두 정상',ko(22,true),OKC));
+ [['가장 낮음',tyP(mn),mn<2?RED:INK],['앞뒤 차이',tyP(fr),fr>.3?AMB:INK],['좌우 차이',tyP(lr),lr>.3?AMB:INK],['평균 온도',tyT(31),INK]].forEach((r,i)=>{const y=170+i*56;g.fillStyle='#2c2f36';g.fillRect(sx+16,y-8,162,1);text(sx+16,y,r[0],ko(14),SUB);text(sx+178,y+32,r[1],num(26),r[2],'right','alphabetic')});
+ text(sx+16,402,['기준 2.2–2.8 bar','기준 32–41 psi','기준 220–280 kPa'][st.tpu],ko(13),SUB);text(150,452,'OPTION  타이어 설정 — 단위 · 차 그림',ko(13),DIM)}
+const SCR=[boost,shift,launch,codes,tyres,service,theme];
+// ---- the controller's cursor inside a screen (0.9.19): the home button first, then the screen's own buttons (as the car's screen definition orders them)
+const INNER=[[],[0,1,2,3,4].map(i=>[930+i*66,366,60,34]),[[150,40,150,44],[310,40,150,44],[1116,40,150,44]],[[398,378,210,52],[618,378,150,52],[1086,378,180,52]],[],[[462,396,180,40]],[0,1,2,3,4,5,6].map(i=>[150+i*161,86,150,196]).concat([[150,414,200,44],[362,414,200,44]])];
+function order(){const o=[7];INNER[st.tab].forEach((_,k)=>o.push(10+k));return o}
+function cursor(){const f=st.focus;if(st.tab<0)return;let r=f===7?[14,12,112,48]:INNER[st.tab][f-10];if(!r)return;
+ if(f>=10)r=[r[0]-3,r[1]-3,r[2]+6,r[3]+6];g.strokeStyle=INK;g.lineWidth=2;g.strokeRect(r[0]+1,r[1]+1,r[2]-2,r[3]-2)}
+function press(){const f=st.focus,t=st.tab;if(f===7){st.sel=t;st.tab=-1;return}const k=f-10;
+ if(t===6)thPress(k);
+ if(t===1){st.lim=5000+k*500;$('lim').value=st.lim}
+ if(t===2){if(k===2){st.recsM[st.lmode]=[0,0,0];st.bestM[st.lmode]=99.99;st.launch=null}else{st.lmode=k;st.launch=null}}
+ if(t===3){if(k===0)st.codes=3;if(k===2)OPTS[3][1][1]()}
+ if(t===5)readSvc()}
+function readSvc(){const d=new Date();st.svcT=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+// ---- the OPTION button: iDrive's own option list for the open screen, as the installed app has it now
+const choose=(title,rows,cur,set)=>st.sub={title,rows:rows.map((r,i)=>[r,i===cur?'●':'']),i:Math.max(0,cur),act:i=>set(i),up:st.sub};
+const settings=()=>{const A=st.set,th=(l,a,u)=>['끔'].concat(l.slice(1).map(v=>a(v)));
+ const cl=ALERT_C.map((c,i)=>i?T(c).join(' '):'끔'),pl=ALERT_P.map((b,i)=>i?P(b).join(' '):'끔');
+ st.sub={title:'설정',i:st.sub&&st.sub.title==='설정'?st.sub.i:0,rows:[['압력 단위',PU[A.press]],['속도 단위',SU[A.speed]],['온도 단위',TU[A.temp]],['게이지 스타일','막대'],['경고 방식',['화면 + 알림음','화면만'][A.alert]],
+  ['냉각수 온도 높음 경고',cl[A.cool]],['엔진 오일 온도 높음 경고',cl[A.oilt]],['유압 낮음 경고',pl[A.oilp]],['엔진 종류',['가솔린','디젤 (표준 OBD)'][A.eng]]],
+  act:i=>{const back=()=>settings();[()=>choose('압력 단위',PU,A.press,v=>{A.press=v;back()}),()=>choose('속도 단위',SU,A.speed,v=>{A.speed=v;back()}),()=>choose('온도 단위',TU,A.temp,v=>{A.temp=v;back()}),
+   ()=>choose('게이지 스타일',['막대','원형'],0,v=>back()),()=>choose('경고 방식',['화면 + 알림음','화면만'],A.alert,v=>{A.alert=v;back()}),()=>choose('냉각수 온도 높음 경고',cl,A.cool,v=>{A.cool=v;back()}),
+   ()=>choose('엔진 오일 온도 높음 경고',cl,A.oilt,v=>{A.oilt=v;back()}),()=>choose('유압 낮음 경고',pl,A.oilp,v=>{A.oilp=v;back()}),()=>choose('엔진 종류',['가솔린','디젤 (표준 OBD)'],A.eng,v=>{A.eng=v;back()})][i]();return true}}};
+const gauges=()=>{st.sub={title:'게이지 구성',i:st.sub&&st.sub.title==='게이지 구성'?st.sub.i:0,rows:st.slots.map((g,k)=>['게이지 '+(k+1)+(k===8?' (가운데)':''),SIG[g]]),act:k=>{choose('게이지 '+(k+1),SIG,st.slots[k],v=>{st.slots[k]=v;gauges()});return true}}};
+// the car picture's options: one page of four lines; picking a value keeps that list open (the mark moves), Back goes up one page at a time
+const carOpt=(title,rows,cur,set)=>choose(title,rows,cur(),v=>{set(v);carOpt(title,rows,cur,set);st.sub.i=v;return true});
+const TPU=['bar','psi','kPa'],TTU=['°C','°F'],tyP=b=>st.tpu===1?String(Math.round(b*14.5038)):st.tpu===2?String(Math.round(b*100)):b.toFixed(1),tyT=c=>st.ttu?Math.round(c*9/5+32)+'°F':c+'°C';
+const CARG=()=>[['압력 단위',TPU,()=>st.tpu,v=>st.tpu=v],['온도 단위',TTU,()=>st.ttu,v=>st.ttu=v],['차종',[...$('model').options].map(o=>o.textContent),()=>$('model').selectedIndex,v=>{$('model').selectedIndex=v;st.model=$('model').value}],
+ ['차체 색',META.paints.map(p=>p.ko+(p.code?' ('+p.code+')':'')),()=>st.paint,v=>$('sw').children[v].click()],
+ ['보닛 줄무늬',STRN,()=>Math.max(0,STRV.indexOf(st.stripe)),v=>{st.stripe=STRV[v];$('stripe').value=STRV[v]}],
+ ['언더라이트',UNN,()=>Math.max(0,UNV.indexOf(st.under)),v=>{st.under=UNV[v];$('under').value=UNV[v]}]];
+const carSet=()=>{const G=CARG();st.sub={title:'타이어 설정',i:st.sub&&st.sub.title==='타이어 설정'?st.sub.i:st.carRow||0,rows:G.map(r=>[r[0],r[1][r[2]()]]),act:i=>{st.carRow=i;carOpt(...G[i]);return true}}};
+const STRN=['없음','흰색','검정','빨강'],STRV=['','white','black','red'],UNN=['푸른빛 흰색','빨강','차체색','끔'],UNV=['150,190,255','232,18,40','body',''];
+const OPTS=[[['게이지 구성',gauges],['설정',settings]],
+ [['속도 단위',()=>choose('속도 단위',['km/h','mph'],st.set.speed===1?0:1,v=>{st.set.speed=v===0?1:0;st.sub=null})]],
+ [['0–100 km/h',()=>{st.lmode=0;st.launch=null}],['100–200 km/h',()=>{st.lmode=1;st.launch=null}]],
+ [['다음 쪽',()=>{}],['코드 지우기',()=>st.sub={title:'엔진 고장 코드 지우기',rows:[['지우기',''],['취소','']],i:1,act:i=>{if(i===0)st.codes=0;st.sub=null}}]],
+ [['타이어 설정',carSet]],[],[]];
+function optPanel(){const o=OPTS[st.tab]||[],x=880;g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,1280,480);g.fillStyle='#1b1d22';g.fillRect(x,0,400,480);g.fillStyle='#3a3e46';g.fillRect(x,0,1,480);
+ text(x+28,30,'옵션',ko(22,true),INK,'left','middle');text(x+372,30,TABS[st.tab],ko(14),DIM,'right','middle');g.fillStyle='#3a3e46';g.fillRect(x+20,56,360,1);
+ if(!o.length){text(x+28,96,'이 화면에는 옵션이 없습니다',ko(16),DIM,'left','middle')}
+ o.forEach((r,i)=>{const y=70+i*52,on=i===st.opt;if(on){g.fillStyle='#3a0c12';g.fillRect(x+12,y,376,46);g.fillStyle=RED;g.fillRect(x+12,y,4,46)}text(x+32,y+23,r[0],ko(18,on),on?INK:SUB,'left','middle')});
+ text(x+28,452,'iDrive 기본 옵션 목록 (차에서는 iDrive가 그립니다)',ko(12),DIM,'left','middle')}
+function subPage(){const u=st.sub,n=u.rows.length,vis=9,top=Math.max(0,Math.min(n-vis,u.i-4));g.fillStyle='#0c0d10';g.fillRect(0,0,1280,480);text(60,40,u.title,ko(24,true),INK,'left','middle');g.fillStyle='#3a3e46';g.fillRect(60,66,1160,1);
+ for(let k=0;k<vis&&top+k<n;k++){const i=top+k,r=u.rows[i],y=78+k*42,on=i===u.i;if(on){g.fillStyle='#3a0c12';g.fillRect(60,y,1160,38);g.fillStyle=RED;g.fillRect(60,y,4,38)}
+  text(84,y+19,r[0],ko(17,on),on?INK:SUB,'left','middle');if(r[1])text(1196,y+19,r[1],ko(16),r[1]==='●'?RED:on?INK:DIM,'right','middle')}
+ if(n>vis){const h=378*vis/n;g.fillStyle='#3a3e46';g.fillRect(1232,78,4,378);g.fillStyle=SUB;g.fillRect(1232,78+378*top/n,4,h)}
+ text(60,466,'iDrive 기본 화면으로 뜨는 목록입니다(풀스크린 그림은 이 동안 비킵니다) · 뒤로: Esc',ko(12),DIM,'left','middle')}
+function subPick(i){const u=st.sub;u.i=i;if(u.act){const keep=u.act(i);if(!keep&&st.sub===u)st.sub=null}else st.sub=null}
+function subBack(){const u=st.sub;if(['압력 단위','온도 단위','차종','차체 색','보닛 줄무늬','언더라이트'].includes(u.title)&&st.tab===4){carSet();return}if(u.title.startsWith('게이지 ')&&u.title!=='게이지 구성')gauges();else if(['압력 단위','온도 단위','게이지 스타일','경고 방식','냉각수 온도 높음 경고','엔진 오일 온도 높음 경고','유압 낮음 경고','엔진 종류'].includes(u.title)||(u.title==='속도 단위'&&st.tab===0))settings();else st.sub=null}
+function frame(ms){st.t=ms/1000;bg();(st.tab<0?home:SCR[st.tab])();cursor();if(st.opt!==null&&st.tab>=0)optPanel();if(st.sub)subPage();requestAnimationFrame(frame)}
+// ---- controls
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*1280/r.width,y=(e.clientY-r.top)*480/r.height;
+ if(st.sub){const u=st.sub,n=u.rows.length,top=Math.max(0,Math.min(n-9,u.i-4)),i=top+Math.floor((y-78)/42);if(y>=78&&i>=0&&i<n&&y<456)subPick(i);else subBack();return}
+ if(st.opt!==null){const o=OPTS[st.tab]||[],i=Math.floor((y-70)/52);if(x>880&&i>=0&&i<o.length){st.opt=null;o[i][1]()}else st.opt=null;return}
+ if(st.tab<0){const c=Math.floor((x-40)/304),r=Math.floor((y-88)/184);if(x>=952&&x<1240&&y>88&&y<436){st.sel=6;st.tab=6;st.focus=7}else if(x>=40&&c<3&&r>=0&&r<2&&y>88){st.sel=r*3+c;st.tab=st.sel;st.focus=7}return}
+ if(x<130){if(y<64){st.sel=st.tab;st.tab=-1}return}
+ if(st.tab===6){INNER[6].forEach((r,k)=>{if(x>=r[0]&&x<r[0]+r[2]&&y>=r[1]&&y<r[1]+r[3]){st.focus=10+k;thPress(k)}});return}
+ if(y>440&&x>140&&x<560){st.opt=0;return}
+ if(st.tab===5&&y>396&&x>462&&x<642)readSvc()
+ if(st.tab===1&&y>366&&y<400&&x>930){const i=Math.floor((x-930)/66);if(i>=0&&i<5){st.lim=5000+i*500;$('lim').value=st.lim}}
+ if(st.tab===2){if(y<90&&x>1116){st.recsM[st.lmode]=[0,0,0];st.bestM[st.lmode]=99.99;st.launch=null}else if(y<90&&x>150&&x<460){st.lmode=x<305?0:1;st.launch=null}else st.launch={t0:st.t}}
+ if(st.tab===3&&y>378){if(x>1086)st.codes=0;else if(x<608)st.codes=3}});
+addEventListener('keydown',e=>{const k=e.key,dn=k==='ArrowDown'||k==='ArrowRight',up=k==='ArrowUp'||k==='ArrowLeft',back=k==='Escape'||k==='Backspace';
+ if(st.sub){const u=st.sub;if(dn)u.i=(u.i+1)%u.rows.length;if(up)u.i=(u.i+u.rows.length-1)%u.rows.length;if(k==='Enter')subPick(u.i);if(back)subBack();return}
+ if(st.opt!==null){const o=OPTS[st.tab]||[];if(dn&&o.length)st.opt=(st.opt+1)%o.length;if(up&&o.length)st.opt=(st.opt+o.length-1)%o.length;if(k==='Enter'&&o.length){const f=o[st.opt][1];st.opt=null;f()}if(back||k==='o'||k==='O')st.opt=null;return}
+ if(k>='1'&&k<='7'){st.tab=+k-1;st.focus=7;return}
+ if(back||k==='0'){if(st.tab>=0)st.sel=st.tab;st.tab=-1;return}
+ if(st.tab<0){if(dn)st.sel=(st.sel+1)%7;if(up)st.sel=(st.sel+6)%7;if(k==='Enter'){st.tab=st.sel;st.focus=7}return}
+ if(k==='o'||k==='O'){st.opt=0;return}
+ const o=order(),i=Math.max(0,o.indexOf(st.focus));if(dn)st.focus=o[(i+1)%o.length];if(up)st.focus=o[(i+o.length-1)%o.length];if(k==='Enter')press()});
+for(const k of['model','stripe','under'])$(k).onchange=e=>{st[k]=e.target.value;st.tab=4};
+[0,1,2,3].forEach(i=>$('p'+i).oninput=e=>{st.p[i]=+e.target.value;st.tab=4});
+$('go').onclick=()=>{st.tab=2;st.launch={t0:st.t}};$('lim').onchange=e=>{st.lim=+e.target.value;st.tab=1};$('rd').onclick=()=>{st.tab=3;st.codes=3};
+fetch('assets/cars.json').then(r=>r.json()).then(j=>{META=j;const sw=$('sw');j.paints.forEach((p,i)=>{const b=document.createElement('button');b.style.background=`rgb(${p.rgb})`;b.title=p.ko+(p.code?' ('+p.code+')':'');
+  b.onclick=()=>{st.paint=i;st.tab=4;[...sw.children].forEach((c,k)=>c.classList.toggle('on',k===i));$('pname').textContent=b.title};sw.appendChild(b)});sw.children[0].click();st.tab=-1});
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>requestAnimationFrame(frame));
+</script>
+</body>
+</html>
