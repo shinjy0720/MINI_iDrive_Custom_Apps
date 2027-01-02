@@ -56,6 +56,14 @@ INNER_RECTS = [
     [(398, 378, 210, 52), (618, 378, 150, 52), (1086, 378, 180, 52)],     # 엔진 코드 읽기 · 다음 쪽 · 코드 지우기
 ]
 SVC_RECT = (462, 396, 180, 40)
+# 1.0.4 (사용자 1/2: "미니도 타이어 설정 저런 식으로"): 우리가 그리는 타이어 설정 화면. 타이어 화면의 '타이어 설정' 버튼(SET_BTN)으로 들어가고
+# 뒤로 버튼으로 나온다. 화면의 자리마다 버튼 하나: 0~4 줄(압력 단위·온도 단위·차종·보닛 줄무늬·언더라이트), 5~ 차체 색 62개.
+# 자리는 native/src/fullscreen/fs_scenes.c 의 scene_tyopt(OPT_*)와 같아야 한다. OPTION 의 옛 목록도 그대로 둔다.
+TYOPT, OPT_GO, SET_PRESS, SET_COMBO, SET_BTN = 64005, 64006, 64007, 64008, 64058
+OPT_FOCUS, OPT_PRESS, OPT_BTN = 65000, 65200, 65400          # + 자리
+SET_RECT = (1072, 440, 184, 32)
+OPT_LINES, OPT_PAINTS = 5, 62
+OPT_RECTS = [(40, 74 + i * 68, 300, 58) for i in range(OPT_LINES)] + [(372 + (k % 11) * 50, 96 + (k // 11) * 50, 42, 42) for k in range(OPT_PAINTS)]
 NAMES = ["실시간 게이지", "변속 게이지", "런치/가속 타이머", "엔진 고장 코드", "타이어", "정비", "테마"]
 
 
@@ -86,7 +94,7 @@ def add_fullscreen(root):
             v = el.get(k)
             if v and v.isdigit():
                 used.add(int(v))
-    clash = sorted(i for i in used if 64000 <= i <= 64499)
+    clash = sorted(i for i in used if 64000 <= i <= 64499 or 65000 <= i <= 65599)
     if clash:
         raise SystemExit("fs_xml: 64000~64499 번호가 이미 쓰임: %s" % clash[:8])
 
@@ -177,6 +185,14 @@ def add_fullscreen(root):
             sb = _button(st.find("components"), SVC_BTN, SVC_RECT, other_model, action=SVC_READ, select=INNER_FOCUS)   # not a tab: another (unseen) picture
             made = [b for b in st.find("components") if b.tag == "button" and b is not sb]
             finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
+        if sid == TYRES:      # 1.0.4: 홈 뒤에 '타이어 설정'. 누르면 플러그인에 알리고(그림을 새 화면까지 그대로 둠) 설정 화면으로
+            combo = ET.SubElement(actions, "combinedAction", id=str(SET_COMBO))
+            ca = ET.SubElement(combo, "actions")
+            ET.SubElement(ca, "raAction", id=str(SET_PRESS))
+            ET.SubElement(ca, "hmiAction", id=str(OPT_GO), target=str(TYOPT))
+            sb = _button(st.find("components"), SET_BTN, SET_RECT, other_model, action=SET_COMBO, select=INNER_FOCUS)
+            made = [b for b in st.find("components") if b.tag == "button" and b is not sb]
+            finish(st, d, sorted(made, key=lambda b: int(b.get("id"))) + [sb])
         if sid == THEME:      # 탭·홈 뒤에 카드 8장, 적용, 되돌리기, 다시 시작(탭 그림이 아닌 다른 그림: 탭 수 검사에 안 걸림)
             tabs = sorted((b for b in st.find("components") if b.tag == "button"), key=lambda b: int(b.get("id")))
             acts = [THEME_PICK + k for k in range(THEME_CARDS)] + [THEME_APPLY, THEME_RESTORE, THEME_RESTART]
@@ -218,6 +234,16 @@ def add_fullscreen(root):
             ET.SubElement(cg, "button", id=str(CAR_BTN + n), action=str(CAR_PICK + n), text="", model=str(CAR_PICK_TEXT + n))
             names.append("%d\t%s\t%s" % (n, text, english(n, text)))
     add_fullscreen.car_names = "\n".join(names) + "\n"     # 플러그인이 읽는 글자 표(fs_car_names.txt): 번호, 한글, 영어
+    # 1.0.4: 우리가 그리는 타이어 설정 화면(부모 = 타이어 화면: 뒤로 버튼이 그리로 돌아간다). 버튼은 눈에 보이는 순서의 거꾸로 적는다.
+    if len(paints) != OPT_PAINTS:
+        raise SystemExit("fs_xml: 차체 색이 %d개(기대 %d개) — OPT_PAINTS, 플러그인의 OP 줄, fs_scenes.c 를 맞출 것" % (len(paints), OPT_PAINTS))
+    opt = ET.SubElement(states, "hmiState", id=str(TYOPT), parentId=str(TYRES), text="타이어 설정")
+    oc2 = ET.SubElement(opt, "components")
+    ob = []
+    for k, rect in enumerate(OPT_RECTS):
+        ET.SubElement(actions, "raAction", id=str(OPT_FOCUS + k)); ET.SubElement(actions, "raAction", id=str(OPT_PRESS + k))
+        ob.append(_button(oc2, OPT_BTN + k, rect, other_model, action=OPT_PRESS + k, select=OPT_FOCUS + k))
+    finish(opt, NT + 1, ob)
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     # 0.9.48 (실차 로그 12/31: 화면을 바꿀 때마다 우리 그림이 1.05~1.36초 사라졌다가 0.55초 걸려 다시 뜸): 타일도 홈 버튼처럼
@@ -250,7 +276,7 @@ def add_fullscreen(root):
     for st in states.iter("hmiState"):
         if int(st.get("id")) in set(targets) and st.get("parentId") in (None, root_deck):
             st.set("parentId", str(HOME))
-    pictured = set(targets) | {HOME}
+    pictured = set(targets) | {HOME, TYOPT}
     other = sorted(int(st.get("id")) for st in states.iter("hmiState") if int(st.get("id")) not in pictured)
     add_fullscreen.buttons += "".join("90 %s\n" % " ".join(str(i) for i in other[k:k + 16]) for k in range(0, len(other), 16))
     # 앱에 들어오면 시작 화면부터

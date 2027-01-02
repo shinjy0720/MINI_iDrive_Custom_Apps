@@ -5,6 +5,8 @@
 #include "fs_draw.h"
 #include "fs_assets.h"
 #include "fs_state.h"
+#define FS_PAINT_NAMES
+#include "fs_paints.h"
 #include "../common/ko_names.h"
 
 #define RED 0xE81228u
@@ -19,7 +21,7 @@
 #define SKY 0x6EC8FFu
 #define GOLD 0xFFC83Cu
 
-struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen; };   /* only the body takes a colour */
+struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen, paint, stripe_n, under_n; };   /* only the body takes a colour */
 static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_side side; struct fs_car car; int odo_km; int host_gear; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
@@ -167,6 +169,21 @@ static void press_text(char *t, size_t n, int bar10, int unit) {
   else snprintf(t, n, "%d.%d", bar10 / 10, bar10 % 10);
 }
 static void temp_text(char *t, size_t n, int c, int f) { if (f) snprintf(t, n, "%d°F", (c * 9 + (c < 0 ? -2 : 2)) / 5 + 32); else snprintf(t, n, "%d°C", c); }
+/* the car seen from above: light under it, wheels (clear of the body: they are what the tyre screen is about), body and stripes in
+   the chosen colours, cabin, lamps. rim: the four wheels' colours, 0 = plain */
+static void car_picture(int cx, int cy, const uint32_t *rim) {
+  const struct fs_car *car = &A.car;
+  const int m = car->model >= 0 && car->model < 5 ? car->model : 0, base = kCars[m].body;
+  const int cw = kCars[m].wid, ch = kCars[m].len, top = cy - ch / 2 + 4, dx = cx - cw / 2 - kCars[m].pad, dy = top - kCars[m].pad;
+  if (car->has_under) fs_put(base + 4, dx, dy, car->under, 255);
+  for (int k = 0; k < 4; k++) {
+    const int tx = cx + ((k & 1) ? 1 : -1) * (kCars[m].bw / 2 - 1), tyy = top + ch * (k < 2 ? 19 : 80) / 100;
+    fs_put(S_WHEEL, tx, tyy, 0, 255); fs_put(S_WHEEL_RIM, tx, tyy, rim ? rim[k] : DIM, 255);
+  }
+  fs_put(base, dx, dy, car->body, 255);
+  if (car->has_stripe) fs_put(base + 1, dx, dy, car->stripe, 255);
+  fs_put(base + 2, dx, dy, 0, 255); fs_put(base + 3, dx, dy, 0, 255);
+}
 static void scene_tyres(void) {
   const struct fs_tyres *ty = &A.tyres;
   const struct fs_car *car = &A.car;
@@ -187,17 +204,10 @@ static void scene_tyres(void) {
     tsum += (int)ty->temp[k] - 40;
     for (int i = 0; i < rn[k]; i++) ring(rings[k], i, have, col[k]);
   }
-  { /* the car: light under it, wheels (clear of the body: they are what this screen is about), body and stripes in the chosen colours, cabin, lamps */
-    const int m = car->model >= 0 && car->model < 5 ? car->model : 0, base = kCars[m].body;
-    const int cw = kCars[m].wid, ch = kCars[m].len, top = cy - ch / 2 + 4, dx = cx - cw / 2 - kCars[m].pad, dy = top - kCars[m].pad;
-    if (car->has_under) fs_put(base + 4, dx, dy, car->under, 255);
-    for (int k = 0; k < 4; k++) {
-      const int tx = cx + ((k & 1) ? 1 : -1) * (kCars[m].bw / 2 - 1), tyy = top + ch * (k < 2 ? 19 : 80) / 100;
-      fs_put(S_WHEEL, tx, tyy, 0, 255); fs_put(S_WHEEL_RIM, tx, tyy, col[k], 255);
-    }
-    fs_put(base, dx, dy, car->body, 255);
-    if (car->has_stripe) fs_put(base + 1, dx, dy, car->stripe, 255);
-    fs_put(base + 2, dx, dy, 0, 255); fs_put(base + 3, dx, dy, 0, 255);
+  car_picture(cx, cy, col);
+  { /* 1.0.4: the way to the settings drawn by us (tools/gauge/fs_xml.py SET_RECT, kInner below); OPTION still opens iDrive's own list */
+    fs_fill(1072, 440, 184, 32, 0x3A3D45u, 255); fs_fill(1073, 441, 182, 30, 0x17191Du, 255); fs_fill(1072, 440, 4, 32, RED, 255);
+    fs_text(1, 15, 1164, 456, "타이어 설정", INK, 1, 1);
   }
   for (int k = 0; k < 4; k++) {
     const int x = cellx[k], y = celly[k], w = 262;
@@ -432,8 +442,50 @@ static void fs_side_column(int tab) {
   }
 }
 
+/* 1.0.4: the tyre settings drawn by us (before: iDrive's own lists, which the picture had to step aside for). sel = the place the
+   controller's cursor stands on: 0..4 the lines (a press takes the next value), 5.. the body colours (a press takes that one).
+   The places are tools/gauge/fs_xml.py's OPT_RECTS. BACK leaves. */
+enum { OPT_LINES = 5, OPT_COLS = 11, OPT_X = 372, OPT_Y = 96, OPT_STEP = 50, OPT_SW = 42, OPT_LX = 40, OPT_LY = 74, OPT_LW = 300, OPT_LH = 58, OPT_LSTEP = 68 };
+static void frame(int x, int y, int w, int h, int t, uint32_t c) { fs_fill(x, y, w, t, c, 255); fs_fill(x, y + h - t, w, t, c, 255); fs_fill(x, y, t, h, c, 255); fs_fill(x + w - t, y, t, h, c, 255); }
+static void scene_tyopt(int sel) {
+  static const char *const kLine[OPT_LINES] = {"압력 단위", "온도 단위", "차종", "보닛 줄무늬", "언더라이트"};
+  static const char *const kModel[5] = {"3도어 (F56)", "5도어 (F55)", "컨버터블 (F57)", "클럽맨 (F54)", "컨트리맨 (F60)"};
+  static const char *const kStripe[4] = {"없음", "흰색", "검정", "빨강"}, *const kUnder[4] = {"푸른빛 흰색", "빨강", "차체색", "끔"};
+  const struct fs_car *car = &A.car;
+  const int paint = car->paint >= 0 && car->paint < FS_PAINT_COUNT ? car->paint : 0;
+  const char *val[OPT_LINES];
+  val[0] = kPressUnit[car->punit >= 0 && car->punit < 3 ? car->punit : 0]; val[1] = car->tunit ? "°F" : "°C";
+  val[2] = kModel[car->model >= 0 && car->model < 5 ? car->model : 0]; val[3] = kStripe[car->stripe_n & 3]; val[4] = kUnder[car->under_n & 3];
+  fs_fill(0, 0, FS_W, FS_H, 0x0B0C0Fu, 255);
+  fs_fill(40, 24, 44, 5, RED, 255); fs_text(1, 26, 40, 50, "타이어 설정", INK, 0, 1);
+  fs_text(1, 14, FS_W - 40, 50, "다이얼로 고르고 눌러서 바꿉니다 · 뒤로 버튼으로 나갑니다", DIM, 2, 1);
+  for (int i = 0; i < OPT_LINES; i++) {
+    const int y = OPT_LY + i * OPT_LSTEP;
+    fs_fill(OPT_LX, y, OPT_LW, OPT_LH, 0x2A2D33u, 255); fs_fill(OPT_LX + 1, y + 1, OPT_LW - 2, OPT_LH - 2, 0x15171Bu, 255);
+    fs_text(1, 15, OPT_LX + 16, y + OPT_LH / 2, kLine[i], SUB, 0, 1); fs_text(1, 19, OPT_LX + OPT_LW - 16, y + OPT_LH / 2, val[i], INK, 2, 1);
+    if (sel == i) frame(OPT_LX - 3, y - 3, OPT_LW + 6, OPT_LH + 6, 2, INK);
+  }
+  fs_text(1, 14, OPT_LX, OPT_LY + OPT_LINES * OPT_LSTEP + 14, "줄을 누를 때마다 다음 값으로 바뀝니다", DIM, 0, 1);
+  fs_text(1, 15, OPT_X, OPT_LY + 8, "차체 색", SUB, 0, 1);
+  for (int k = 0; k < FS_PAINT_COUNT; k++) {
+    const int x = OPT_X + (k % OPT_COLS) * OPT_STEP, y = OPT_Y + (k / OPT_COLS) * OPT_STEP;
+    fs_fill(x, y, OPT_SW, OPT_SW, 0x4A4E57u, 255); fs_fill(x + 1, y + 1, OPT_SW - 2, OPT_SW - 2, kFsPaints[k], 255);
+    if (k == paint) { frame(x, y, OPT_SW, OPT_SW, 3, RED); frame(x + 3, y + 3, OPT_SW - 6, OPT_SW - 6, 1, 0x0B0C0Fu); }
+    if (sel == OPT_LINES + k) frame(x - 4, y - 4, OPT_SW + 8, OPT_SW + 8, 2, INK);
+  }
+  { /* the name under the colours: the one the cursor stands on, else the one chosen */
+    const int on = sel >= OPT_LINES && sel < OPT_LINES + FS_PAINT_COUNT ? sel - OPT_LINES : paint, y = OPT_Y + ((FS_PAINT_COUNT + OPT_COLS - 1) / OPT_COLS) * OPT_STEP + 18;
+    fs_fill(OPT_X, y - 11, 22, 22, 0x4A4E57u, 255); fs_fill(OPT_X + 1, y - 10, 20, 20, kFsPaints[on], 255);
+    const int e = fs_text(1, 19, OPT_X + 34, y, kFsPaintName[on], INK, 0, 1);
+    if (on == paint) fs_text(1, 14, e + 12, y, "선택됨", RED, 0, 1);
+  }
+  fs_fill(956, OPT_LY, 284, 366, 0x2A2D33u, 255); fs_fill(957, OPT_LY + 1, 282, 364, 0x101216u, 255);
+  car_picture(1098, OPT_LY + 183, 0);
+}
+
 static void fs_render(int tab, int sel) {
   switch (tab) {
+  case FS_TAB_TYOPT: scene_tyopt(sel); break;
   case FS_TAB_HOME: scene_home(sel); break;
   case FS_TAB_SERVICE: scene_service(); break;
   case FS_TAB_THEME: scene_theme(); break;
@@ -455,7 +507,7 @@ static void fs_render(int tab, int sel) {
         {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
         {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
         {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},
-        {{0}},
+        {{1072, 440, 184, 32}},                                                   /* the tyre screen: its settings (1.0.4) */
         {{462, 396, 180, 40}},
         {{150, 86, 130, 196}, {290, 86, 130, 196}, {430, 86, 130, 196}, {570, 86, 130, 196}, {710, 86, 130, 196}, {850, 86, 130, 196}, {990, 86, 130, 196}, {1130, 86, 130, 196},
          {150, 414, 200, 44}, {362, 414, 200, 44}, {574, 414, 200, 44}},   /* the theme screen: eight cards, apply, back to factory, restart iDrive */

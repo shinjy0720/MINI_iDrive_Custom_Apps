@@ -52,6 +52,10 @@ struct FsLink {
 // the screens and actions tools/gauge/fs_xml.py adds to the screen definition (the same numbers there)
 const unsigned kFsHome = 64000u, kFsTyres = 64001u, kFsService = 64002u, kFsTheme = 64003u, kFsHomeFocus = 64020u, kFsTabFocus = 64030u, kFsInnerFocus = 64070u;
 // 12/31 (the eighth theme): the theme screen's numbers moved to 64470.. - pick +7 would have been the restart's 64087
+// 1.0.4: the tyre settings drawn by us. Its page, and for every place on it (0..4 the lines, 5.. the 62 body colours) a cursor
+// notice kFsOptFocus + place and a press kFsOptPress + place (tools/gauge/fs_xml.py, the same numbers).
+const unsigned kFsTyOpt = 64005u, kFsSetPress = 64007u, kFsOptFocus = 65000u, kFsOptPress = 65200u;
+enum { kFsOptLines = 5 };
 const unsigned kFsThemePick = 64470u, kFsThemeApply = 64480u, kFsThemeRestore = 64481u, kFsThemeRestart = 64482u;
 // What the host saw and did, kept across a head-unit restart (12/30: the first car restarted and every log in RAM was gone).
 // Few lines: page focus changes, program starts, giving up. At most kFsLogLines per HMI run; a file past 60 kB starts over.
@@ -186,8 +190,9 @@ void fsService() {                                           // one read; it end
 // (worked on cars): while a screen is not open, all its cursor buttons but the wanted one are hidden (property 3); 0.6 s
 // after it opens they are shown again. Slot 0..6 = the seven screens (wanted: the screen's own tab), 7 = the start screen
 // (wanted: the tile last chosen).
-enum { kFsSlots = FS_TABS + 1, kFsHomeSlot = FS_TABS };
-struct FsButtons { int n; unsigned id[24]; } g_btn[kFsSlots];
+// 1.0.4: slot 8 = the tyre settings (wanted: its first line), 67 buttons.
+enum { kFsSlots = FS_TABS + 2, kFsHomeSlot = FS_TABS, kFsOptSlot = FS_TABS + 1 };
+struct FsButtons { int n; unsigned id[80]; } g_btn[kFsSlots];
 // 12/31 22:51 (car: after OPTION -> 'gauge layout' / 'settings' the picture stayed up, nothing reacted): the pages of ours
 // that have no picture - the decks' layout, settings and list pages, the tyre screen's setting pages. When one of them takes
 // the focus the picture must be gone, whatever iDrive told the picture's own page. Lines "90 <ids>" of fs_buttons.txt.
@@ -212,7 +217,7 @@ void fsButtonsLoad() {
     memset(g_btn, 0, sizeof g_btn);
     FILE* f = fopen(kFsButtons, "r");
     if (!f) { fsLog("cursor buttons: no list (%s)", kFsButtons); return; }
-    char line[256]; int rows = 0;
+    char line[1024]; int rows = 0;                           // the line of the settings screen is 67 numbers long
     while (fgets(line, sizeof line, f)) {
         char* p = line; char* e = 0;
         const unsigned long slot = strtoul(p, &e, 10);       // strtoul and fgets: names the picture program already takes from this unit
@@ -222,7 +227,7 @@ void fsButtonsLoad() {
         }
         if (e == p || slot >= kFsSlots) continue;
         FsButtons& b = g_btn[slot]; b.n = 0;
-        for (p = e; b.n < 24; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
+        for (p = e; b.n < 80; p = e) { const unsigned long v = strtoul(p, &e, 10); if (e == p) break; b.id[b.n++] = static_cast<unsigned>(v); }
         ++rows;
     }
     fclose(f);
@@ -244,7 +249,7 @@ void fsButtonsSet(int slot, int only) {                     // only >= 0: that o
         g_fs.host->setProperty(b.id[i], kPropVisibleFs, v);
     }
 }
-int fsSlot(int tab) { return tab == FS_TAB_HOME ? kFsHomeSlot : (tab >= 0 && tab < FS_TABS) ? tab : -1; }
+int fsSlot(int tab) { return tab == FS_TAB_HOME ? kFsHomeSlot : tab == FS_TAB_TYOPT ? kFsOptSlot : (tab >= 0 && tab < FS_TABS) ? tab : -1; }
 void fsButtonsPark(int slot) {
     if (slot < 0 || !g_btn[slot].n) return;
     int want = slot == kFsHomeSlot ? g_fs.home_sel : 0;      // a screen: its home button (12/31: the first, and the only one outside the screen's own)
@@ -526,7 +531,7 @@ void fsFocus(int tab, bool focused) {   // a screen opens with the cursor on its
         if (g_fs_press_at) fsLog("screen change: %lu ms from the press to the new screen %d", static_cast<unsigned long>(fsNow() - g_fs_press_at), tab);
         g_fs_press_at = 0; g_fs_hold_until = 0;
         if (tab == FS_TAB_TYRES) fsCarTexts(true);            // its settings' texts, again each time the screen opens (they are the only text those lines have)
-        g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : FS_TABS;   /* in a screen the cursor starts on its home button */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
+        g_fs.tab = tab; g_fs.focus = tab == FS_TAB_HOME ? tab : tab == FS_TAB_TYOPT ? 0 : FS_TABS;   /* in a screen the cursor starts on its home button, in the settings on the first line */ g_fs.visible = true; g_fs.hidden_at = 0; g_fs_opened_at = fsNow(); fsProgram(); fsShow(fsMayShow()); if (!g_fs.ticking) fsPostTick();
         g_btn_show_slot = fsSlot(tab); g_btn_show_at = fsNow() + kFsBtnShowMs; }      // its other buttons come back once the cursor has settled
     else {
         if (g_fs.tab == tab) { g_fs.visible = false; g_fs.hidden_at = fsNow(); }
@@ -547,6 +552,7 @@ void fsCarSend() {
     c.has_under = g_car.under != 3; c.under = g_car.under == 1 ? 0xE81228u : g_car.under == 2 ? body : 0x96BEFFu;
     c.punit = static_cast<uint8_t>(g_car.punit); c.tunit = static_cast<uint8_t>(g_car.tunit);
     c.pad[0] = g_car_unit_chosen ? 1 : 0;
+    c.paint = static_cast<uint8_t>(g_car.paint); c.stripe_n = static_cast<uint8_t>(g_car.stripe); c.under_n = static_cast<uint8_t>(g_car.under);
     fsRaw(&c, sizeof c);
 }
 void fsCarLoad() {
@@ -677,6 +683,24 @@ class MiniApps : public bmw::PluginApp {
         }
         return true;
     }
+    // 1.0.4: the tyre settings drawn by us. A line takes its next value with each press, a colour is taken as it is.
+    template <int K> bool optFocus(const bmw::Parcel&) {
+        if (g_fs.tab != FS_TAB_TYOPT) return true;             // the buttons being hidden under the cursor after the screen was left
+        if (settling()) { cursorLog("not taken (the screen just opened): settings place", K, FS_TAB_TYOPT); return true; }
+        cursorLog("settings place", K, FS_TAB_TYOPT); g_fs.focus = K; if (g_fs.visible) fsShow(fsMayShow()); return true;
+    }
+    bool setPress(const bmw::Parcel&) { if (g_fs.visible && g_fs.tab == FS_TAB_TYRES) fsHold("tyre settings button of screen", FS_TAB_TYRES); return true; }
+    template <int K> bool optPress(const bmw::Parcel&) {
+        fsLog("tyre settings: place %d pressed", K);
+        if (K == 0) fsCarPick(94 + (g_car.punit + 1) % 3);
+        else if (K == 1) fsCarPick(97 + (g_car.tunit + 1) % 2);
+        else if (K == 2) fsCarPick((g_car.model + 1) % 5);
+        else if (K == 3) fsCarPick(80 + (g_car.stripe + 1) % 4);
+        else if (K == 4) fsCarPick(90 + (g_car.under + 1) % 4);
+        else if (K - kFsOptLines < FS_PAINT_COUNT) fsCarPick(10 + K - kFsOptLines);
+        if (g_fs.tab == FS_TAB_TYOPT && g_fs.focus != K) { g_fs.focus = K; if (g_fs.visible) fsShow(fsMayShow()); }   // a press says where the cursor is, too
+        return true;
+    }
     template <int N> bool carPick(const bmw::Parcel&) { fsLog("tyre setting picked: %d", N); fsCarPick(N); return true; }
     bool serviceRead(const bmw::Parcel&) { fsService(); return true; }
     // the theme screen: a card picks, the two buttons under them do it (nothing is written to the car by a pick)
@@ -710,6 +734,13 @@ class MiniApps : public bmw::PluginApp {
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_TYRES> >;   addHandler(kFsTyres, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_SERVICE> >; addHandler(kFsService, 1u, a);
         a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_THEME> >;   addHandler(kFsTheme, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::pageFocus<FS_TAB_TYOPT> >;   addHandler(kFsTyOpt, 1u, a);
+        a.m_exec = &Action::execImpl<MiniApps, &MiniApps::setPress>; addHandler(kFsSetPress, a);
+#define OP(k) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::optFocus<k> >; addHandler(kFsOptFocus + k, a); a.m_exec = &Action::execImpl<MiniApps, &MiniApps::optPress<k> >; addHandler(kFsOptPress + k, a)
+#define OP10(b) OP(b); OP(b + 1); OP(b + 2); OP(b + 3); OP(b + 4); OP(b + 5); OP(b + 6); OP(b + 7); OP(b + 8); OP(b + 9)
+        OP10(0); OP10(10); OP10(20); OP10(30); OP10(40); OP10(50); OP(60); OP(61); OP(62); OP(63); OP(64); OP(65); OP(66);   // 5 lines + 62 body colours
+#undef OP10
+#undef OP
 #define CP(n) a.m_exec = &Action::execImpl<MiniApps, &MiniApps::carPick<n> >; addHandler(64200u + n, a)
 #define CP10(b) CP(b); CP(b + 1); CP(b + 2); CP(b + 3); CP(b + 4); CP(b + 5); CP(b + 6); CP(b + 7); CP(b + 8); CP(b + 9)
         CP(0); CP(1); CP(2); CP(3); CP(4);                                        // model

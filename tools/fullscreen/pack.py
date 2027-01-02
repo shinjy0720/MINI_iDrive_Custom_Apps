@@ -302,6 +302,7 @@ def charset():
         if not os.path.exists(p):       # 0.9.51 went out without Korean letters: the second argument was another folder and this was passed over in silence
             raise SystemExit("pack.py: %s is not there - the second argument must be native/src (or leave it out)" % p)
         t += open(p, encoding="utf-8").read()
+    t += "".join(p["ko"] for p in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "all_paints.json"), encoding="utf-8")))   # the settings screen writes the colour's name
     return sorted(set(c for c in t if ord(c) >= 32))
 
 
@@ -339,5 +340,7 @@ with open(os.path.join(SRC, "fullscreen", "fs_paints.h"), "w", encoding="utf-8")
     f.write("/* made by tools/fullscreen/pack.py from all_paints.json: the body colours of the tyre screen's car, in the option list's order */\n#ifndef FS_PAINTS_H\n#define FS_PAINTS_H\n")
     f.write("enum { FS_PAINT_COUNT = %d };\nstatic const unsigned kFsPaints[FS_PAINT_COUNT] = {\n" % len(paints))
     for k in range(0, len(paints), 8): f.write("  " + " ".join("0x%02X%02X%02Xu," % tuple(p["rgb"]) for p in paints[k:k + 8]) + "\n")
-    f.write("};\n#endif\n")
+    f.write("};\n#ifdef FS_PAINT_NAMES   /* the picture program alone: the settings screen writes the name of a colour */\nstatic const char *const kFsPaintName[FS_PAINT_COUNT] = {\n")
+    for p in paints: f.write('  "%s",\n' % (p["ko"] + (" (%s)" % p["code"] if p.get("code") else "")))
+    f.write("};\n#endif\n#endif\n")
 print(len(sprites), "pictures,", len(fonts), "fonts,", os.path.getsize(os.path.join(OUT, "fs_pack.bin")), "bytes")
