@@ -66,7 +66,7 @@ OPT_LINES, OPT_PAINTS = 5, 62
 # 1.0.5 (사용자 1/2: "실시간 게이지도 옮겨"): 같은 식의 실시간 게이지 설정 화면. 자리 0~7 줄, 8~16 칸 아홉(실시간 화면과 같은 배치, 8 = 가운데 큰 칸),
 # 17~ 값 32개(두 줄 세로로). 자리는 fs_scenes.c 의 scene_rtopt(RT_*)와 같아야 한다.
 RTOPT, RT_GO, RT_SET_PRESS, RT_SET_COMBO, RT_SET_BTN = 64004, 64009, 64051, 64052, 64059
-RT_FOCUS, RT_PRESS, RT_BTN = 65100, 65300, 65500              # + 자리
+RT_FOCUS, RT_PRESS, RT_BTN = 65100, 65300, 65470              # + 자리 (번호는 65535 까지: 65470 + 48 = 65518)
 RT_LINES, RT_CELLS, RT_VALUES = 8, 9, 32
 def _rt_cell(i):
     if i == 8: return (536, 96, 100, 180)
