@@ -22,7 +22,7 @@
 #define GOLD 0xFFC83Cu
 
 struct fs_car { int model; uint32_t body, stripe, under; int has_stripe, has_under, punit, tunit, unit_chosen, paint, stripe_n, under_n; };   /* only the body takes a colour */
-static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_side side; struct fs_car car; int odo_km; int host_gear; } A;
+static struct fs_all { struct fs_boost boost; struct fs_shift shift; struct fs_launch launch; struct fs_codes codes; struct fs_tyres tyres; struct fs_service svc; struct fs_theme theme; struct fs_side side; struct fs_opt opt; struct fs_car car; int odo_km; int host_gear; } A;
 
 static void bar(unsigned seg, int x, int y, int w, int n, int on, uint32_t col, const uint32_t *cols) {
   for (int i = 0; i < n; i++) {
@@ -59,6 +59,10 @@ static void scene_boost(void) {
     fs_text(0, 54, x + 14, y + 62, ok ? c->val : "--", (c->flags & 2) ? RED : INK, 0, 0);
     if (c->unit[0]) fs_text(1, 15, x + 172, y + 136, c->unit, DIM, 2, 2);
     bar(S_SEG_BOOST_ON, x + 14, y + 150, 158, 10, ok ? (c->frac + 5) / 10 : 0, RED, 0);
+  }
+  { /* 1.0.5: the way to the settings drawn by us (tools/gauge/fs_xml.py SET_RECT, kInner below); OPTION still opens iDrive's own lists */
+    fs_fill(1072, 440, 184, 32, 0x3A3D45u, 255); fs_fill(1073, 441, 182, 30, 0x17191Du, 255); fs_fill(1072, 440, 4, 32, RED, 255);
+    fs_text(1, 15, 1164, 456, "게이지 설정", INK, 1, 1);
   }
   { /* the status line as the page itself decides it: warnings off / which warning / all normal */
     const unsigned m = b->pad[1];
@@ -483,8 +487,57 @@ static void scene_tyopt(int sel) {
   car_picture(1098, OPT_LY + 183, 0);
 }
 
+/* 1.0.5: the realtime settings drawn by us. sel = the place: 0..7 the lines (a press takes the next value), 8..16 the nine cells
+   (a press chooses the cell to change; they stand as on the realtime screen, the large one in the middle), 17.. the values (a press
+   puts that value into the chosen cell). The places are tools/gauge/fs_xml.py's RT_RECTS. BACK leaves. */
+enum { RT_LINES = 8, RT_CELLS = 9, RT_LIST = RT_LINES + RT_CELLS, RT_LX = 40, RT_LY = 74, RT_LW = 280, RT_LH = 40, RT_LSTEP = 46,
+       RT_CW = 92, RT_CH = 88, RT_CY = 96, RT_HX = 536, RT_HW = 100, RT_SX = 852, RT_SY = 78, RT_SW = 190, RT_SH = 20, RT_SSTEP = 22, RT_SCOL = 196, RT_SROWS = 16 };
+static void rt_cell_rect(int i, int *x, int *y, int *w, int *h) {
+  static const int cx[4] = {344, 440, 640, 736};
+  if (i == 8) { *x = RT_HX; *y = RT_CY; *w = RT_HW; *h = RT_CH * 2 + 4; return; }
+  *x = cx[(i % 2) + (i < 4 ? 0 : 2)]; *y = RT_CY + ((i / 2) % 2) * (RT_CH + 4); *w = RT_CW; *h = RT_CH;
+}
+static void scene_rtopt(int sel) {
+  static const char *const kLine[RT_LINES] = {"압력 단위", "속도 단위", "온도 단위", "경고 방식", "냉각수 경고", "오일 온도 경고", "유압 경고", "엔진"};
+  const struct fs_opt *o = &A.opt; const struct fs_boost *b = &A.boost;
+  const int have = o->magic != 0, nsig = have ? (o->nsig > 32 ? 32 : o->nsig) : 0, csel = have && o->csel < RT_CELLS ? o->csel : -1;
+  char t[64];
+  fs_fill(0, 0, FS_W, FS_H, 0x0B0C0Fu, 255);
+  fs_fill(40, 24, 44, 5, RED, 255); fs_text(1, 26, 40, 50, "게이지 설정", INK, 0, 1);
+  fs_text(1, 14, FS_W - 40, 50, "다이얼로 고르고 눌러서 바꿉니다 · 뒤로 버튼으로 나갑니다", DIM, 2, 1);
+  for (int i = 0; i < RT_LINES; i++) {
+    const int y = RT_LY + i * RT_LSTEP;
+    fs_fill(RT_LX, y, RT_LW, RT_LH, 0x2A2D33u, 255); fs_fill(RT_LX + 1, y + 1, RT_LW - 2, RT_LH - 2, 0x15171Bu, 255);
+    fs_text(1, 14, RT_LX + 14, y + RT_LH / 2, kLine[i], SUB, 0, 1);
+    fs_text(1, 16, RT_LX + RT_LW - 14, y + RT_LH / 2, !have ? "--" : i < 7 ? o->val[i] : o->eng ? "디젤" : "가솔린", INK, 2, 1);
+    if (sel == i) frame(RT_LX - 3, y - 3, RT_LW + 6, RT_LH + 6, 2, INK);
+  }
+  fs_text(1, 15, 344, RT_LY + 8, "칸", SUB, 0, 1);
+  for (int i = 0; i < RT_CELLS; i++) {
+    int x, y, w, h; const int sg = have ? o->cell[i] : b->magic ? b->c[i].signal : 255, on = i == csel;
+    rt_cell_rect(i, &x, &y, &w, &h);
+    fs_fill(x, y, w, h, on ? RED : 0x2A2D33u, 255); fs_fill(x + (on ? 2 : 1), y + (on ? 2 : 1), w - (on ? 4 : 2), h - (on ? 4 : 2), on ? 0x2A1014u : 0x15171Bu, 255);
+    fs_text(1, 14, x + w / 2, y + h / 2 - 14, sg < 32 ? kKoGaugeNames[sg][1] : "--", on ? INK : SUB, 1, 1);
+    fs_text(0, 24, x + w / 2, y + h / 2 + 14, b->magic && (b->c[i].flags & 1) && b->c[i].signal == sg ? b->c[i].val : "--", INK, 1, 1);
+    if (sel == RT_LINES + i) frame(x - 3, y - 3, w + 6, h + 6, 2, INK);
+  }
+  if (csel < 0) fs_text(1, 15, 344, 304, "바꿀 칸을 골라 누르세요", SUB, 0, 1);
+  else {
+    snprintf(t, sizeof t, "%s 칸에 넣을 값을", o->cell[csel] < 32 ? kKoGaugeNames[o->cell[csel]][0] : "이");
+    fs_text(1, 15, 344, 304, t, INK, 0, 1); fs_text(1, 15, 344, 328, "오른쪽에서 골라 누르세요", SUB, 0, 1);
+  }
+  fs_text(1, 13, 344, 424, "가운데 큰 칸 = 실시간 화면 가운데의 큰 값", DIM, 0, 1);
+  for (int k = 0; k < nsig; k++) {
+    const int x = RT_SX + (k / RT_SROWS) * RT_SCOL, y = RT_SY + (k % RT_SROWS) * RT_SSTEP, in = csel >= 0 && o->cell[csel] == k;
+    if (in) { fs_fill(x, y, RT_SW, RT_SH, 0x2A1014u, 255); fs_fill(x, y, 3, RT_SH, RED, 255); }
+    fs_text(1, 14, x + 10, y + RT_SH / 2, kKoGaugeNames[k][0], in ? INK : csel < 0 ? DIM : SUB, 0, 1);
+    if (sel == RT_LIST + k) frame(x - 2, y - 2, RT_SW + 4, RT_SH + 4, 2, INK);
+  }
+}
+
 static void fs_render(int tab, int sel) {
   switch (tab) {
+  case FS_TAB_RTOPT: scene_rtopt(sel); break;
   case FS_TAB_TYOPT: scene_tyopt(sel); break;
   case FS_TAB_HOME: scene_home(sel); break;
   case FS_TAB_SERVICE: scene_service(); break;
@@ -503,7 +556,7 @@ static void fs_render(int tab, int sel) {
     if (sel == FS_TABS) fs_put(S_TAB_FOCUS, 14, 12, 0, 255);
     else if (sel >= 10 && sel < 21) {   /* 10.. = a button inside the screen: a white frame round it (the places are tools/gauge/fs_xml.py's INNER_RECTS) */
       static const short kInner[FS_TABS][11][4] = {
-        {{0}},
+        {{1072, 440, 184, 32}},                                                   /* the realtime screen: its settings (1.0.5) */
         {{930, 366, 60, 34}, {996, 366, 60, 34}, {1062, 366, 60, 34}, {1128, 366, 60, 34}, {1194, 366, 60, 34}},
         {{150, 40, 150, 44}, {310, 40, 150, 44}, {1116, 40, 150, 44}},
         {{398, 378, 210, 52}, {618, 378, 150, 52}, {1086, 378, 180, 52}},

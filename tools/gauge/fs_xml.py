@@ -63,6 +63,15 @@ TYOPT, OPT_GO, SET_PRESS, SET_COMBO, SET_BTN = 64005, 64006, 64007, 64008, 64058
 OPT_FOCUS, OPT_PRESS, OPT_BTN = 65000, 65200, 65400          # + 자리
 SET_RECT = (1072, 440, 184, 32)
 OPT_LINES, OPT_PAINTS = 5, 62
+# 1.0.5 (사용자 1/2: "실시간 게이지도 옮겨"): 같은 식의 실시간 게이지 설정 화면. 자리 0~7 줄, 8~16 칸 아홉(실시간 화면과 같은 배치, 8 = 가운데 큰 칸),
+# 17~ 값 32개(두 줄 세로로). 자리는 fs_scenes.c 의 scene_rtopt(RT_*)와 같아야 한다.
+RTOPT, RT_GO, RT_SET_PRESS, RT_SET_COMBO, RT_SET_BTN = 64004, 64009, 64051, 64052, 64059
+RT_FOCUS, RT_PRESS, RT_BTN = 65100, 65300, 65500              # + 자리
+RT_LINES, RT_CELLS, RT_VALUES = 8, 9, 32
+def _rt_cell(i):
+    if i == 8: return (536, 96, 100, 180)
+    return ((344, 440, 640, 736)[(i % 2) + (0 if i < 4 else 2)], 96 + ((i // 2) % 2) * 92, 92, 88)
+RT_RECTS = [(40, 74 + i * 46, 280, 40) for i in range(RT_LINES)] + [_rt_cell(i) for i in range(RT_CELLS)] + [(852 + (k // 16) * 196, 78 + (k % 16) * 22, 190, 20) for k in range(RT_VALUES)]
 OPT_RECTS = [(40, 74 + i * 68, 300, 58) for i in range(OPT_LINES)] + [(372 + (k % 11) * 50, 96 + (k // 11) * 50, 42, 42) for k in range(OPT_PAINTS)]
 NAMES = ["실시간 게이지", "변속 게이지", "런치/가속 타이머", "엔진 고장 코드", "타이어", "정비", "테마"]
 
@@ -176,6 +185,15 @@ def add_fullscreen(root):
 
     for d, st in enumerate(decks):
         strip(st, d)
+    # 1.0.5: 실시간 화면의 홈 뒤에 '게이지 설정'(타이어 화면의 것과 같은 짜임)
+    if any(b.tag == "button" and b.get("selectAction") is None for b in decks[0].find("components")):
+        raise SystemExit("fs_xml: 실시간 화면에 커서 알림 없는 버튼이 있음 — '게이지 설정' 버튼의 순서를 다시 볼 것")
+    combo = ET.SubElement(actions, "combinedAction", id=str(RT_SET_COMBO))
+    ca = ET.SubElement(combo, "actions")
+    ET.SubElement(ca, "raAction", id=str(RT_SET_PRESS))
+    ET.SubElement(ca, "hmiAction", id=str(RT_GO), target=str(RTOPT))
+    rsb = _button(decks[0].find("components"), RT_SET_BTN, SET_RECT, other_model, action=RT_SET_COMBO, select=INNER_FOCUS)
+    finish(decks[0], 0, sorted((b for b in decks[0].find("components") if b.tag == "button" and b is not rsb), key=lambda b: int(b.get("id"))) + [rsb])
     root_deck = str(targets[0])
     for d, sid in ((4, TYRES), (5, SERVICE), (6, THEME)):
         st = ET.SubElement(states, "hmiState", id=str(sid), text=NAMES[d], parentId=root_deck)
@@ -244,6 +262,13 @@ def add_fullscreen(root):
         ET.SubElement(actions, "raAction", id=str(OPT_FOCUS + k)); ET.SubElement(actions, "raAction", id=str(OPT_PRESS + k))
         ob.append(_button(oc2, OPT_BTN + k, rect, other_model, action=OPT_PRESS + k, select=OPT_FOCUS + k))
     finish(opt, NT + 1, ob)
+    rto = ET.SubElement(states, "hmiState", id=str(RTOPT), parentId=str(targets[0]), text="게이지 설정")
+    rc = ET.SubElement(rto, "components")
+    rb = []
+    for k, rect in enumerate(RT_RECTS):
+        ET.SubElement(actions, "raAction", id=str(RT_FOCUS + k)); ET.SubElement(actions, "raAction", id=str(RT_PRESS + k))
+        rb.append(_button(rc, RT_BTN + k, rect, other_model, action=RT_PRESS + k, select=RT_FOCUS + k))
+    finish(rto, NT + 2, rb)
     home = ET.SubElement(states, "hmiState", id=str(HOME), text="MINI APPS")
     comps = ET.SubElement(home, "components")
     # 0.9.48 (실차 로그 12/31: 화면을 바꿀 때마다 우리 그림이 1.05~1.36초 사라졌다가 0.55초 걸려 다시 뜸): 타일도 홈 버튼처럼
@@ -276,7 +301,7 @@ def add_fullscreen(root):
     for st in states.iter("hmiState"):
         if int(st.get("id")) in set(targets) and st.get("parentId") in (None, root_deck):
             st.set("parentId", str(HOME))
-    pictured = set(targets) | {HOME, TYOPT}
+    pictured = set(targets) | {HOME, TYOPT, RTOPT}
     other = sorted(int(st.get("id")) for st in states.iter("hmiState") if int(st.get("id")) not in pictured)
     add_fullscreen.buttons += "".join("90 %s\n" % " ".join(str(i) for i in other[k:k + 16]) for k in range(0, len(other), 16))
     # 앱에 들어오면 시작 화면부터

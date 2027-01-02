@@ -92,6 +92,12 @@ public:
     // (event 11) is not used there: it also comes for the start screen's previews and stays on for the realtime page while
     // another screen is open (car 12/30), so two or three readers shared the car's link and the RPM came and went.
     virtual void fsShown(bool) {}
+    // 1.0.5: the realtime settings screen drawn by us reads and changes the realtime deck's own settings through these
+    // (a setting = its number in boost_preferences.h, 100 = the engine type; a cell = one of the nine gauge places, 8 = the large one).
+    virtual int fsCellSignal(int) { return -1; }
+    virtual bool fsSetCell(int, int) { return false; }
+    virtual void fsSettingText(int, char* text, unsigned size) { if (size) text[0] = 0; }
+    virtual void fsNextSetting(int) {}
 #endif
     virtual bool onFinalize() { return true; }   // 덱의 작업 프로세스 정리 — 호스트 onFinalize 가 넘겨 줌
     virtual bool invokeDataUpdate(unsigned, const bmw::Parcel&) { return false; }   // false = 내 키 아님

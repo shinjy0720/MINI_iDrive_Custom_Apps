@@ -17,7 +17,7 @@ KO_FONT = os.path.join(HERE, "fonts", "Pretendard-Bold.otf")
 
 def charset():        # the same as pack.py's
     t = "".join(chr(c) for c in range(32, 127)) + "°×−–·★●…—"
-    for f in ("common/ko_names.h", "common/ko_text.h", "common/dme_descriptions_ko.h", "fullscreen/fs_scenes.c"):
+    for f in ("common/ko_names.h", "common/ko_text.h", "common/dme_descriptions_ko.h", "fullscreen/fs_scenes.c", "plugins/boost_deck.cpp"):   # boost_deck.cpp: the setting values the realtime settings screen writes
         t += open(os.path.join(SRC, f), encoding="utf-8").read()
     t += "".join(p["ko"] for p in json.load(open(os.path.join(HERE, "all_paints.json"), encoding="utf-8")))
     return sorted(set(c for c in t if ord(c) >= 32))

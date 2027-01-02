@@ -297,7 +297,7 @@ for m in cars.bands:
 # ------------------------------------------------------------------ fonts
 def charset():
     t = "".join(chr(c) for c in range(32, 127)) + "°×−–·★●…—"
-    for f in ("common/ko_names.h", "common/ko_text.h", "common/dme_descriptions_ko.h", "fullscreen/fs_scenes.c"):
+    for f in ("common/ko_names.h", "common/ko_text.h", "common/dme_descriptions_ko.h", "fullscreen/fs_scenes.c", "plugins/boost_deck.cpp"):   # boost_deck.cpp: the setting values the realtime settings screen writes
         p = os.path.join(SRC, f)
         if not os.path.exists(p):       # 0.9.51 went out without Korean letters: the second argument was another folder and this was passed over in silence
             raise SystemExit("pack.py: %s is not there - the second argument must be native/src (or leave it out)" % p)

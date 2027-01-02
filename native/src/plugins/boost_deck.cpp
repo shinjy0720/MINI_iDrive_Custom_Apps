@@ -181,6 +181,46 @@ public:
     bool shown(bool);
 #if defined(MINIAPPS) && defined(MINIAPPS_FS)
     virtual void fsShown(bool on) { shown(on); }
+    // 1.0.5: the settings screen drawn by us (the same steps as the option list's changeGauge / changeSetting / changeProfile)
+    virtual int fsCellSignal(int slot) { return slot>=0 && slot<static_cast<int>(kBarCount) ? signals_[diesel_][slot] : -1; }
+    virtual bool fsSetCell(int slot, int signal) {
+        if (slot<0 || slot>=static_cast<int>(kBarCount) || signal<0 || signal>=static_cast<int>(BD_COUNT)) return false;
+        unsigned char& selected=signals_[diesel_][slot];
+        if (selected==signal) return true;
+        const unsigned char before=selected;
+        selected=static_cast<unsigned char>(signal);
+        if (saveAssignments()) { assignmentsChanged(); return true; }
+        selected=before;
+        return false;
+    }
+    virtual void fsSettingText(int row, char* text, unsigned size) {
+        if (!size) return;
+        text[0]=0;
+        if (row==100) snprintf(text,size,"%s",diesel_ ? "\xEB\x94\x94\xEC\xA0\xA4" : "\xEA\xB0\x80\xEC\x86\x94\xEB\xA6\xB0");   // 디젤 / 가솔린
+        else if (row>=0 && row<static_cast<int>(BOOST_SETTING_COUNT)) {
+            char value[32];
+            settingValue(preferences_,static_cast<unsigned>(row),preferences_.choice[row],value,sizeof value);
+            const char* shown=koValue(value);
+            if (shown!=value) { snprintf(text,size,"%s",shown); return; }
+            unsigned n=0;                                     // the degree sign of the unit texts is one Latin-1 byte: as UTF-8 for the picture
+            for (const char* p=value; *p && n+3<size; ++p) { if (static_cast<unsigned char>(*p)==0xB0u) text[n++]='\xC2'; text[n++]=*p; }
+            text[n]=0;
+        }
+    }
+    virtual void fsNextSetting(int row) {
+        if (row==100) {
+            diesel_=!diesel_;
+            if (saveAssignments()) assignmentsChanged(); else diesel_=!diesel_;
+        } else if (row>=0 && row<static_cast<int>(BOOST_SETTING_COUNT)) {
+            BoostPreferences changed=preferences_;
+            changed.choice[row]=static_cast<unsigned char>((changed.choice[row]+1u)%kBoostChoices[row]);
+            if (!changed.save(kPreferences)) return;
+            preferences_=changed;
+            if (row>=static_cast<int>(BOOST_COOLANT_ALERT)) { alerts_.reset(static_cast<unsigned>(row)-BOOST_COOLANT_ALERT); restartCollector(); }
+            updateSettings();
+            refresh();
+        }
+    }
 #endif
     bool changeDctTemperature(const bmw::Parcel&) {
         const bool saved=toggleDctTemperature();
