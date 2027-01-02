@@ -21,8 +21,8 @@ for k, b in zip(reversed(range(n)), btn):
     if b.get("action") != str(X.OPT_PRESS + k) or b.get("selectAction") != str(X.OPT_FOCUS + k): raise SystemExit("check_tyopt: place %d has another press or cursor notice" % k)
     for i in (b.get("action"), b.get("selectAction")):
         if i not in acts or acts[i].tag != "raAction": raise SystemExit("check_tyopt: action %s is not a notice to the plugin" % i)
-    pr = {p.get("id"): int(p.get("value")) for p in b.find("properties")}
-    if (pr.get("20"), pr.get("21"), pr.get("9"), pr.get("10")) != X.OPT_RECTS[k]: raise SystemExit("check_tyopt: place %d stands at %s, not %s" % (k, pr, X.OPT_RECTS[k]))
+    pr = {p.get("id"): p.get("value") for p in b.find("properties")}
+    if tuple(pr.get(i) for i in ("20", "21", "9", "10")) != tuple(str(v) for v in X.OPT_RECTS[k]): raise SystemExit("check_tyopt: place %d stands at %s, not %s" % (k, pr, X.OPT_RECTS[k]))
 sb = [b for b in tyres.find("components") if b.tag == "button" and b.get("id") == str(X.SET_BTN)]
 if len(sb) != 1 or sb[0].get("action") != str(X.SET_COMBO): raise SystemExit("check_tyopt: the tyre screen has no settings button")
 inner = [a for a in acts[str(X.SET_COMBO)].iter() if a.tag in ("raAction", "hmiAction")]
